@@ -20,8 +20,11 @@ namespace Tether.Boss
         [SerializeField] private Transform partnerTransform;
 
         [Header("血量與破防 (PBR) 機制")]
-        [SerializeField] private float maxHealth = 500f;
+        [SerializeField] private float maxHealth = 10000f; // ★【企劃修改】：預設血量調整為 10000
         private float currentHealth;
+
+        [Header("頭頂 UI 血條")]
+        [SerializeField] private EnemyHealthBar healthBar; // ★【新增】：拖入 UI 血條組件
 
         [Header("憤怒值機制 (Anger System)")]
         [SerializeField] private float maxAnger = 100f;
@@ -84,8 +87,24 @@ namespace Tether.Boss
             StateMachine.Initialize(IdleState);
             UpdateAngerPhase();
 
+            // ★【新增】：初始化 UI 血條 (血量 10000，長度 1.5 倍敵人寬度)
+            if (healthBar != null)
+            {
+                healthBar.Setup(transform, maxHealth, 1.5f);
+                OnHealthChanged += healthBar.UpdateHealth; // 自動綁定血量變化事件
+            }
+
             // 初始化 UI 顯示
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        }
+
+        private void OnDestroy()
+        {
+            // 良好習慣：物件銷毀時解除事件訂閱，防止記憶體洩漏
+            if (healthBar != null)
+            {
+                OnHealthChanged -= healthBar.UpdateHealth;
+            }
         }
 
         private void Update()
@@ -148,7 +167,7 @@ namespace Tether.Boss
             // 企劃需求：造成傷害時同時增加 Boss 憤怒值
             AddAnger(amount);
 
-            // 廣播給 UI 更新 HP
+            // 廣播給 UI 更新 HP (會自動觸發 healthBar.UpdateHealth)
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
             Debug.Log($"<color=red>[Boss] 受到 {amount} 點傷害！剩餘 HP: {currentHealth}/{maxHealth}，當前憤怒值: {currentAnger}/{maxAnger}</color>");
