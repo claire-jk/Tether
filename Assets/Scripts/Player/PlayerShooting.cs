@@ -4,9 +4,15 @@ namespace Tether.Player
 {
     public enum BulletType
     {
-        Normal,  // 普攻射彈 (傷害敵方/Boss)
-        Ground,  // 陣地射彈 (擊中地面觸發陣地效果)
-        Heal     // 治療射彈 (擊中夥伴回復血量)
+        Normal,  // 普攻射彈
+        Ground,  // 陣勢射彈
+        Heal     // 治療射彈
+    }
+
+    public enum FormationState
+    {
+        Normal,  // 普通狀態 (未取出陣勢彈)
+        Ready    // 陣勢彈準備狀態 (按下 R 後)
     }
 
     public class PlayerShooting : MonoBehaviour
@@ -20,32 +26,36 @@ namespace Tether.Player
         [SerializeField] private float healAmount = 20f;    // 治療量
         [SerializeField] private LayerMask hitLayers;       // 檢測圖層
 
-        [Header("當前子彈類型")]
-        [SerializeField] private BulletType currentBulletType = BulletType.Normal;
-
         [Header("陣勢彈 (Ground Formation) 設定")]
-        [SerializeField] private GameObject formationPrefab;      // 陣勢彈 / 陣地範圍 Prefab
-        [SerializeField] private float formationCooldown = 5f;    // 陣勢彈冷卻時間 (秒)
+        [SerializeField] private GameObject formationPrefab;       // 陣勢彈 / 陣地範圍 Prefab
+        [SerializeField] private GameObject formationBulletPrefab; // 飛行的陣勢彈子彈 Prefab (需掛載 Bullet.cs)
+        [SerializeField] private float formationCooldown = 5f;     // 冷卻時間 (秒)
 
-        // 陣勢彈狀態管理變數
+        [Header("當前狀態")]
+        [SerializeField] private BulletType currentBulletType = BulletType.Normal;
+        [SerializeField] private FormationState formationState = FormationState.Normal;
+
         private GameObject currentFormationInstance; // 場上當前存在的陣勢彈實例
-        private float formationCooldownTimer = 0f;    // 陣勢彈當前冷卻計時器
-        private bool isFormationActive = false;       // 陣勢彈當前是否在場上
+        private float formationCooldownTimer = 0f;    // 冷卻計時器
+        private bool isFormationActive = false;       // 是否已在場上觸發
 
         private Camera mainCamera;
+        private Collider2D playerCollider;
 
         public float FormationCooldownTimer => formationCooldownTimer;
         public bool IsFormationActive => isFormationActive;
+        public FormationState CurrentFormationState => formationState;
 
         private void Awake()
         {
             mainCamera = Camera.main;
             if (muzzlePoint == null) muzzlePoint = transform;
+            playerCollider = GetComponent<Collider2D>();
         }
 
         private void Update()
         {
-            // 1. 冷卻時間倒數
+            // 1. 冷卻倒數
             if (formationCooldownTimer > 0f)
             {
                 formationCooldownTimer -= Time.deltaTime;
@@ -54,10 +64,10 @@ namespace Tether.Player
             // 2. 切換子彈 (Q 鍵)
             HandleBulletSwitch();
 
-            // 3. 【修復 Bug】按下 R 鍵取出 / 收回陣勢彈
+            // 3. 按下 R 鍵切換「普通狀態」<->「陣勢彈準備狀態」
             HandleFormationToggleInput();
 
-            // 4. 左鍵射擊
+            // 4. 按下滑鼠左鍵發射
             if (Input.GetMouseButtonDown(0))
             {
                 Shoot();
@@ -74,30 +84,37 @@ namespace Tether.Player
         }
 
         /// <summary>
-        /// 處理 R 鍵取出 / 收回陣勢彈邏輯
+        /// 處理 R 鍵切換準備狀態 (流程圖：普通狀態 <-> 準備狀態)
         /// </summary>
         private void HandleFormationToggleInput()
         {
             if (Input.GetKeyDown(KeyCode.R))
             {
-                // 【核心修復點】：如果陣勢彈正在冷卻中，按下 R 鍵直接攔截，無事發生！
+                // 1. 如果正在冷卻中，按下 R 直接攔截
                 if (formationCooldownTimer > 0f)
                 {
-                    Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {formationCooldownTimer:F1} 秒，無法執行收回/取出！</color>");
-                    return; // 直接返回，保護場上的陣勢彈範圍不被消失
+                    Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {formationCooldownTimer:F1} 秒，無法取出！</color>");
+                    return;
                 }
 
-                // 若非冷卻中，判斷目前場上有無陣勢彈
+                // 2. 如果場上已經有陣勢（圈圈），按下 R 執行收回並進入冷卻
                 if (isFormationActive)
                 {
-                    // 場上有陣勢彈 -> 執行收回
                     RecallFormation();
+                    formationState = FormationState.Normal;
+                    return;
+                }
+
+                // 3. 切換準備狀態 <-> 普通狀態
+                if (formationState == FormationState.Normal)
+                {
+                    formationState = FormationState.Ready;
+                    Debug.Log("<color=yellow>[射擊系統] 按下 R：進入【陣勢彈準備狀態】，請點擊左鍵發射！</color>");
                 }
                 else
                 {
-                    // 場上無陣勢彈 -> 切換子彈模式為 Ground (準備發射/部署)
-                    currentBulletType = BulletType.Ground;
-                    Debug.Log("<color=yellow>[射擊系統] 已手動裝填【陣地/陣勢子彈】，請瞄準地面射擊部署！</color>");
+                    formationState = FormationState.Normal;
+                    Debug.Log("<color=gray>[射擊系統] 按下 R：取消準備，回到【普通狀態】</color>");
                 }
             }
         }
@@ -106,11 +123,63 @@ namespace Tether.Player
         {
             Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
             mouseWorldPos.z = 0f;
-
             Vector2 shootDirection = (mouseWorldPos - muzzlePoint.position).normalized;
 
-            RaycastHit2D hit = Physics2D.Raycast(muzzlePoint.position, shootDirection, fireRange, hitLayers);
+            // ★ 情況 A：處於「陣勢彈準備狀態」，點擊左鍵直接發射陣勢彈撞擊體！
+            if (formationState == FormationState.Ready)
+            {
+                ShootFormationBullet(shootDirection);
+                // 發射後回歸普通狀態 (符合流程圖)
+                formationState = FormationState.Normal;
+                return;
+            }
 
+            // ★ 情況 B：普通狀態，執行一般的射擊 (普攻/治療/地面)
+            ShootNormalBullet(shootDirection);
+        }
+
+        private void ShootFormationBullet(Vector2 direction)
+        {
+            if (formationBulletPrefab == null)
+            {
+                Debug.LogError("<color=red>[射擊系統] 未設定 formationBulletPrefab！</color>");
+                return;
+            }
+
+            // 發射新陣勢彈前，若場上有舊圈圈則銷毀
+            if (currentFormationInstance != null)
+            {
+                Destroy(currentFormationInstance);
+                currentFormationInstance = null;
+            }
+
+            GameObject bulletObj = Instantiate(formationBulletPrefab, muzzlePoint.position, Quaternion.identity);
+            Bullet bulletScript = bulletObj.GetComponent<Bullet>();
+
+            if (bulletScript != null)
+            {
+                bulletScript.InitializeAsFormationBullet(direction, playerCollider, formationPrefab, (createdFormation) =>
+                {
+                    // 再次防呆：生成新圈圈前若已有圈圈則刪除
+                    if (currentFormationInstance != null)
+                    {
+                        Destroy(currentFormationInstance);
+                    }
+
+                    currentFormationInstance = createdFormation;
+                    isFormationActive = true;
+
+                    formationCooldownTimer = formationCooldown;
+                    Debug.Log($"<color=yellow>[陣勢彈] 陣勢已展開，開始進入 {formationCooldown} 秒冷卻！</color>");
+                });
+            }
+
+            formationState = FormationState.Normal;
+        }
+
+        private void ShootNormalBullet(Vector2 shootDirection)
+        {
+            RaycastHit2D hit = Physics2D.Raycast(muzzlePoint.position, shootDirection, fireRange, hitLayers);
             Debug.DrawLine(muzzlePoint.position, muzzlePoint.position + (Vector3)shootDirection * fireRange, Color.red, 0.1f);
 
             if (hit.collider != null)
@@ -118,34 +187,23 @@ namespace Tether.Player
                 Vector2 hitPoint = hit.point;
                 GameObject hitObj = hit.collider.gameObject;
 
-                // 保存當前子彈類型後進行處理
-                BulletType shotType = currentBulletType;
-
-                switch (shotType)
+                switch (currentBulletType)
                 {
                     case BulletType.Normal:
                         ProcessNormalBullet(hitObj, hitPoint);
                         break;
-
                     case BulletType.Ground:
                         ProcessGroundBullet(hitObj, hitPoint);
                         break;
-
                     case BulletType.Heal:
                         ProcessHealBullet(hitObj, hitPoint);
                         break;
                 }
             }
-            else
-            {
-                Debug.Log($"[射擊] 射向空處，未命中目標。");
-            }
 
-            // 發射後若為特殊子彈（陣勢彈/治療彈），將子彈重置為【普攻子彈】
             if (currentBulletType != BulletType.Normal)
             {
                 currentBulletType = BulletType.Normal;
-                Debug.Log("<color=grey>[射擊系統] 特殊子彈已發射，自動恢復為【普攻子彈】</color>");
             }
         }
 
@@ -153,43 +211,18 @@ namespace Tether.Player
         {
             if (target.CompareTag("Boss") || target.CompareTag("Enemy"))
             {
-                Debug.Log($"<color=red>★★ [普攻射彈] 命中 {target.name}！造成 {normalDamage} 傷害 ★★</color>");
-
                 var boss = target.GetComponentInParent<Boss.BossController>();
-                if (boss != null)
-                {
-                    boss.TakeDamage(normalDamage);
-                }
-            }
-            else
-            {
-                Debug.Log($"[普攻射彈] 擊中 {target.name}，產生一般著彈點。");
+                if (boss != null) boss.TakeDamage(normalDamage);
             }
         }
 
         private void ProcessGroundBullet(GameObject target, Vector2 hitPoint)
         {
-            // 檢查命中物件是否為地面
             if (target.CompareTag("Ground"))
             {
-                // 若場上已有陣勢彈，先清掉舊的
-                if (currentFormationInstance != null)
-                {
-                    Destroy(currentFormationInstance);
-                }
-
-                // 生成陣勢彈範圍 Prefab
-                if (formationPrefab != null)
-                {
-                    currentFormationInstance = Instantiate(formationPrefab, hitPoint, Quaternion.identity);
-                }
-
+                if (currentFormationInstance != null) Destroy(currentFormationInstance);
+                if (formationPrefab != null) currentFormationInstance = Instantiate(formationPrefab, hitPoint, Quaternion.identity);
                 isFormationActive = true;
-                Debug.Log($"<color=yellow>★★ [陣地射彈] 命中地面 ({hitPoint})！部署陣勢彈範圍！ ★★</color>");
-            }
-            else
-            {
-                Debug.Log($"[陣地射彈] 未命中地面，無效著彈（未觸發陣地效果，也不造成普攻傷害）。");
             }
         }
 
@@ -199,33 +232,15 @@ namespace Tether.Player
             {
                 var partner = target.GetComponent<PartnerController>();
                 if (partner == null) partner = target.GetComponentInParent<PartnerController>();
-
-                if (partner != null)
-                {
-                    partner.RepairHealth(healAmount);
-                    Debug.Log($"<color=green>★★ [治療射彈] 命中夥伴 {target.name}！回復 {healAmount} 血量 ★★</color>");
-                }
-            }
-            else
-            {
-                Debug.Log($"[治療射彈] 未命中夥伴，無法治療。");
+                if (partner != null) partner.RepairHealth(healAmount);
             }
         }
 
-        /// <summary>
-        /// 正常收回陣勢彈並觸發 CD
-        /// </summary>
         public void RecallFormation()
         {
-            if (currentFormationInstance != null)
-            {
-                Destroy(currentFormationInstance);
-            }
-
+            if (currentFormationInstance != null) Destroy(currentFormationInstance);
             isFormationActive = false;
-            formationCooldownTimer = formationCooldown; // 開始進入冷卻
-
-            Debug.Log($"<color=cyan>[陣勢彈] 正常收回！開始進入 {formationCooldown} 秒冷卻！</color>");
+            formationCooldownTimer = formationCooldown;
         }
     }
 }

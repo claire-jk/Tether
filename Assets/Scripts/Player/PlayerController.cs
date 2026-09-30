@@ -41,9 +41,6 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Transform firePoint;
     [SerializeField] private float primaryFireRate = 0.15f;
     [SerializeField] private float utilityFireRate = 2.0f;
-    [SerializeField] private GameObject formationPrefab;
-    private FormationArea activeFormation;
-    private bool isPreparingFormation = false;
     private float nextPrimaryFireTime = 0f;
     private float nextUtilityFireTime = 0f;
 
@@ -95,11 +92,14 @@ public class PlayerController : MonoBehaviour
     private float lastComboTime;
     private float comboResetDelay = 1.0f;
 
+    private Tether.Player.PlayerShooting playerShooting;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         currentHealCharges = maxHealCharges;
         currentHealth = maxHealth;
+        playerShooting = GetComponent<Tether.Player.PlayerShooting>();
     }
 
     private void Update()
@@ -166,7 +166,6 @@ public class PlayerController : MonoBehaviour
         {
             if (switchManager.currentState == GameControlState.Recalled)
             {
-                isPreparingFormation = false;
                 HandleRecalledCombatInputs();
             }
             else
@@ -459,25 +458,23 @@ public class PlayerController : MonoBehaviour
 
     private void HandleDeployedRangedInputs()
     {
-        if (isPreparingFormation)
+        // ★ 新增判斷：若正在陣勢彈預備狀態 (Ready)，直接攔截普攻，不讓兩者同時發射
+        if (playerShooting != null && playerShooting.CurrentFormationState == Tether.Player.FormationState.Ready)
         {
-            if (Input.GetMouseButtonDown(0))
-            {
-                DeployFormationToMousePosition();
-            }
+            return;
         }
-        else
+
+        // 普攻射擊
+        if (Input.GetMouseButton(0))
         {
-            if (Input.GetMouseButton(0))
+            if (Time.time >= nextPrimaryFireTime)
             {
-                if (Time.time >= nextPrimaryFireTime)
-                {
-                    ShootPrimaryBullet();
-                    nextPrimaryFireTime = Time.time + primaryFireRate;
-                }
+                ShootPrimaryBullet();
+                nextPrimaryFireTime = Time.time + primaryFireRate;
             }
         }
 
+        // 輔助彈射擊
         if (Input.GetMouseButtonDown(1))
         {
             if (Time.time >= nextUtilityFireTime)
@@ -485,11 +482,6 @@ public class PlayerController : MonoBehaviour
                 ShootUtilityBulletToPartner();
                 nextUtilityFireTime = Time.time + utilityFireRate;
             }
-        }
-
-        if (Input.GetKeyDown(KeyCode.R))
-        {
-            HandleFormationKey();
         }
     }
 
@@ -516,38 +508,6 @@ public class PlayerController : MonoBehaviour
         if (bullet != null) bullet.Initialize(directionToPartner, GetComponent<Collider2D>());
 
         if (partnerController != null) partnerController.TriggerCoopAttack();
-    }
-
-    private void HandleFormationKey()
-    {
-        if (activeFormation != null)
-        {
-            activeFormation.RecallFormation();
-            activeFormation = null;
-            isPreparingFormation = false;
-            return;
-        }
-
-        if (isPreparingFormation)
-        {
-            isPreparingFormation = false;
-        }
-        else
-        {
-            if (formationPrefab == null) return;
-            isPreparingFormation = true;
-        }
-    }
-
-    private void DeployFormationToMousePosition()
-    {
-        if (formationPrefab == null) return;
-        Vector3 mouseWorldPos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-
-        GameObject obj = Instantiate(formationPrefab, mouseWorldPos, Quaternion.identity);
-        activeFormation = obj.GetComponent<FormationArea>();
-        isPreparingFormation = false;
     }
 
     #endregion

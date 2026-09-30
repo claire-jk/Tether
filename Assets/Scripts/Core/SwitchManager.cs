@@ -116,24 +116,20 @@ public class SwitchManager : MonoBehaviour
 
         if (currentState == GameControlState.Deployed)
         {
-            // 放出狀態：
+            // 放出狀態：先定位到主角身邊偏移處
             Transform playerTransform = GameObject.FindWithTag("Player")?.transform;
             if (playerTransform != null)
             {
                 partnerObject.transform.position = playerTransform.position + new Vector3(-1.5f, 1f, 0f);
             }
 
+            // 啟動 GameObject（OnEnable 會自動觸發內部動態，不用再手動呼叫 TriggerRushToBoss）
             partnerObject.SetActive(true);
-
-            if (partnerCtrl != null)
-            {
-                partnerCtrl.TriggerRushToBoss();
-            }
         }
         else
         {
-            // 收回狀態：觸發飛回主角身邊
-            if (partnerCtrl != null)
+            // 收回狀態：如果 GameObject 開著，就讓 Controller 執行飛回動態，不要立刻 SetActive(false)
+            if (partnerCtrl != null && partnerObject.activeInHierarchy)
             {
                 partnerCtrl.StartRecalling();
             }

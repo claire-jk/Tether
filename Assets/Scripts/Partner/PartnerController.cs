@@ -18,10 +18,10 @@ public class PartnerController : MonoBehaviour
     [SerializeField] private Transform bossTransform;    // 指定 Boss 位置
 
     [Header("AI 追蹤與仇恨優先級設定 (企劃第 18 項)")]
-    [SerializeField] private LayerMask enemyLayer;         // 敵人/Boss Layer
-    [SerializeField] private LayerMask obstacleLayer;      // 牆壁/障礙物 Layer (檢測線段阻擋)
+    [SerializeField] private LayerMask enemyLayer;          // 敵人/Boss Layer
+    [SerializeField] private LayerMask obstacleLayer;       // 牆壁/障礙物 Layer (檢測線段阻擋)
     [SerializeField] private float detectionRadius = 8f;   // 搜尋敵人範圍
-    [SerializeField] private float attackRange = 1.5f;     // AI 攻擊距離
+    [SerializeField] private float attackRange = 1.5f;      // AI 攻擊距離
     [SerializeField] private float aiMoveSpeed = 5f;       // 一般移動速度
     [SerializeField] private float attackInterval = 1f;    // AI 自動攻擊間隔
     [SerializeField] private float attackDamage = 15f;     // 無 Hitbox 攻擊傷害值
@@ -55,8 +55,8 @@ public class PartnerController : MonoBehaviour
     [SerializeField] private float recallSpeed = 30f;       // 收回時飛回主角的速度
 
     private float rushTimer = 0f;                           // 衝刺計時器
-    private bool isRushing = false;                         // 是否正在衝刺狀態
-    private bool isRecalling = false;                       // 是否正在高速飛回主角身邊
+    private bool isRushing = false;                          // 是否正在衝刺狀態
+    private bool isRecalling = false;                        // 是否正在高速飛回主角身邊
 
     // ==========================================
     // Parry 招架機制參數
@@ -84,6 +84,8 @@ public class PartnerController : MonoBehaviour
     public float MaxHealth => maxHealth;
     public bool IsParrying => isParrying; // 外部可查詢是否處於 Parry 狀態
 
+    private GameControlState lastControlState; // 記錄上一次的控制狀態，用來偵測切換瞬間
+
     private void Awake()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
@@ -100,6 +102,7 @@ public class PartnerController : MonoBehaviour
 
     private void OnEnable()
     {
+        SetPartnerActive(true);
         TriggerRushToBoss();
     }
 
@@ -112,6 +115,10 @@ public class PartnerController : MonoBehaviour
             rushTimer = rushDuration;
             Debug.Log("<color=orange>[Partner AI] 登場！發動超高速突進衝向 Boss！</color>");
         }
+        else
+        {
+            isRushing = false;
+        }
     }
 
     public void StartRecalling()
@@ -122,7 +129,6 @@ public class PartnerController : MonoBehaviour
         isRushing = false;
         SetPartnerActive(true);
 
-        // 重置 Rigidbody2D 物理狀態，避免重力和殘留速度阻礙飛回
         if (rb != null)
         {
             rb.gravityScale = 0f;             // 關閉重力
@@ -202,7 +208,7 @@ public class PartnerController : MonoBehaviour
             }
         }
 
-        // 2. 被忽略的目標（優先級下調）計時冷卻（5秒後可重新嘗試追蹤）
+        // 2. 被忽略的目標計時冷卻
         if (ignoredTarget != null)
         {
             ignoreTimer += Time.deltaTime;
@@ -232,25 +238,33 @@ public class PartnerController : MonoBehaviour
             // 更新 AI 敵人目標選擇與狀態機
             SearchAndSelectTarget();
 
-            // 執行對應 AI 狀態
-            switch (currentState)
+            // 執行對應 AI 狀態（攻擊動畫進行期間，強行阻斷 AI 移動計算，避免座標拉扯衝突）
+            if (!isAttacking)
             {
-                case PartnerAIState.FollowPlayer:
-                    FollowPlayer();
-                    break;
-                case PartnerAIState.ChaseTarget:
-                    HandleChaseTargetAI();
-                    break;
-                case PartnerAIState.AttackTarget:
-                    HandleAttackTargetAI();
-                    break;
+                switch (currentState)
+                {
+                    case PartnerAIState.FollowPlayer:
+                        FollowPlayer();
+                        break;
+                    case PartnerAIState.ChaseTarget:
+                        HandleChaseTargetAI();
+                        break;
+                    case PartnerAIState.AttackTarget:
+                        HandleAttackTargetAI();
+                        break;
+                }
             }
         }
         else
         {
+            if (lastControlState == GameControlState.Deployed)
+            {
+                StartRecalling();
+            }
+
             isRushing = false;
 
-            // 收回 (Recalled) 狀態下進行自然回血 (2%/f)
+            // 收回 (Recalled) 狀態下進行自然回血
             HandleRecalledRegen();
 
             if (isRecalling)
@@ -261,18 +275,19 @@ public class PartnerController : MonoBehaviour
             {
                 if (!isParrying)
                 {
-                    SetPartnerActive(false);
+                    gameObject.SetActive(false);
                 }
                 transform.position = playerTransform.position;
             }
         }
+
+        lastControlState = switchManager.currentState;
     }
 
     #region AI 仇恨與優先級搜尋 (企劃第 18 項)
 
     private void SearchAndSelectTarget()
     {
-        // 優先對 Inspector 指定的 bossTransform 進行快速判定
         if (bossTransform != null && bossTransform != ignoredTarget)
         {
             float distToBoss = Vector2.Distance(transform.position, bossTransform.position);
@@ -285,7 +300,6 @@ public class PartnerController : MonoBehaviour
             }
         }
 
-        // 若無指定 Boss，透過 OverlapCircle 搜尋 Layer 內的敵人
         Collider2D[] enemies = Physics2D.OverlapCircleAll(transform.position, detectionRadius, enemyLayer);
         Transform bestTarget = null;
         float closestDistance = Mathf.Infinity;
@@ -310,7 +324,6 @@ public class PartnerController : MonoBehaviour
         }
         else
         {
-            // 最低優先級：完全無可追蹤敵人，降級至跟隨主角
             currentTarget = null;
             currentState = PartnerAIState.FollowPlayer;
         }
@@ -321,7 +334,7 @@ public class PartnerController : MonoBehaviour
         if (currentTarget != target)
         {
             currentTarget = target;
-            targetUnreachableTimer = 0f; // 重置 3 秒追蹤計時器
+            targetUnreachableTimer = 0f;
         }
 
         float dist = Vector2.Distance(transform.position, currentTarget.position);
@@ -352,7 +365,7 @@ public class PartnerController : MonoBehaviour
             return;
         }
 
-        // 一般追蹤移動 (地面水平移動，保留 Y 軸重力，無跳躍)
+        // 一般追蹤移動
         float directionX = Mathf.Sign(currentTarget.position.x - transform.position.x);
         if (rb != null)
         {
@@ -377,7 +390,6 @@ public class PartnerController : MonoBehaviour
 
     private void HandleAttackTargetAI()
     {
-        // 進入攻擊距離，停止水平移動
         if (rb != null) rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
 
         if (Time.time >= nextAttackTime)
@@ -387,20 +399,15 @@ public class PartnerController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 無 Hitbox 判定直接造成傷害的攻擊邏輯
-    /// </summary>
     private void ExecuteDirectDamageAttack()
     {
         if (currentTarget == null) return;
 
         Debug.Log($"<color=cyan>[Partner AI] 執行無 Hitbox 直接攻擊！目標：{currentTarget.name}</color>");
 
-        // 觸發前衝擊拳視覺動畫演出
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
         StartCoroutine(AttackPunchAnimation(attackDir * 0.6f, 0.15f));
 
-        // 直接調用目標血量扣除 API (無須碰撞體實體)
         BossController boss = currentTarget.GetComponentInParent<BossController>();
         if (boss != null)
         {
@@ -421,7 +428,6 @@ public class PartnerController : MonoBehaviour
 
             StartCoroutine(AttackPunchAnimation(attackDir * 1.2f, 0.12f));
 
-            // 協同攻擊直接判定傷害
             if (currentTarget != null)
             {
                 BossController boss = currentTarget.GetComponentInParent<BossController>();
@@ -433,6 +439,10 @@ public class PartnerController : MonoBehaviour
     private IEnumerator AttackPunchAnimation(Vector3 offset, float duration)
     {
         isAttacking = true;
+
+        // 衝擊時暫時將 Rigidbody 速度歸零，防止物理位移與 Coroutine 強行拉扯
+        if (rb != null) rb.linearVelocity = Vector2.zero;
+
         Vector3 startPos = transform.position;
         Vector3 targetPos = startPos + offset + new Vector3(0, 0.3f, 0);
 
@@ -490,9 +500,9 @@ public class PartnerController : MonoBehaviour
         if (Vector3.Distance(transform.position, targetPosition) < 0.3f)
         {
             isRecalling = false;
-            if (!isParrying) SetPartnerActive(false);
             transform.position = playerTransform.position;
-            Debug.Log("<color=cyan>[Partner AI] 成功飛回主角身邊並收回！</color>");
+            gameObject.SetActive(false);
+            Debug.Log("<color=cyan>[Partner AI] 成功飛回主角身邊並隱藏！</color>");
         }
     }
 
@@ -545,13 +555,11 @@ public class PartnerController : MonoBehaviour
             return;
         }
 
-        // 1. 套用 10% 減傷
         float actualDamage = amount * 0.1f;
         currentHealth = Mathf.Max(0f, currentHealth - actualDamage);
 
         Debug.Log($"<color=yellow>[Partner] 扣除夥伴血量（已套用 10% 減傷）：{actualDamage}，剩餘：{currentHealth}/{maxHealth}</color>");
 
-        // 2. 觸發 1 影格無敵幀
         StartCoroutine(TriggerInvincibilityFrame());
 
         if (currentHealth <= 0f)
@@ -617,13 +625,25 @@ public class PartnerController : MonoBehaviour
         {
             partnerCollider.enabled = active;
         }
+
+        // 確保所有子物件的 SpriteRenderer 與 Collider2D 也同步開關（防止子物件殘留在 Boss 舊位置）
+        SpriteRenderer[] childSprites = GetComponentsInChildren<SpriteRenderer>();
+        foreach (var sr in childSprites)
+        {
+            if (sr != spriteRenderer) sr.enabled = active;
+        }
+
+        Collider2D[] childCols = GetComponentsInChildren<Collider2D>();
+        foreach (var col in childCols)
+        {
+            if (col != partnerCollider) col.enabled = active;
+        }
     }
 
     #endregion
 
     private void OnDrawGizmosSelected()
     {
-        // 繪製 AI 檢測與攻擊視窗輔助圓圈
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, detectionRadius);
 

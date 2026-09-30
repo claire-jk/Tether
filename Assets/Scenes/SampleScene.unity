@@ -3334,9 +3334,11 @@ MonoBehaviour:
   hitLayers:
     serializedVersion: 2
     m_Bits: 256
-  currentBulletType: 0
   formationPrefab: {fileID: 5116040381919507593, guid: c28cdab0e347c8742a55c38eb92348a6, type: 3}
+  formationBulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
   formationCooldown: 5
+  currentBulletType: 0
+  formationState: 0
 --- !u!1 &1787491976
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,5 +1,6 @@
 using UnityEngine;
 using Tether.Boss;
+using System;
 
 public class Bullet : MonoBehaviour
 {
@@ -12,14 +13,17 @@ public class Bullet : MonoBehaviour
     [SerializeField] private float spawnProtectionTime = 0.15f;
 
     [Header("彈藥類型與數值")]
-    [Tooltip("勾選此項為右鍵功能彈（修復彈）；不勾選為左鍵普攻彈")]
     [SerializeField] private bool isUtilityBullet = false;
-    [SerializeField] private float damage = 10f;          // 普攻彈傷害值
-    [SerializeField] private float repairAmount = 25f;    // 功能彈修復血量值
+    [SerializeField] private bool isFormationBullet = false; // 是否為陣勢彈子彈
+    [SerializeField] private float damage = 10f;
+    [SerializeField] private float repairAmount = 25f;
 
-    [Header("特效設定 (企劃第 11 項)")]
-    [SerializeField] private GameObject hitEffectPrefab; // 著彈點粒子特效 Prefab
-    [SerializeField] private float hitEffectDestroyTime = 1.0f; // 特效自動銷毀時間
+    [Header("特效設定")]
+    [SerializeField] private GameObject hitEffectPrefab;
+    [SerializeField] private float hitEffectDestroyTime = 1.0f;
+
+    private GameObject formationPrefabToSpawn; // 撞擊時產生的陣勢 Prefab
+    private Action<GameObject> onFormationCreated; // 回呼函式，用來傳回產生的陣勢實例
 
     public float Speed { get => speed; set => speed = value; }
     public float Damage { get => damage; set => damage = value; }
@@ -37,47 +41,39 @@ public class Bullet : MonoBehaviour
     private void Start()
     {
         spawnTime = Time.time;
-
         Vector3 currentScale = transform.localScale;
         transform.localScale = new Vector3(currentScale.x * bulletSize.x, currentScale.y * bulletSize.y, currentScale.z);
-
         Destroy(gameObject, lifeTime);
     }
 
+    // 普通子彈初始化
     public void Initialize(Vector2 direction, Collider2D ownerCollider)
     {
         SetupBulletDirectionAndCollision(direction, ownerCollider);
     }
 
-    public void Initialize(Vector2 direction, Collider2D ownerCollider, float customDamage, float customSpeed, Vector3 customScale, bool isUtility = false)
+    // ★ 陣勢彈專用初始化
+    public void InitializeAsFormationBullet(Vector2 direction, Collider2D ownerCollider, GameObject formationPrefab, Action<GameObject> onCreated)
     {
-        this.damage = customDamage;
-        this.speed = customSpeed;
-        this.isUtilityBullet = isUtility;
-        transform.localScale = customScale;
+        this.isFormationBullet = true;
+        this.formationPrefabToSpawn = formationPrefab;
+        this.onFormationCreated = onCreated;
 
         SetupBulletDirectionAndCollision(direction, ownerCollider);
 
-        if (isUtilityBullet)
-        {
-            SpriteRenderer sr = GetComponent<SpriteRenderer>();
-            if (sr != null)
-            {
-                sr.color = Color.cyan;
-            }
-        }
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        if (sr != null) sr.color = Color.yellow; // 可選擇變色識別陣勢彈
     }
 
     private void SetupBulletDirectionAndCollision(Vector2 direction, Collider2D ownerCollider)
     {
         moveDirection = direction.normalized;
-
         float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle);
 
         Collider2D bulletCollider = GetComponent<Collider2D>();
-
         GameObject playerObj = GameObject.FindWithTag("Player");
+
         if (playerObj != null && bulletCollider != null)
         {
             Collider2D[] playerColliders = playerObj.GetComponentsInChildren<Collider2D>();
@@ -106,83 +102,70 @@ public class Bullet : MonoBehaviour
         if (collision.CompareTag("Player")) return;
         if (collision.GetComponent<FormationArea>() != null) return;
 
+        // 1. 忽略/處理夥伴碰撞
         PartnerController partner = collision.GetComponentInParent<PartnerController>();
         if (partner != null || collision.CompareTag("Partner"))
         {
             if (isUtilityBullet)
             {
-                if (partner != null)
-                {
-                    partner.RepairHealth(repairAmount);
-                    Debug.Log($"<color=cyan>[Bullet] 功能彈成功修復 Partner ({repairAmount} 點血量)！</color>");
-                }
-
-                // 計算撞擊點並生成修復/功能特效
-                Vector2 hitPoint = collision.ClosestPoint(transform.position);
-                SpawnHitEffect(hitPoint, -moveDirection);
-
+                partner?.RepairHealth(repairAmount);
+                SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
                 Destroy(gameObject);
                 return;
             }
             else
             {
-                Debug.Log("<color=grey>[Bullet] 普攻彈穿透夥伴！</color>");
+                // 普通彈與陣勢彈都穿透夥伴，不對夥伴發動陣勢
                 return;
             }
         }
 
-        // 3. 判斷是否命中敵人或 Boss
+        // ★ 陣勢彈撞擊處理
+        if (isFormationBullet)
+        {
+            Vector2 hitPoint = collision.ClosestPoint(transform.position);
+
+            if (formationPrefabToSpawn != null)
+            {
+                // 生成陣勢 (圈圈)
+                GameObject spawnedFormation = Instantiate(formationPrefabToSpawn, hitPoint, Quaternion.identity);
+
+                // 傳回 PlayerShooting 進行紀錄與冷卻觸發
+                onFormationCreated?.Invoke(spawnedFormation);
+
+                Debug.Log($"<color=yellow>[FormationBullet] 陣勢彈成功擊中 {collision.name}！於 {hitPoint} 展開陣勢！</color>");
+            }
+
+            SpawnHitEffect(hitPoint, -moveDirection);
+            Destroy(gameObject); // 銷毀子彈自身
+            return;
+        }
+
+        // 3. 普攻彈命中 Boss
         if (collision.CompareTag("Enemy") || collision.CompareTag("Boss"))
         {
             BossController boss = collision.GetComponentInParent<BossController>();
-            if (boss != null)
-            {
-                boss.TakeDamage(damage);
-            }
+            if (boss != null) boss.TakeDamage(damage);
 
-            Debug.Log($"<color=red>[Bullet] 子彈命中 Boss：{collision.name}，造成 {damage} 點傷害！</color>");
-
-            // 計算撞擊點並生成擊中特效
-            Vector2 hitPoint = collision.ClosestPoint(transform.position);
-            SpawnHitEffect(hitPoint, -moveDirection);
-
+            SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
             Destroy(gameObject);
             return;
         }
 
         // 防卡地保護
-        if (Time.time - spawnTime < spawnProtectionTime)
-        {
-            return;
-        }
+        if (Time.time - spawnTime < spawnProtectionTime) return;
 
-        // 4. 擊中牆壁、地面或障礙物
-        Debug.Log($"<color=yellow>[Bullet] 子彈擊中障礙物：{collision.name}</color>");
-
-        // 計算撞擊點並生成著彈特效
-        Vector2 obstacleHitPoint = collision.ClosestPoint(transform.position);
-        SpawnHitEffect(obstacleHitPoint, -moveDirection);
-
+        // 4. 擊中地形障礙物
+        SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
         Destroy(gameObject);
     }
 
-    /// <summary>
-    /// 觸發著彈點粒子特效 (企劃第 11 項)
-    /// </summary>
-    /// <param name="spawnPosition">擊中點座標 (hit.point)</param>
-    /// <param name="hitNormal">擊中面的法線向量 (hit.normal)</param>
     private void SpawnHitEffect(Vector3 spawnPosition, Vector2 hitNormal)
     {
         if (hitEffectPrefab == null) return;
-
-        // 根據法線計算角度，讓粒子朝向撞擊面外部噴發
         float angle = Mathf.Atan2(hitNormal.y, hitNormal.x) * Mathf.Rad2Deg;
         Quaternion rotation = Quaternion.AngleAxis(angle, Vector3.forward);
-
-        // 實例化著彈特效
         GameObject effect = Instantiate(hitEffectPrefab, spawnPosition, rotation);
-
-        // 設定定時自動銷毀，避免記憶體洩漏
         Destroy(effect, hitEffectDestroyTime);
     }
 }
