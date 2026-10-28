@@ -18,6 +18,7 @@ namespace Tether.Boss
         [Header("核心組件引用")]
         [SerializeField] private Transform playerTransform;
         [SerializeField] private Transform partnerTransform;
+        [SerializeField] private SpriteRenderer spriteRenderer;
 
         [Header("血量與破防 (PBR) 機制")]
         [SerializeField] private float maxHealth = 10000f; // ★【企劃修改】：預設血量調整為 10000
@@ -112,6 +113,9 @@ namespace Tether.Boss
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.LogicUpdate();
 
+            // ★【新增】：每一幀都進行轉向判定，讓 Boss 專心盯著玩家
+            HandleFacing();
+
             // =================【階段 1 測試按鍵】=================
             if (Input.GetKeyDown(KeyCode.Alpha1)) StateMachine.ChangeState(LowSweepState);
             if (Input.GetKeyDown(KeyCode.Alpha2)) StateMachine.ChangeState(HighSweepState);
@@ -128,6 +132,39 @@ namespace Tether.Boss
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.PhysicsUpdate();
         }
+
+        #region Boss 視覺與轉向控制
+
+        private void HandleFacing()
+        {
+            // 如果沒抓到 playerTransform，就嘗試去場景中尋找一次
+            if (playerTransform == null)
+            {
+                GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                if (playerObj != null)
+                {
+                    playerTransform = playerObj.transform;
+                }
+                return; // 如果還找不到就先跳過
+            }
+
+            // 如果有設定 spriteRenderer，就根據玩家在左邊還是右邊來翻轉圖片
+            if (spriteRenderer != null)
+            {
+                // 如果玩家在 Boss 的右邊 -> 圖片不翻轉 (true)
+                if (playerTransform.position.x > transform.position.x)
+                {
+                    spriteRenderer.flipX = true;
+                }
+                // 如果玩家在 Boss 的左邊 -> 圖片左右翻轉 (false)
+                else
+                {
+                    spriteRenderer.flipX = false;
+                }
+            }
+        }
+
+        #endregion
 
         #region 憤怒值與血量控制
 
