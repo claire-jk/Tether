@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour
@@ -9,14 +10,14 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Transform partnerTransform;
 
     [Header("基礎移動手感參數 (企劃第 1 項)")]
-    [SerializeField] private MovementData playerGroundMove = new MovementData(10f, 60f, 80f, 120f); // 主角地面組
-    [SerializeField] private MovementData playerAirMove = new MovementData(10f, 30f, 10f, 60f);   // 主角空中組
+    [SerializeField] private MovementData playerGroundMove = new MovementData(10f, 60f, 80f, 120f);
+    [SerializeField] private MovementData playerAirMove = new MovementData(10f, 30f, 10f, 60f);
 
     [Header("跳躍手感參數 (土狼時間 & 緩衝)")]
     [SerializeField] private float jumpForce = 12f;
     [SerializeField] private float doubleJumpForce = 10f;
-    [SerializeField] private float coyoteTime = 0.1f;       // 土狼時間 (0.1s)
-    [SerializeField] private float jumpBufferTime = 0.15f;   // 跳躍指令緩衝 (0.15s)
+    [SerializeField] private float coyoteTime = 0.1f;
+    [SerializeField] private float jumpBufferTime = 0.15f;
     [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
 
@@ -47,25 +48,27 @@ public class PlayerController : MonoBehaviour
     [Header("機體資源與血量")]
     [SerializeField] private int maxHealCharges = 3;
     [SerializeField] private float maxHealth = 100f;
-
+    [SerializeField] private float defaultHitStunDuration = 0.2f; // 01 預設受擊硬直 0.2s
     [SerializeField] private float currentHealth;
 
     [Header("Parry & 投擲拋物線參數")]
-    [SerializeField] private TrajectoryLine trajectoryLine; // 引用拋物線
-    [SerializeField] private float throwForce = 18f;        // 投擲初始速度
-    [SerializeField] private float partnerGravityScale = 1f; // 夥伴投擲時的重力係數
-    [SerializeField] private KeyCode parryKey = KeyCode.F;   // Parry 按鍵定義 (預設 F 鍵)
-    private bool isAimingThrow = false;                     // 記錄是否正在按住右鍵瞄準投擲
+    [SerializeField] private TrajectoryLine trajectoryLine;
+    [SerializeField] private float throwForce = 18f;
+    [SerializeField] private float partnerGravityScale = 1f;
+    [SerializeField] private KeyCode parryKey = KeyCode.F;
+    private bool isAimingThrow = false;
 
-    // 血量與喝水狀態變數
+    // 血量、喝水與受擊硬直狀態變數
     private int currentHealCharges;
     private bool isDead = false;
-    private bool isHealing = false;                          // 是否正在喝水讀條中
-    private Coroutine healCoroutine;                         // 喝水協程引用 (用於中斷)
+    private bool isHealing = false;
+    private float hitStunTimer = 0f;
+    private Coroutine healCoroutine;
 
     public float MaxHealth => maxHealth;
     public float CurrentHealth => currentHealth;
     public bool IsDead => isDead;
+    public bool IsHitStunned => hitStunTimer > 0f;
 
     // 內部物理與狀態變數
     private Rigidbody2D rb;
@@ -74,8 +77,8 @@ public class PlayerController : MonoBehaviour
     private bool canDoubleJump;
 
     // 手感優化內部計時器
-    private float coyoteTimeCounter;   // 土狼時間計時器
-    private float jumpBufferCounter;   // 跳躍緩衝計時器
+    private float coyoteTimeCounter;
+    private float jumpBufferCounter;
 
     // Dash 內部狀態
     private bool isDashing;
@@ -93,6 +96,7 @@ public class PlayerController : MonoBehaviour
     private float comboResetDelay = 1.0f;
 
     private Tether.Player.PlayerShooting playerShooting;
+    private readonly List<BufferedCommand> frameCommandList = new List<BufferedCommand>();
 
     private void Awake()
     {
@@ -102,22 +106,57 @@ public class PlayerController : MonoBehaviour
         playerShooting = GetComponent<Tether.Player.PlayerShooting>();
     }
 
+    private void OnEnable()
+    {
+        if (CombatInputBuffer.Instance != null)
+        {
+            CombatInputBuffer.Instance.OnActionInterrupted += HandleActionInterrupted;
+            CombatInputBuffer.Instance.OnPendingHitStunReady += HandlePendingHitStunReady;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (CombatInputBuffer.Instance != null)
+        {
+            CombatInputBuffer.Instance.OnActionInterrupted -= HandleActionInterrupted;
+            CombatInputBuffer.Instance.OnPendingHitStunReady -= HandlePendingHitStunReady;
+        }
+    }
+
     private void Update()
     {
-        // 死亡時禁止所有操作
         if (isDead) return;
 
+        // 暫停期間不保留預輸入，也不處理戰鬥輸入
+        if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+        {
+            return;
+        }
+
+        // 受擊硬直期間不能行動
+        if (hitStunTimer > 0f)
+        {
+            hitStunTimer -= Time.deltaTime;
+            return;
+        }
+
+        // 滑步/衝刺位移進行中：位移照常跑完，結束後才結算待處理硬直
         if (isDashing)
         {
             dashTimer -= Time.deltaTime;
-            if (dashTimer <= 0f) isDashing = false;
+            if (dashTimer <= 0f)
+            {
+                isDashing = false;
+                CombatInputBuffer.Instance?.NotifyDashFinished();
+            }
             return;
         }
 
         // 1. 面向滑鼠
         HandleFacing();
 
-        // 2. 地面檢測與「土狼時間」計時
+        // 2. 地面檢測與土狼時間
         if (groundCheck != null)
         {
             isGrounded = Physics2D.OverlapCircle(groundCheck.position, 0.2f, groundLayer);
@@ -125,62 +164,44 @@ public class PlayerController : MonoBehaviour
 
         if (isGrounded)
         {
-            coyoteTimeCounter = coyoteTime; // 站在地面時，刷新土狼時間
+            coyoteTimeCounter = coyoteTime;
             canDoubleJump = true;
         }
         else
         {
-            coyoteTimeCounter -= Time.deltaTime; // 離地時開始倒數
+            coyoteTimeCounter -= Time.deltaTime;
         }
 
-        // 3. 「跳躍指令緩衝」計時
-        if (Input.GetButtonDown("Jump"))
-        {
-            jumpBufferCounter = jumpBufferTime; // 按下跳躍時，開啟緩衝窗口
-        }
-        else
+        // 3. 跳躍緩衝計時
+        if (jumpBufferCounter > 0f)
         {
             jumpBufferCounter -= Time.deltaTime;
         }
 
-        // 4. 觸發跳躍邏輯
+        // 4. 收集同一幀指令並依 00 優先級處理
+        ProcessFrameCommands();
+
+        // 5. 若有緩衝指令且當前不在行動中，嘗試執行
+        TryExecuteBufferedCommand();
+
+        // 6. 跳躍與模式輸入
         HandleJumping();
 
-        // 5. Q 鍵觸發喝水
-        if (Input.GetKeyDown(KeyCode.Q))
+        GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
+        if (currentState == GameControlState.Recalled)
         {
-            TryStartHeal();
+            HandleRecalledCombatInputs();
+        }
+        else
+        {
+            if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
+            {
+                trajectoryLine.HideLine();
+            }
+            isAimingThrow = false;
+            HandleDeployedRangedInputs();
         }
 
-        // 6. 喝水讀條期間的中斷檢測 (移動或攻擊中斷)
-        if (isHealing)
-        {
-            if (Mathf.Abs(Input.GetAxisRaw("Horizontal")) > 0.1f || Input.GetMouseButtonDown(0))
-            {
-                CancelHeal();
-            }
-        }
-
-        // 7. 根據狀態分流戰鬥輸入
-        if (switchManager != null)
-        {
-            if (switchManager.currentState == GameControlState.Recalled)
-            {
-                HandleRecalledCombatInputs();
-            }
-            else
-            {
-                // 若切換為 Deployed，關閉投擲預覽線
-                if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
-                {
-                    trajectoryLine.HideLine();
-                }
-                isAimingThrow = false;
-                HandleDeployedRangedInputs();
-            }
-        }
-
-        // 如果在 Recalled 狀態且正在右鍵瞄準投擲，即時更新繪製拋物線
         if (isAimingThrow)
         {
             UpdateThrowTrajectory();
@@ -190,6 +211,11 @@ public class PlayerController : MonoBehaviour
     private void FixedUpdate()
     {
         if (isDead) return;
+
+        if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+        {
+            return;
+        }
 
         if (isDashing)
         {
@@ -203,9 +229,166 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        // 高級平滑移動物理 (Acceleration / Deceleration)
+        // Q 回復讀條期間不能移動
+        if (isHealing)
+        {
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            return;
+        }
+
         HandleMovement();
     }
+
+    #region 00 總覽：指令收集、優先級與中斷處理
+
+    private void ProcessFrameCommands()
+    {
+        if (CombatInputBuffer.Instance == null) return;
+
+        frameCommandList.Clear();
+        float now = Time.time;
+        float moveX = Input.GetAxisRaw("Horizontal");
+        GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
+
+        if (Input.GetButtonDown("Jump"))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.Jump, now, new Vector2(moveX, 0f)));
+        }
+
+        if (Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift))
+        {
+            if (Mathf.Abs(moveX) > 0.1f)
+            {
+                frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(moveX, 0f), isChargingDash));
+            }
+        }
+
+        if (Input.GetKeyDown(KeyCode.R))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.FormationR, now));
+        }
+
+        if (Input.GetMouseButtonDown(1))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.RightClick, now));
+        }
+
+        if (Input.GetMouseButtonDown(0))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.LeftClick, now));
+        }
+
+        if (Input.GetKeyDown(KeyCode.Q))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.HealQ, now));
+        }
+
+        if (frameCommandList.Count == 0) return;
+
+        BufferedCommand topCmd = CombatInputBuffer.Instance.SubmitFrameCommands(frameCommandList, currentState);
+        if (topCmd.Type == CombatCommandType.None) return;
+
+        bool executedNow = TryExecuteSingleCommand(topCmd, currentState);
+        if (!executedNow)
+        {
+            // 若最高優先級指令目前無法執行（如冷卻中或行動中），存入緩衝（0.15s）
+            bool isCooldownCmd = topCmd.Type == CombatCommandType.Dash;
+            CombatInputBuffer.Instance.StoreBuffer(topCmd, isCooldownCmd);
+        }
+    }
+
+    private void TryExecuteBufferedCommand()
+    {
+        if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
+        if (isHealing || hitStunTimer > 0f) return;
+
+        GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
+        BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
+
+        if (buffered.Type == CombatCommandType.Jump && coyoteTimeCounter > 0f)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            {
+                jumpBufferCounter = jumpBufferTime;
+            }
+        }
+        else if (buffered.Type == CombatCommandType.Dash && Time.time >= nextDashTime)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            {
+                TriggerDash(buffered.MoveInput.x, buffered.IsChargedDash);
+            }
+        }
+        else if (buffered.Type == CombatCommandType.HealQ && !isHealing)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            {
+                TryStartHeal();
+            }
+        }
+    }
+
+    private bool TryExecuteSingleCommand(BufferedCommand cmd, GameControlState currentState)
+    {
+        switch (cmd.Type)
+        {
+            case CombatCommandType.Jump:
+                jumpBufferCounter = jumpBufferTime;
+                CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Jump);
+                return true;
+
+            case CombatCommandType.Dash:
+                if (Time.time < nextDashTime) return false;
+                TriggerDash(cmd.MoveInput.x, cmd.IsChargedDash);
+                return true;
+
+            case CombatCommandType.HealQ:
+                if (isHealing) return false;
+                TryStartHeal();
+                return true;
+
+            case CombatCommandType.LeftClick:
+                // Q 讀條期間按左鍵會中斷讀條
+                if (isHealing)
+                {
+                    CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
+                }
+                return false; // 交由下方既有射擊/近戰邏輯處理
+
+            case CombatCommandType.RightClick:
+                if (isHealing)
+                {
+                    CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.RightClick);
+                }
+                return false;
+
+            case CombatCommandType.FormationR:
+                if (isHealing)
+                {
+                    CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
+                }
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    private void HandleActionInterrupted(InterruptCause cause)
+    {
+        // Q 回復讀條被任何行動（移動、跳躍、滑步、衝刺、射擊、E 切換、R）或受擊中斷時，不回復、不扣次數
+        if (isHealing)
+        {
+            CancelHeal();
+        }
+    }
+
+    private void HandlePendingHitStunReady(float stunDuration)
+    {
+        hitStunTimer = Mathf.Max(hitStunTimer, stunDuration);
+    }
+
+    #endregion
 
     #region 手感優化：平滑移動與跳躍處理
 
@@ -213,24 +396,26 @@ public class PlayerController : MonoBehaviour
     {
         float targetInput = Input.GetAxisRaw("Horizontal");
 
-        // 根據在地面或空中，選擇對應的移動參數組
+        // 移動會中斷 Q 回復讀條
+        if (isHealing && Mathf.Abs(targetInput) > 0.01f)
+        {
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Move);
+            return;
+        }
+
         MovementData currentMoveData = isGrounded ? playerGroundMove : playerAirMove;
 
         float targetSpeed = targetInput * currentMoveData.maxSpeed;
         float currentSpeedX = rb.linearVelocity.x;
 
         float accelRate;
-
         if (Mathf.Abs(targetInput) > 0.01f)
         {
-            // 判斷是否正在反向轉向
             bool isTurning = (targetInput > 0 && currentSpeedX < 0) || (targetInput < 0 && currentSpeedX > 0);
-
             accelRate = isTurning ? currentMoveData.turnAcceleration : currentMoveData.acceleration;
         }
         else
         {
-            // 放開按鍵時使用減速度
             accelRate = currentMoveData.deceleration;
         }
 
@@ -240,15 +425,12 @@ public class PlayerController : MonoBehaviour
 
     private void HandleJumping()
     {
-        // 條件 1：跳躍緩衝內有輸入 (jumpBufferCounter > 0)
-        // 條件 2：處於土狼時間許可範圍內 (coyoteTimeCounter > 0)
         if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
-            jumpBufferCounter = 0f;  // 消耗緩衝
-            coyoteTimeCounter = 0f;  // 消耗土狼時間
+            jumpBufferCounter = 0f;
+            coyoteTimeCounter = 0f;
         }
-        // 二段跳（夥伴協助噴射跳）
         else if (jumpBufferCounter > 0f && canDoubleJump && switchManager != null && switchManager.currentState == GameControlState.Recalled)
         {
             if (partnerController != null && !partnerController.IsDisabled)
@@ -268,6 +450,8 @@ public class PlayerController : MonoBehaviour
     private void TriggerDash(float moveInput, bool isCharged)
     {
         if (Time.time < nextDashTime) return;
+
+        CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
 
         isDashing = true;
         nextDashTime = Time.time + dashCooldown;
@@ -311,16 +495,10 @@ public class PlayerController : MonoBehaviour
 
         if (Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift))
         {
-            float moveInput = Input.GetAxisRaw("Horizontal");
-            if (Mathf.Abs(moveInput) > 0.1f)
-            {
-                TriggerDash(moveInput, isChargingDash);
-            }
             shiftHoldTimer = 0f;
             isChargingDash = false;
         }
 
-        // 近戰左鍵攻擊
         if (Input.GetMouseButtonDown(0))
         {
             if (Input.GetKey(KeyCode.W))
@@ -337,13 +515,11 @@ public class PlayerController : MonoBehaviour
             }
         }
 
-        // Parry 按鍵觸發 (F 鍵)
         if (Input.GetKeyDown(parryKey))
         {
             PerformParry();
         }
 
-        // 長按右鍵預覽投擲拋物線，放開時丟出夥伴
         if (Input.GetMouseButtonDown(1))
         {
             isAimingThrow = true;
@@ -400,10 +576,8 @@ public class PlayerController : MonoBehaviour
     {
         if (partnerController != null && !partnerController.IsDisabled)
         {
-            // 呼叫夥伴/系統的 Parry 邏輯 (含相機 5 度扭轉與 Hitbox 1f 恢復)
             partnerController.TriggerParry();
 
-            // 亦可同時觸發相機扭轉
             if (Tether.Core.CameraShakeAndTilt.Instance != null)
             {
                 Tether.Core.CameraShakeAndTilt.Instance.TriggerParryTilt(5f, 0.15f);
@@ -437,10 +611,8 @@ public class PlayerController : MonoBehaviour
         Vector2 throwDirection = (mouseWorldPos - transform.position).normalized;
         Vector2 throwVelocity = throwDirection * throwForce;
 
-        // 1. 將 SwitchManager 狀態切換為 Deployed (放出夥伴)
         switchManager.ToggleState();
 
-        // 2. 設定夥伴位置並施加拋物線物理力量
         partnerTransform.position = transform.position;
         Rigidbody2D partnerRb = partnerTransform.GetComponent<Rigidbody2D>();
         if (partnerRb != null)
@@ -458,13 +630,11 @@ public class PlayerController : MonoBehaviour
 
     private void HandleDeployedRangedInputs()
     {
-        // ★ 新增判斷：若正在陣勢彈預備狀態 (Ready)，直接攔截普攻，不讓兩者同時發射
         if (playerShooting != null && playerShooting.CurrentFormationState == Tether.Player.FormationState.Ready)
         {
             return;
         }
 
-        // 普攻射擊
         if (Input.GetMouseButton(0))
         {
             if (Time.time >= nextPrimaryFireTime)
@@ -474,7 +644,6 @@ public class PlayerController : MonoBehaviour
             }
         }
 
-        // 輔助彈射擊
         if (Input.GetMouseButtonDown(1))
         {
             if (Time.time >= nextUtilityFireTime)
@@ -514,35 +683,45 @@ public class PlayerController : MonoBehaviour
 
     #region 受到攻擊、死亡與喝水自我治療
 
-    /// <summary>
-    /// 敵人命中主角時呼叫此方法
-    /// </summary>
     public void TakeDamageFromEnemy(float damage)
     {
         if (isDead) return;
 
-        // 受到攻擊時中斷喝水
-        if (isHealing)
-        {
-            CancelHeal();
-        }
+        // 通知受擊中斷（會取消 Q 讀條且不扣次、不回血）
+        CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.TakeDamage);
 
-        // 直接扣除主角本身的血量
+        // 照常扣血
         currentHealth = Mathf.Max(0f, currentHealth - damage);
         Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{currentHealth}</color>");
 
-        // 判定死亡
         if (currentHealth <= 0f)
         {
             Die();
+            return;
+        }
+
+        // 若正在滑步/衝刺位移中，位移照常跑完，結束後才進入受擊硬直
+        if (isDashing)
+        {
+            CombatInputBuffer.Instance?.RegisterHitDuringDash(defaultHitStunDuration);
+        }
+        else
+        {
+            hitStunTimer = Mathf.Max(hitStunTimer, defaultHitStunDuration);
         }
     }
 
     private void Die()
     {
         isDead = true;
+
+        StatusEffectSystem statusSystem = GetComponent<StatusEffectSystem>();
+        if (statusSystem != null)
+        {
+            statusSystem.ClearAllEffectsOnDeath();
+        }
+
         Debug.Log("<color=red>[Player] 主角血量歸零，觸發死亡！</color>");
-        // TODO: 可在此處加入死亡動畫、音效或 Game Over 畫面觸發
     }
 
     private void TryStartHeal()
@@ -559,8 +738,9 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (isHealing) return; // 已在讀條中
+        if (isHealing) return;
 
+        CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.HealQ);
         healCoroutine = StartCoroutine(HealRoutine());
     }
 
@@ -569,17 +749,15 @@ public class PlayerController : MonoBehaviour
         isHealing = true;
         Debug.Log("[Player] 開始喝水讀條 (2 秒)...");
 
-        // 等待 2 秒鐘
         float healDuration = 2.0f;
         float timer = 0f;
 
         while (timer < healDuration)
         {
             timer += Time.deltaTime;
-            yield return null; // 每影格持續檢查與等待
+            yield return null;
         }
 
-        // 讀條順利完成，扣除次數並恢復 40% 最大生命值
         currentHealCharges--;
         float actualHealAmount = maxHealth * 0.4f;
         currentHealth = Mathf.Min(maxHealth, currentHealth + actualHealAmount);

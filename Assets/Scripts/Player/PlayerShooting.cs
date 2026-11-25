@@ -39,12 +39,16 @@ namespace Tether.Player
         private float formationCooldownTimer = 0f;    // 冷卻計時器
         private bool isFormationActive = false;       // 是否已在場上觸發
 
+        // 00 總覽：連段計數（被跳躍、滑步/衝刺、Q、E、R、右鍵、受擊中斷時歸零）
+        private int comboCount = 0;
+
         private Camera mainCamera;
         private Collider2D playerCollider;
 
         public float FormationCooldownTimer => formationCooldownTimer;
         public bool IsFormationActive => isFormationActive;
         public FormationState CurrentFormationState => formationState;
+        public int ComboCount => comboCount;
 
         private void Awake()
         {
@@ -53,33 +57,82 @@ namespace Tether.Player
             playerCollider = GetComponent<Collider2D>();
         }
 
+        private void OnEnable()
+        {
+            if (CombatInputBuffer.Instance != null)
+            {
+                CombatInputBuffer.Instance.OnActionInterrupted += HandleActionInterrupted;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (CombatInputBuffer.Instance != null)
+            {
+                CombatInputBuffer.Instance.OnActionInterrupted -= HandleActionInterrupted;
+            }
+        }
+
         private void Update()
         {
+            if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+            {
+                return;
+            }
+
             // 1. 冷卻倒數
             if (formationCooldownTimer > 0f)
             {
                 formationCooldownTimer -= Time.deltaTime;
+                if (formationCooldownTimer < 0f) formationCooldownTimer = 0f;
             }
 
-            // 2. 切換子彈 (Q 鍵)
-            HandleBulletSwitch();
-
-            // 3. 按下 R 鍵切換「普通狀態」<->「陣勢彈準備狀態」
+            // 2. 按下 R 鍵切換「普通狀態」<->「陣勢彈準備狀態」
             HandleFormationToggleInput();
 
-            // 4. 按下滑鼠左鍵發射
+            // 3. 按下滑鼠左鍵發射
             if (Input.GetMouseButtonDown(0))
             {
                 Shoot();
             }
+
+            // 4. 檢查是否有冷卻結束後可消耗的緩衝指令
+            TryConsumeBufferedShootingCommand();
         }
 
-        private void HandleBulletSwitch()
+        private void HandleActionInterrupted(InterruptCause cause)
         {
-            if (Input.GetKeyDown(KeyCode.Q))
+            // 00 行動中斷表：普攻連段被跳躍、滑步/衝刺、Q、E、R、右鍵、受擊中斷時，連段計數歸零
+            switch (cause)
             {
-                currentBulletType = (BulletType)(((int)currentBulletType + 1) % 3);
-                Debug.Log($"<color=cyan>[射擊系統] 切換子彈類型為：{currentBulletType}</color>");
+                case InterruptCause.Jump:
+                case InterruptCause.Dash:
+                case InterruptCause.HealQ:
+                case InterruptCause.SwitchE:
+                case InterruptCause.FormationR:
+                case InterruptCause.RightClick:
+                case InterruptCause.TakeDamage:
+                    ResetCombo();
+                    break;
+            }
+        }
+
+        public void ResetCombo()
+        {
+            comboCount = 0;
+        }
+
+        private void TryConsumeBufferedShootingCommand()
+        {
+            if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
+
+            BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
+            if (buffered.Type == CombatCommandType.FormationR && formationCooldownTimer <= 0f)
+            {
+                if (CombatInputBuffer.Instance.TryConsumeBuffer(out _))
+                {
+                    ToggleFormationState();
+                }
             }
         }
 
@@ -90,37 +143,53 @@ namespace Tether.Player
         {
             if (Input.GetKeyDown(KeyCode.R))
             {
-                // 1. 如果正在冷卻中，按下 R 直接攔截
+                CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
+
+                // 1. 如果正在冷卻中，存入冷卻保留緩衝（0.15s）
                 if (formationCooldownTimer > 0f)
                 {
-                    Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {formationCooldownTimer:F1} 秒，無法取出！</color>");
+                    CombatInputBuffer.Instance?.StoreBuffer(
+                        new BufferedCommand(CombatCommandType.FormationR, Time.time),
+                        isCooldownBuffer: true
+                    );
+                    Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {formationCooldownTimer:F1} 秒，已保留指令！</color>");
                     return;
                 }
 
-                // 2. 如果場上已經有陣勢（圈圈），按下 R 執行收回並進入冷卻
-                if (isFormationActive)
-                {
-                    RecallFormation();
-                    formationState = FormationState.Normal;
-                    return;
-                }
+                ToggleFormationState();
+            }
+        }
 
-                // 3. 切換準備狀態 <-> 普通狀態
-                if (formationState == FormationState.Normal)
-                {
-                    formationState = FormationState.Ready;
-                    Debug.Log("<color=yellow>[射擊系統] 按下 R：進入【陣勢彈準備狀態】，請點擊左鍵發射！</color>");
-                }
-                else
-                {
-                    formationState = FormationState.Normal;
-                    Debug.Log("<color=gray>[射擊系統] 按下 R：取消準備，回到【普通狀態】</color>");
-                }
+        private void ToggleFormationState()
+        {
+            // 2. 如果場上已經有陣勢（圈圈），按下 R 執行收回並進入冷卻
+            if (isFormationActive)
+            {
+                RecallFormation();
+                formationState = FormationState.Normal;
+                return;
+            }
+
+            // 3. 切換準備狀態 <-> 普通狀態
+            if (formationState == FormationState.Normal)
+            {
+                formationState = FormationState.Ready;
+                Debug.Log("<color=yellow>[射擊系統] 按下 R：進入【陣勢彈準備狀態】，請點擊左鍵發射！</color>");
+            }
+            else
+            {
+                formationState = FormationState.Normal;
+                Debug.Log("<color=gray>[射擊系統] 按下 R：取消準備，回到【普通狀態】</color>");
             }
         }
 
         private void Shoot()
         {
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
+
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null) return;
+
             Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
             mouseWorldPos.z = 0f;
             Vector2 shootDirection = (mouseWorldPos - muzzlePoint.position).normalized;
@@ -129,7 +198,6 @@ namespace Tether.Player
             if (formationState == FormationState.Ready)
             {
                 ShootFormationBullet(shootDirection);
-                // 發射後回歸普通狀態 (符合流程圖)
                 formationState = FormationState.Normal;
                 return;
             }
@@ -146,7 +214,6 @@ namespace Tether.Player
                 return;
             }
 
-            // 發射新陣勢彈前，若場上有舊圈圈則銷毀
             if (currentFormationInstance != null)
             {
                 Destroy(currentFormationInstance);
@@ -160,7 +227,6 @@ namespace Tether.Player
             {
                 bulletScript.InitializeAsFormationBullet(direction, playerCollider, formationPrefab, (createdFormation) =>
                 {
-                    // 再次防呆：生成新圈圈前若已有圈圈則刪除
                     if (currentFormationInstance != null)
                     {
                         Destroy(currentFormationInstance);
@@ -179,6 +245,8 @@ namespace Tether.Player
 
         private void ShootNormalBullet(Vector2 shootDirection)
         {
+            comboCount++;
+
             RaycastHit2D hit = Physics2D.Raycast(muzzlePoint.position, shootDirection, fireRange, hitLayers);
             Debug.DrawLine(muzzlePoint.position, muzzlePoint.position + (Vector3)shootDirection * fireRange, Color.red, 0.1f);
 

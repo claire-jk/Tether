@@ -29,13 +29,11 @@ public class SwitchManager : MonoBehaviour
 
     private void Awake()
     {
-        // 強制在最早期生命週期確認初始狀態為 Recalled
         currentState = GameControlState.Recalled;
     }
 
     private void Start()
     {
-        // 遊戲啟動時若為收回狀態，先將夥伴直接隱藏
         if (partnerObject != null && currentState == GameControlState.Recalled)
         {
             partnerObject.SetActive(false);
@@ -44,7 +42,11 @@ public class SwitchManager : MonoBehaviour
 
     private void Update()
     {
-        // 更新完美格擋倒數計時
+        if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+        {
+            return;
+        }
+
         if (parryWindowTimer > 0f)
         {
             parryWindowTimer -= Time.deltaTime;
@@ -53,33 +55,61 @@ public class SwitchManager : MonoBehaviour
         // 偵測玩家按下 E 鍵進行機體狀態切換
         if (Input.GetKeyDown(KeyCode.E))
         {
-            TrySwitchState();
+            TrySwitchState(fromBuffer: false);
+        }
+
+        // 檢查是否有冷卻中保留的 E 切換指令，冷卻結束後自動執行
+        TryConsumeBufferedSwitch();
+    }
+
+    private void TryConsumeBufferedSwitch()
+    {
+        if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
+        if (Time.time < nextSwitchTime) return;
+
+        BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
+        if (buffered.Type == CombatCommandType.SwitchE)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out _))
+            {
+                TrySwitchState(fromBuffer: true);
+            }
         }
     }
 
     /// <summary>
     /// 嘗試執行狀態切換與冷卻檢查
     /// </summary>
-    private void TrySwitchState()
+    private void TrySwitchState(bool fromBuffer = false)
     {
         // 檢查冷卻時間
         if (Time.time < nextSwitchTime)
         {
             float remainingCD = nextSwitchTime - Time.time;
+
+            // 若不是來自緩衝消耗，則存入冷卻中指令保留（0.15s）
+            if (!fromBuffer)
+            {
+                CombatInputBuffer.Instance?.StoreBuffer(
+                    new BufferedCommand(CombatCommandType.SwitchE, Time.time),
+                    isCooldownBuffer: true
+                );
+            }
+
             Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
             return;
         }
 
+        // 發出 E 切換中斷通知（連段歸零、Q 讀條取消）
+        CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.SwitchE);
+
         PartnerController partnerCtrl = partnerObject != null ? partnerObject.GetComponent<PartnerController>() : null;
 
-        // 執行狀態切換邏輯
         if (currentState == GameControlState.Deployed)
         {
-            // 從「放出」切換為「收回」
             currentState = GameControlState.Recalled;
-            parryWindowTimer = parryWindowDuration; // 啟動自身完美格擋判定視窗
+            parryWindowTimer = parryWindowDuration;
 
-            // 企劃需求：收回時觸發 Partner 的 0.3s 精準 Parry
             if (partnerCtrl != null)
             {
                 partnerCtrl.TriggerParry();
@@ -89,21 +119,14 @@ public class SwitchManager : MonoBehaviour
         }
         else
         {
-            // 從「收回」切換為「放出」
             currentState = GameControlState.Deployed;
             Debug.Log("<color=green>[Switch] 放出夥伴！【UI 切換為夥伴血條 + 進入遠程輸出模式】</color>");
         }
 
-        // 切換狀態後即時更新夥伴實體顯隱與位置
         UpdatePartnerVisibility();
-
-        // 計算下次可切換的時間點
         nextSwitchTime = Time.time + switchCooldown;
     }
 
-    /// <summary>
-    /// 根據當前狀態控制 Partner 物件的顯示、隱藏與出現位置
-    /// </summary>
     private void UpdatePartnerVisibility()
     {
         if (partnerObject == null)
@@ -116,19 +139,16 @@ public class SwitchManager : MonoBehaviour
 
         if (currentState == GameControlState.Deployed)
         {
-            // 放出狀態：先定位到主角身邊偏移處
             Transform playerTransform = GameObject.FindWithTag("Player")?.transform;
             if (playerTransform != null)
             {
                 partnerObject.transform.position = playerTransform.position + new Vector3(-1.5f, 1f, 0f);
             }
 
-            // 啟動 GameObject（OnEnable 會自動觸發內部動態，不用再手動呼叫 TriggerRushToBoss）
             partnerObject.SetActive(true);
         }
         else
         {
-            // 收回狀態：如果 GameObject 開著，就讓 Controller 執行飛回動態，不要立刻 SetActive(false)
             if (partnerCtrl != null && partnerObject.activeInHierarchy)
             {
                 partnerCtrl.StartRecalling();
@@ -145,6 +165,6 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     public void ToggleState()
     {
-        TrySwitchState();
+        TrySwitchState(fromBuffer: false);
     }
 }

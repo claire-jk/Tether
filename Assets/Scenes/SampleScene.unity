@@ -441,6 +441,7 @@ GameObject:
   - component: {fileID: 235213629}
   - component: {fileID: 235213631}
   - component: {fileID: 235213632}
+  - component: {fileID: 235213633}
   m_Layer: 0
   m_Name: Boss_Test
   m_TagString: Boss
@@ -497,12 +498,12 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
-  m_Color: {r: 0.01886791, g: 0.01886791, b: 0.01886791, a: 1}
+  m_Sprite: {fileID: -6114834386872422451, guid: 09366be9a8d5d944e8ad6d4e91baadc9, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 1.75, y: 1.78}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -561,8 +562,8 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1, y: 1}
-    newSize: {x: 1, y: 1}
+    oldSize: {x: 1.1666666, y: 1.1866666}
+    newSize: {x: 1.75, y: 1.78}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
@@ -583,10 +584,27 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.BossController
   playerTransform: {fileID: 1763313303}
   partnerTransform: {fileID: 570418477}
+  spriteRenderer: {fileID: 235213629}
   maxHealth: 10000
   healthBar: {fileID: 1075084151}
   maxAnger: 100
   projectilePrefab: {fileID: 2524607797877940261, guid: 5108a998a6bf38c46bd256e7019e7fc6, type: 3}
+--- !u!114 &235213633
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235213628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4ca7c38f403c0d4e9982b7f82a4ac0f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StatusEffectSystem
+  mourningMaxStacks: 5
+  mourningDuration: 25
+  mourningTickInterval: 1
+  mourningDamagePerStackPerSecond: 20
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -1183,7 +1201,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1, y: 1}
+    oldSize: {x: 1.52, y: 0.99}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -1267,7 +1285,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
+  m_Sprite: {fileID: 662611983483201348, guid: db971f9f9faad1c42bdb5f5cf23269a0, type: 3}
   m_Color: {r: 0.6556604, g: 0.7569368, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -2755,6 +2773,53 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1247531126}
   m_CullTransparentMesh: 1
+--- !u!1 &1285101757
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1285101759}
+  - component: {fileID: 1285101758}
+  m_Layer: 0
+  m_Name: CombatInputBuffer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1285101758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285101757}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42ffea2e74a19a74bb836e8557ce826c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CombatInputBuffer
+  preInputDuration: 0.15
+  cooldownBufferDuration: 0.15
+  isExternalPaused: 0
+--- !u!4 &1285101759
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285101757}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.21921, y: 1.85855, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1318795995
 GameObject:
   m_ObjectHideFlags: 0
@@ -3096,6 +3161,7 @@ GameObject:
   - component: {fileID: 1763313300}
   - component: {fileID: 1763313299}
   - component: {fileID: 1763313304}
+  - component: {fileID: 1763313305}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -3154,9 +3220,9 @@ MonoBehaviour:
   firePoint: {fileID: 1563900809}
   primaryFireRate: 0.15
   utilityFireRate: 2
-  formationPrefab: {fileID: 5116040381919507593, guid: c28cdab0e347c8742a55c38eb92348a6, type: 3}
   maxHealCharges: 3
   maxHealth: 100
+  defaultHitStunDuration: 0.2
   currentHealth: 0
   trajectoryLine: {fileID: 1787491977}
   throwForce: 18
@@ -3200,8 +3266,8 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1, y: 1}
-    newSize: {x: 1, y: 1}
+    oldSize: {x: 1.275, y: 1.08}
+    newSize: {x: 2.55, y: 2.16}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
@@ -3284,12 +3350,12 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
+  m_Sprite: {fileID: 1665495925942026336, guid: b0c847369b93b6140841fb28c1730bf7, type: 3}
   m_Color: {r: 0.8584906, g: 0.40899786, b: 0.40899786, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 2.55, y: 2.16}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
@@ -3339,6 +3405,22 @@ MonoBehaviour:
   formationCooldown: 5
   currentBulletType: 0
   formationState: 0
+--- !u!114 &1763313305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1763313298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4ca7c38f403c0d4e9982b7f82a4ac0f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StatusEffectSystem
+  mourningMaxStacks: 5
+  mourningDuration: 25
+  mourningTickInterval: 1
+  mourningDamagePerStackPerSecond: 20
 --- !u!1 &1787491976
 GameObject:
   m_ObjectHideFlags: 0
@@ -3827,3 +3909,4 @@ SceneRoots:
   - {fileID: 1040324410}
   - {fileID: 1787491979}
   - {fileID: 1002028367}
+  - {fileID: 1285101759}
