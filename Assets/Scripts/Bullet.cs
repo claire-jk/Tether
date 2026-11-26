@@ -1,5 +1,6 @@
 using UnityEngine;
 using Tether.Boss;
+using Tether.Player;
 using System;
 
 public class Bullet : MonoBehaviour
@@ -8,6 +9,18 @@ public class Bullet : MonoBehaviour
     [SerializeField] private float speed = 15f;
     [SerializeField] private float lifeTime = 3f;
     [SerializeField] private Vector2 bulletSize = new Vector2(1f, 1f);
+    [SerializeField] private float baseHitRadius = 0.25f;
+
+    [Header("雙圓判定倍率 (03 規格)")]
+    [SerializeField] private float enemyHitRadiusMultiplier = 1.5f;   // 敵人判定 1.5x
+    [SerializeField] private float terrainHitRadiusMultiplier = 0.5f; // 地形判定 0.5x
+    [SerializeField] private LayerMask enemyLayerMask;
+    [SerializeField] private LayerMask terrainLayerMask;
+
+    [Header("追蹤彈設定 (最高 360°/s)")]
+    [SerializeField] private bool isHoming = false;
+    [SerializeField] private float maxTurnSpeedDegPerSec = 360f;
+    [SerializeField] private float homingDetectRadius = 12f;
 
     [Header("防卡地保護設定")]
     [SerializeField] private float spawnProtectionTime = 0.15f;
@@ -16,6 +29,7 @@ public class Bullet : MonoBehaviour
     [SerializeField] private bool isUtilityBullet = false;
     [SerializeField] private bool isFormationBullet = false; // 是否為陣勢彈子彈
     [SerializeField] private float damage = 10f;
+    [SerializeField] private float poiseDamage = 5f;
     [SerializeField] private float repairAmount = 25f;
 
     [Header("特效設定")]
@@ -25,13 +39,22 @@ public class Bullet : MonoBehaviour
     private GameObject formationPrefabToSpawn; // 撞擊時產生的陣勢 Prefab
     private Action<GameObject> onFormationCreated; // 回呼函式，用來傳回產生的陣勢實例
 
+    private FunctionalBulletType functionalType = FunctionalBulletType.None;
+    private float explosiveRadius = 2.5f;
+    private float explosiveDamageMultiplier = 1.4f;
+    private PartnerController partnerRef;
+    private Action<GameObject> onTargetMarked;
+
     public float Speed { get => speed; set => speed = value; }
     public float Damage { get => damage; set => damage = value; }
+    public float PoiseDamage { get => poiseDamage; set => poiseDamage = value; }
     public bool IsUtilityBullet { get => isUtilityBullet; set => isUtilityBullet = value; }
 
     private Vector2 moveDirection;
     private Rigidbody2D rb;
     private float spawnTime;
+    private GameObject ownerObject;
+    private Transform homingTarget;
 
     private void Awake()
     {
@@ -65,6 +88,88 @@ public class Bullet : MonoBehaviour
         if (sr != null) sr.color = Color.yellow; // 可選擇變色識別陣勢彈
     }
 
+    /// <summary>
+    /// 配置 6 種功能彈參數（抑制／標記／追擊／追蹤／報喪／炸藥）
+    /// </summary>
+    public void ConfigureFunctionalBullet(
+        FunctionalBulletType type,
+        float baseDmg,
+        float basePoise,
+        PartnerController partner,
+        Action<GameObject> markCallback = null,
+        float expRadius = 2.5f,
+        float expDmgMult = 1.4f)
+    {
+        functionalType = type;
+        damage = baseDmg;
+        poiseDamage = basePoise;
+        partnerRef = partner;
+        onTargetMarked = markCallback;
+        explosiveRadius = expRadius;
+        explosiveDamageMultiplier = expDmgMult;
+
+        switch (type)
+        {
+            case FunctionalBulletType.Suppression:
+                poiseDamage *= 1.8f;
+                damage *= 0.9f;
+                break;
+            case FunctionalBulletType.Mark:
+                damage *= 1.1f;
+                break;
+            case FunctionalBulletType.Pursuit:
+                damage *= 1.15f;
+                break;
+            case FunctionalBulletType.Homing:
+                damage *= 1.05f;
+                EnableHoming(maxTurnSpeedDegPerSec, enemyLayerMask);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 啟用追蹤模式，轉向角速度上限 360°/s
+    /// </summary>
+    public void EnableHoming(float turnSpeedDegPerSec, LayerMask targetMask, float detectRadius = -1f)
+    {
+        isHoming = true;
+        maxTurnSpeedDegPerSec = Mathf.Clamp(turnSpeedDegPerSec > 0f ? turnSpeedDegPerSec : 360f, 0f, 360f);
+        if (targetMask.value != 0)
+        {
+            enemyLayerMask = targetMask;
+        }
+        if (detectRadius > 0f)
+        {
+            homingDetectRadius = detectRadius;
+        }
+        homingTarget = FindNearestHomingTarget();
+    }
+
+    private Transform FindNearestHomingTarget()
+    {
+        Collider2D[] candidates = enemyLayerMask.value != 0
+            ? Physics2D.OverlapCircleAll(transform.position, homingDetectRadius, enemyLayerMask)
+            : Physics2D.OverlapCircleAll(transform.position, homingDetectRadius);
+
+        Transform best = null;
+        float minDist = Mathf.Infinity;
+
+        foreach (var col in candidates)
+        {
+            if (col == null) continue;
+            if (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            {
+                float d = Vector2.Distance(transform.position, col.transform.position);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    best = col.transform;
+                }
+            }
+        }
+        return best;
+    }
+
     private void SetupBulletDirectionAndCollision(Vector2 direction, Collider2D ownerCollider)
     {
         moveDirection = direction.normalized;
@@ -73,6 +178,17 @@ public class Bullet : MonoBehaviour
 
         Collider2D bulletCollider = GetComponent<Collider2D>();
         GameObject playerObj = GameObject.FindWithTag("Player");
+
+        if (ownerCollider != null)
+        {
+            ownerObject = ownerCollider.attachedRigidbody != null
+                ? ownerCollider.attachedRigidbody.gameObject
+                : ownerCollider.gameObject;
+        }
+        else if (playerObj != null)
+        {
+            ownerObject = playerObj;
+        }
 
         if (playerObj != null && bulletCollider != null)
         {
@@ -90,19 +206,92 @@ public class Bullet : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (isHoming)
+        {
+            if (homingTarget == null || !homingTarget.gameObject.activeInHierarchy)
+            {
+                homingTarget = FindNearestHomingTarget();
+            }
+
+            if (homingTarget != null)
+            {
+                Vector2 desiredDir = ((Vector2)homingTarget.position - (Vector2)transform.position).normalized;
+                float currentAngle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+                float targetAngle = Mathf.Atan2(desiredDir.y, desiredDir.x) * Mathf.Rad2Deg;
+
+                float clampedTurnSpeed = Mathf.Min(maxTurnSpeedDegPerSec, 360f);
+                float nextAngle = Mathf.MoveTowardsAngle(currentAngle, targetAngle, clampedTurnSpeed * Time.fixedDeltaTime);
+                float rad = nextAngle * Mathf.Deg2Rad;
+                moveDirection = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
+                transform.rotation = Quaternion.Euler(0, 0, nextAngle);
+            }
+        }
+
         if (rb != null)
         {
             rb.linearVelocity = moveDirection * speed;
+        }
+        else
+        {
+            transform.position += (Vector3)(moveDirection * speed * Time.fixedDeltaTime);
+        }
+
+        EvaluateDualCircleHits();
+    }
+
+    /// <summary>
+    /// 雙圓判定：敵人 1.5x 判定圈、地形 0.5x 判定圈；穿過投射物與陣地
+    /// </summary>
+    private void EvaluateDualCircleHits()
+    {
+        float effectiveRadius = Mathf.Max(0.02f, baseHitRadius * Mathf.Max(bulletSize.x, bulletSize.y));
+        float enemyRadius = effectiveRadius * enemyHitRadiusMultiplier;
+        float terrainRadius = effectiveRadius * terrainHitRadiusMultiplier;
+
+        // 1. 敵人 1.5x 判定圓
+        Collider2D[] enemyHits = Physics2D.OverlapCircleAll(transform.position, enemyRadius);
+        foreach (var col in enemyHits)
+        {
+            if (col == null) continue;
+            if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) continue;
+            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+
+            bool isEnemyLayer = enemyLayerMask.value != 0 && ((enemyLayerMask.value & (1 << col.gameObject.layer)) != 0);
+            if (isEnemyLayer || col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            {
+                HandleEnemyOrFormationHit(col);
+                return;
+            }
+        }
+
+        // 防卡地保護
+        if (Time.time - spawnTime < spawnProtectionTime) return;
+
+        // 2. 地形 0.5x 判定圓
+        Collider2D[] terrainHits = Physics2D.OverlapCircleAll(transform.position, terrainRadius);
+        foreach (var col in terrainHits)
+        {
+            if (col == null) continue;
+            if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) continue;
+            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+
+            bool isTerrainLayer = terrainLayerMask.value != 0 && ((terrainLayerMask.value & (1 << col.gameObject.layer)) != 0);
+            if (isTerrainLayer || col.CompareTag("Ground"))
+            {
+                HandleTerrainHit(col);
+                return;
+            }
         }
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
+        // 穿過投射物與陣地
         if (collision.GetComponent<Bullet>() != null) return;
         if (collision.CompareTag("Player")) return;
         if (collision.GetComponent<FormationArea>() != null) return;
 
-        // 1. 忽略/處理夥伴碰撞
+        // 1. 處理夥伴碰撞
         PartnerController partner = collision.GetComponentInParent<PartnerController>();
         if (partner != null || collision.CompareTag("Partner"))
         {
@@ -115,47 +304,103 @@ public class Bullet : MonoBehaviour
             }
             else
             {
-                // 普通彈與陣勢彈都穿透夥伴，不對夥伴發動陣勢
+                // 普通彈與陣勢彈穿透夥伴
                 return;
             }
         }
 
-        // ★ 陣勢彈撞擊處理
-        if (isFormationBullet)
+        // 2. 陣勢彈或敵人命中
+        if (isFormationBullet || collision.CompareTag("Enemy") || collision.CompareTag("Boss") || collision.GetComponentInParent<BossController>() != null)
         {
-            Vector2 hitPoint = collision.ClosestPoint(transform.position);
-
-            if (formationPrefabToSpawn != null)
-            {
-                // 生成陣勢 (圈圈)
-                GameObject spawnedFormation = Instantiate(formationPrefabToSpawn, hitPoint, Quaternion.identity);
-
-                // 傳回 PlayerShooting 進行紀錄與冷卻觸發
-                onFormationCreated?.Invoke(spawnedFormation);
-
-                Debug.Log($"<color=yellow>[FormationBullet] 陣勢彈成功擊中 {collision.name}！於 {hitPoint} 展開陣勢！</color>");
-            }
-
-            SpawnHitEffect(hitPoint, -moveDirection);
-            Destroy(gameObject); // 銷毀子彈自身
-            return;
-        }
-
-        // 3. 普攻彈命中 Boss
-        if (collision.CompareTag("Enemy") || collision.CompareTag("Boss"))
-        {
-            BossController boss = collision.GetComponentInParent<BossController>();
-            if (boss != null) boss.TakeDamage(damage);
-
-            SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
-            Destroy(gameObject);
+            HandleEnemyOrFormationHit(collision);
             return;
         }
 
         // 防卡地保護
         if (Time.time - spawnTime < spawnProtectionTime) return;
 
-        // 4. 擊中地形障礙物
+        // 3. 擊中地形障礙物
+        HandleTerrainHit(collision);
+    }
+
+    private void HandleEnemyOrFormationHit(Collider2D collision)
+    {
+        if (isFormationBullet)
+        {
+            Vector2 hitPoint = collision.ClosestPoint(transform.position);
+
+            if (formationPrefabToSpawn != null)
+            {
+                GameObject spawnedFormation = Instantiate(formationPrefabToSpawn, hitPoint, Quaternion.identity);
+                onFormationCreated?.Invoke(spawnedFormation);
+                Debug.Log($"<color=yellow>[FormationBullet] 陣勢彈成功擊中 {collision.name}！於 {hitPoint} 展開陣勢！</color>");
+            }
+
+            SpawnHitEffect(hitPoint, -moveDirection);
+            Destroy(gameObject);
+            return;
+        }
+
+        GameObject hitTarget = collision.gameObject;
+        Vector2 hitPos = collision.ClosestPoint(transform.position);
+
+        if (functionalType == FunctionalBulletType.Mark)
+        {
+            onTargetMarked?.Invoke(hitTarget);
+        }
+        else if (functionalType == FunctionalBulletType.Pursuit)
+        {
+            partnerRef?.TriggerCoopAttack();
+        }
+        else if (functionalType == FunctionalBulletType.Mourning)
+        {
+            StatusEffectSystem statusSys = hitTarget.GetComponent<StatusEffectSystem>()
+                ?? hitTarget.GetComponentInParent<StatusEffectSystem>();
+            statusSys?.ApplyMourningMark("MourningBullet");
+        }
+        else if (functionalType == FunctionalBulletType.Explosive)
+        {
+            Collider2D[] splashHits = Physics2D.OverlapCircleAll(hitPos, explosiveRadius);
+            foreach (var col in splashHits)
+            {
+                if (col == null || col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+                if (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+                {
+                    CombatHitInfo splashInfo = new CombatHitInfo(
+                        damage: damage * explosiveDamageMultiplier,
+                        poiseDamage: poiseDamage * 1.5f,
+                        hitStunDuration: 0.2f,
+                        sourceType: DamageSourceType.PlayerBullet,
+                        attacker: ownerObject,
+                        hitDirection: moveDirection,
+                        canBeParried: false
+                    );
+                    CombatHitUtility.SendHit(col.gameObject, splashInfo);
+                }
+            }
+            SpawnHitEffect(hitPos, -moveDirection);
+            Destroy(gameObject);
+            return;
+        }
+
+        CombatHitInfo hitInfo = new CombatHitInfo(
+            damage: damage,
+            poiseDamage: poiseDamage,
+            hitStunDuration: 0.15f,
+            sourceType: DamageSourceType.PlayerBullet,
+            attacker: ownerObject,
+            hitDirection: moveDirection,
+            canBeParried: false
+        );
+
+        CombatHitUtility.SendHit(hitTarget, hitInfo);
+
+        SpawnHitEffect(hitPos, -moveDirection);
+        Destroy(gameObject);
+    }
+
+    private void HandleTerrainHit(Collider2D collision)
+    {
         SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
         Destroy(gameObject);
     }
@@ -167,5 +412,15 @@ public class Bullet : MonoBehaviour
         Quaternion rotation = Quaternion.AngleAxis(angle, Vector3.forward);
         GameObject effect = Instantiate(hitEffectPrefab, spawnPosition, rotation);
         Destroy(effect, hitEffectDestroyTime);
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        float effectiveRadius = Mathf.Max(0.02f, baseHitRadius * Mathf.Max(bulletSize.x, bulletSize.y));
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(transform.position, effectiveRadius * enemyHitRadiusMultiplier);
+
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(transform.position, effectiveRadius * terrainHitRadiusMultiplier);
     }
 }

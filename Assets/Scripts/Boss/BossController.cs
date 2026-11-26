@@ -13,7 +13,7 @@ namespace Tether.Boss
         Breakdown   // 爆條 / 破防狀態 (灰碎玻璃)
     }
 
-    public class BossController : MonoBehaviour
+    public class BossController : MonoBehaviour, IDamageable
     {
         [Header("核心組件引用")]
         [SerializeField] private Transform playerTransform;
@@ -22,7 +22,10 @@ namespace Tether.Boss
 
         [Header("血量與破防 (PBR) 機制")]
         [SerializeField] private float maxHealth = 10000f; // ★【企劃修改】：預設血量調整為 10000
+        [SerializeField] private float maxPoise = 100f;    // 削韌上限
         private float currentHealth;
+        private float currentPoise;
+        private bool isDead = false;
 
         [Header("頭頂 UI 血條")]
         [SerializeField] private EnemyHealthBar healthBar; // ★【新增】：拖入 UI 血條組件
@@ -44,9 +47,11 @@ namespace Tether.Boss
         public BossBackhandState BackhandState { get; private set; }
         public BossHarpoonPullState HarpoonPullState { get; private set; }
 
-        // UI 事件（當血量、憤怒值或階段改變時通知 UI）
+        // UI 事件（當血量、削韌、憤怒值或階段改變時通知 UI）
         public System.Action<float, float> OnHealthChanged;
+        public System.Action<float, float> OnPoiseChanged;
         public System.Action<float, float, AngerPhase> OnAngerChanged;
+        public System.Action OnPoiseBroken;
 
         // FSM 狀態機
         public BossStateMachine StateMachine { get; private set; }
@@ -54,8 +59,11 @@ namespace Tether.Boss
         public BossChaseState ChaseState { get; private set; }
         public BossAttackState AttackState { get; private set; }
 
+        public bool IsAlive => !isDead && currentHealth > 0f;
         public float CurrentHealth => currentHealth;
         public float MaxHealth => maxHealth;
+        public float CurrentPoise => currentPoise;
+        public float MaxPoise => maxPoise;
         public float CurrentAnger => currentAnger;
         public float MaxAnger => maxAnger;
         public AngerPhase CurrentAngerPhase => currentAngerPhase;
@@ -65,7 +73,9 @@ namespace Tether.Boss
         private void Awake()
         {
             currentHealth = maxHealth;
+            currentPoise = 0f;
             currentAnger = 0f;
+            isDead = false;
 
             StateMachine = new BossStateMachine();
             IdleState = new BossIdleState(this);
@@ -97,6 +107,7 @@ namespace Tether.Boss
 
             // 初始化 UI 顯示
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            OnPoiseChanged?.Invoke(currentPoise, maxPoise);
         }
 
         private void OnDestroy()
@@ -110,6 +121,11 @@ namespace Tether.Boss
 
         private void Update()
         {
+            if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+            {
+                return;
+            }
+
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.LogicUpdate();
 
@@ -129,6 +145,11 @@ namespace Tether.Boss
 
         private void FixedUpdate()
         {
+            if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+            {
+                return;
+            }
+
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.PhysicsUpdate();
         }
@@ -166,7 +187,7 @@ namespace Tether.Boss
 
         #endregion
 
-        #region 憤怒值與血量控制
+        #region 憤怒值、削韌與血量控制
 
         public void AddAnger(float amount)
         {
@@ -194,11 +215,44 @@ namespace Tether.Boss
             OnAngerChanged?.Invoke(currentAnger, maxAnger, currentAngerPhase);
         }
 
+        public void ApplyHit(CombatHitInfo hitInfo)
+        {
+            if (!IsAlive) return;
+
+            TakeDamage(hitInfo.Damage);
+            if (!IsAlive) return;
+
+            if (hitInfo.PoiseDamage > 0f)
+            {
+                ApplyPoiseDamage(hitInfo.PoiseDamage);
+            }
+        }
+
+        public void ApplyPoiseDamage(float poiseAmount)
+        {
+            if (!IsAlive || poiseAmount <= 0f || maxPoise <= 0f) return;
+
+            currentPoise = Mathf.Min(maxPoise, currentPoise + poiseAmount);
+            OnPoiseChanged?.Invoke(currentPoise, maxPoise);
+
+            Debug.Log($"<color=magenta>[Boss] 受到 {poiseAmount} 點削韌！當前削韌：{currentPoise}/{maxPoise}</color>");
+
+            if (currentPoise >= maxPoise)
+            {
+                currentPoise = 0f;
+                OnPoiseChanged?.Invoke(currentPoise, maxPoise);
+                OnPoiseBroken?.Invoke();
+                Debug.Log("<color=yellow>[Boss] 削韌值達上限，觸發破防／失衡！</color>");
+            }
+        }
+
         /// <summary>
         /// Boss 受傷核心邏輯
         /// </summary>
         public void TakeDamage(float amount)
         {
+            if (isDead || amount <= 0f) return;
+
             currentHealth = Mathf.Clamp(currentHealth - amount, 0f, maxHealth);
 
             // 企劃需求：造成傷害時同時增加 Boss 憤怒值
@@ -214,6 +268,16 @@ namespace Tether.Boss
 
         private void Die()
         {
+            if (isDead) return;
+            isDead = true;
+
+            StatusEffectSystem statusSystem = GetComponent<StatusEffectSystem>();
+            if (statusSystem == null) statusSystem = GetComponentInParent<StatusEffectSystem>();
+            if (statusSystem != null)
+            {
+                statusSystem.ClearAllEffectsOnDeath();
+            }
+
             Debug.Log("<color=red>[Boss] 血量歸零，擊敗老卡爾！</color>");
         }
 

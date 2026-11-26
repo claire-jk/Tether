@@ -2783,6 +2783,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1285101759}
   - component: {fileID: 1285101758}
+  - component: {fileID: 1285101760}
   m_Layer: 0
   m_Name: CombatInputBuffer
   m_TagString: Untagged
@@ -2820,6 +2821,18 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1285101760
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285101757}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3cae4e73dea24b4b8e12d9bfa6e1382, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CooldownManager
 --- !u!1 &1318795995
 GameObject:
   m_ObjectHideFlags: 0
@@ -3162,6 +3175,7 @@ GameObject:
   - component: {fileID: 1763313299}
   - component: {fileID: 1763313304}
   - component: {fileID: 1763313305}
+  - component: {fileID: 1763313306}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -3184,6 +3198,7 @@ MonoBehaviour:
   switchManager: {fileID: 277038069}
   partnerController: {fileID: 570418478}
   partnerTransform: {fileID: 570418477}
+  healthSystem: {fileID: 0}
   playerGroundMove:
     maxSpeed: 10
     acceleration: 60
@@ -3220,10 +3235,7 @@ MonoBehaviour:
   firePoint: {fileID: 1563900809}
   primaryFireRate: 0.15
   utilityFireRate: 2
-  maxHealCharges: 3
-  maxHealth: 100
   defaultHitStunDuration: 0.2
-  currentHealth: 0
   trajectoryLine: {fileID: 1787491977}
   throwForce: 18
   partnerGravityScale: 1
@@ -3421,6 +3433,21 @@ MonoBehaviour:
   mourningDuration: 25
   mourningTickInterval: 1
   mourningDamagePerStackPerSecond: 20
+--- !u!114 &1763313306
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1763313298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1dfdea966544f3243b80736f030615a5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HealthSystem
+  maxHealth: 100
+  maxHealCharges: 3
+  healPercentOfMax: 0.4
 --- !u!1 &1787491976
 GameObject:
   m_ObjectHideFlags: 0

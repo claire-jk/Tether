@@ -10,10 +10,11 @@ public enum PartnerAIState
     AttackTarget    // 攻擊目標
 }
 
-public class PartnerController : MonoBehaviour
+public class PartnerController : MonoBehaviour, IDamageable
 {
     [Header("核心引用")]
     [SerializeField] private Transform playerTransform; // 主角位置
+    [SerializeField] private PlayerController playerController;
     [SerializeField] private SwitchManager switchManager;
     [SerializeField] private Transform bossTransform;    // 指定 Boss 位置
 
@@ -25,7 +26,15 @@ public class PartnerController : MonoBehaviour
     [SerializeField] private float aiMoveSpeed = 5f;       // 一般移動速度
     [SerializeField] private float attackInterval = 1f;    // AI 自動攻擊間隔
     [SerializeField] private float attackDamage = 15f;     // 無 Hitbox 攻擊傷害值
+    [SerializeField] private float attackPoiseDamage = 10f;// 無 Hitbox 攻擊削韌值
     [SerializeField] private float maxUnreachableTime = 3f;// 3 秒打不到則下調優先級
+
+    [Header("放出夥伴球與地形擦邊設定 (02 模式切換)")]
+    [SerializeField] private float defaultBallFlySpeed = 25f;
+    [SerializeField] private float defaultBallFlyDuration = 0.5f;
+    [SerializeField] private float defaultExpandDelay = 0.5f;
+    [Tooltip("擦邊地形時的速度倍率（同 3.2 擦邊倍率）")]
+    [SerializeField] private float terrainGrazeSpeedMultiplier = 0.75f;
 
     // AI 內部狀態控制
     private PartnerAIState currentState = PartnerAIState.FollowPlayer;
@@ -34,6 +43,17 @@ public class PartnerController : MonoBehaviour
     private float nextAttackTime = 0f;
     private Transform ignoredTarget;                      // 被下調優先級的暫時忽略目標
     private float ignoreTimer = 0f;
+
+    // 放出球飛行與展開狀態
+    private bool isBallFlying = false;
+    private bool isExpandingDeploy = false;
+    private bool hasQueuedCoopPursuit = false;
+    private bool isControllingPartner = false;
+    private Vector2 ballFlyDirection = Vector2.right;
+    private float currentBallSpeed = 25f;
+    private float ballFlyTimer = 0f;
+    private Coroutine punchCoroutine;
+    private Coroutine deployFlowCoroutine;
 
     [Header("追隨與懸浮設定")]
     [SerializeField] private Vector3 followOffset = new Vector3(-1.5f, 1f, 0f); // 懸浮偏移量
@@ -80,9 +100,13 @@ public class PartnerController : MonoBehaviour
 
     // 提供外部讀取的屬性
     public bool IsDisabled => isDisabled;
+    public bool IsAlive => !isDisabled && (playerController == null || playerController.IsAlive);
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
-    public bool IsParrying => isParrying; // 外部可查詢是否處於 Parry 狀態
+    public bool IsParrying => isParrying;
+    public bool IsBallFlying => isBallFlying;
+    public bool IsExpandingDeploy => isExpandingDeploy;
+    public bool IsControllingPartner => isControllingPartner;
 
     private GameControlState lastControlState; // 記錄上一次的控制狀態，用來偵測切換瞬間
 
@@ -96,14 +120,166 @@ public class PartnerController : MonoBehaviour
         if (playerTransform == null)
         {
             GameObject p = GameObject.FindWithTag("Player");
-            if (p != null) playerTransform = p.transform;
+            if (p != null)
+            {
+                playerTransform = p.transform;
+                if (playerController == null) playerController = p.GetComponent<PlayerController>();
+            }
+        }
+        else if (playerController == null)
+        {
+            playerController = playerTransform.GetComponent<PlayerController>();
         }
     }
 
     private void OnEnable()
     {
+        if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
+        {
+            SetPartnerActive(true);
+            SetIndependentHitboxesEnabled(true);
+            TriggerRushToBoss();
+        }
+    }
+
+    /// <summary>
+    /// 放出夥伴球：以指定速度（預設 25 unit/s）朝目標飛出指定時間（預設 0.5s）
+    /// </summary>
+    public void BeginDeployedBallFlight(float flySpeed = -1f, float flyDuration = -1f)
+    {
+        if (isDisabled) return;
+
+        isControllingPartner = false;
+        isRecalling = false;
+        isExpandingDeploy = false;
+
+        if (!gameObject.activeSelf)
+        {
+            gameObject.SetActive(true);
+        }
+
         SetPartnerActive(true);
+        SetIndependentHitboxesEnabled(true);
+
+        if (playerTransform != null)
+        {
+            transform.position = playerTransform.position + new Vector3(isFacingRight ? 0.6f : -0.6f, 0.5f, 0f);
+        }
+
+        Vector3 aimTarget = GetDeployAimTarget();
+        Vector2 dir = (aimTarget - transform.position);
+        ballFlyDirection = dir.sqrMagnitude > 0.0001f
+            ? dir.normalized
+            : (isFacingRight ? Vector2.right : Vector2.left);
+
+        currentBallSpeed = flySpeed > 0f ? flySpeed : defaultBallFlySpeed;
+        ballFlyTimer = flyDuration > 0f ? flyDuration : defaultBallFlyDuration;
+        isBallFlying = true;
+
+        if (rb != null)
+        {
+            rb.gravityScale = 0f;
+            rb.linearVelocity = ballFlyDirection * currentBallSpeed;
+        }
+
+        Debug.Log($"<color=orange>[Partner Ball] 夥伴球飛出！速度：{currentBallSpeed} unit/s，時間：{ballFlyTimer:F2}s</color>");
+    }
+
+    /// <summary>
+    /// 飛行結束後進入展開延遲（0.5s），完成後正式展開
+    /// </summary>
+    public void CompleteDeployExpansion()
+    {
+        if (isDisabled) return;
+
+        isBallFlying = false;
+        isExpandingDeploy = false;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+        }
+
+        SetIndependentHitboxesEnabled(true);
         TriggerRushToBoss();
+
+        if (hasQueuedCoopPursuit)
+        {
+            hasQueuedCoopPursuit = false;
+            TriggerCoopAttack();
+        }
+
+        Debug.Log("<color=green>[Partner Deploy] 展開延遲結束，夥伴正式展開並接管 AI！</color>");
+    }
+
+    private Vector3 GetDeployAimTarget()
+    {
+        if (currentTarget != null) return currentTarget.position;
+        if (bossTransform != null) return bossTransform.position;
+
+        if (Camera.main != null)
+        {
+            Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+            mouseWorld.z = transform.position.z;
+            return mouseWorld;
+        }
+
+        return transform.position + (isFacingRight ? Vector3.right * 5f : Vector3.left * 5f);
+    }
+
+    /// <summary>
+    /// 收回夥伴：關閉獨立 Hitbox（不消失）、切換操控角色至諾拉、結算進行中/排隊追擊
+    /// </summary>
+    public void EnterRecalledState(bool immediate = false)
+    {
+        isBallFlying = false;
+        isExpandingDeploy = false;
+        isRushing = false;
+        isRecalling = !immediate;
+        isControllingPartner = true; // 切換操控角色至諾拉
+
+        SettlePursuitQueueAndActiveActions();
+
+        // 關閉諾拉獨立 Hitbox，但保持物件不消失（不呼叫 SetActive(false)）
+        if (!gameObject.activeSelf)
+        {
+            gameObject.SetActive(true);
+        }
+        SetPartnerActive(true);
+        SetIndependentHitboxesEnabled(false);
+
+        if (rb != null)
+        {
+            rb.gravityScale = 0f;
+            rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+        }
+
+        if (immediate && playerTransform != null)
+        {
+            transform.position = playerTransform.position;
+        }
+    }
+
+    private void SettlePursuitQueueAndActiveActions()
+    {
+        hasQueuedCoopPursuit = false;
+        isAttacking = false;
+        targetUnreachableTimer = 0f;
+        currentTarget = null;
+        currentState = PartnerAIState.FollowPlayer;
+
+        if (punchCoroutine != null)
+        {
+            StopCoroutine(punchCoroutine);
+            punchCoroutine = null;
+        }
+
+        if (deployFlowCoroutine != null)
+        {
+            StopCoroutine(deployFlowCoroutine);
+            deployFlowCoroutine = null;
+        }
     }
 
     public void TriggerRushToBoss()
@@ -125,18 +301,8 @@ public class PartnerController : MonoBehaviour
     {
         if (isDisabled) return;
 
-        isRecalling = true;
-        isRushing = false;
-        SetPartnerActive(true);
-
-        if (rb != null)
-        {
-            rb.gravityScale = 0f;             // 關閉重力
-            rb.linearVelocity = Vector2.zero; // 清空物理速度
-            rb.angularVelocity = 0f;          // 清空旋轉角速度
-        }
-
-        Debug.Log("<color=cyan>[Partner AI] 收到召回指令，清除物理慣性並飛回主角身邊...</color>");
+        EnterRecalledState(immediate: false);
+        Debug.Log("<color=cyan>[Partner AI] 收回中：關閉獨立 Hitbox（不消失）、切換操控至諾拉、已結算追擊</color>");
     }
 
     public MovementData GetCurrentMovementData(bool isMechMode, bool isGrounded)
@@ -155,6 +321,9 @@ public class PartnerController : MonoBehaviour
 
     public void TriggerParry()
     {
+        isParrying = true;
+        parryTimer = parryWindowDuration;
+
         if (CameraShakeAndTilt.Instance != null)
         {
             CameraShakeAndTilt.Instance.TriggerParryTilt(5f, 0.15f);
@@ -165,23 +334,25 @@ public class PartnerController : MonoBehaviour
 
     private IEnumerator ParryHitboxFrameRoutine()
     {
-        Collider2D col = GetComponent<Collider2D>();
-        if (col != null) col.enabled = false;
-
+        SetIndependentHitboxesEnabled(false);
         Debug.Log("<color=cyan>[Parry] 格擋成功！畫面扭轉 5 度，暫時關閉 Hitbox...</color>");
 
         yield return new WaitForEndOfFrame();
 
-        if (col != null) col.enabled = true;
+        if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
+        {
+            SetIndependentHitboxesEnabled(true);
+        }
 
         Debug.Log("<color=green>[Parry] 1f 已過，精確重新獲得 Hitbox！</color>");
     }
 
     public bool CheckParrySuccess(GameObject attacker, float incomingDamage)
     {
-        if (isParrying)
+        if (isParrying || (switchManager != null && switchManager.IsParryActive))
         {
             isParrying = false;
+            parryTimer = 0f;
             OnParrySuccess(attacker);
             return true;
         }
@@ -197,6 +368,11 @@ public class PartnerController : MonoBehaviour
 
     private void Update()
     {
+        if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
+        {
+            return;
+        }
+
         // 1. Parry 視窗倒數
         if (isParrying)
         {
@@ -233,12 +409,23 @@ public class PartnerController : MonoBehaviour
         if (switchManager.currentState == GameControlState.Deployed)
         {
             isRecalling = false;
+            isControllingPartner = false;
             SetPartnerActive(true);
 
-            // 更新 AI 敵人目標選擇與狀態機
+            if (isBallFlying)
+            {
+                HandleBallFlightUpdate();
+                return;
+            }
+
+            if (isExpandingDeploy)
+            {
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                return;
+            }
+
             SearchAndSelectTarget();
 
-            // 執行對應 AI 狀態（攻擊動畫進行期間，強行阻斷 AI 移動計算，避免座標拉扯衝突）
             if (!isAttacking)
             {
                 switch (currentState)
@@ -263,25 +450,108 @@ public class PartnerController : MonoBehaviour
             }
 
             isRushing = false;
-
-            // 收回 (Recalled) 狀態下進行自然回血
             HandleRecalledRegen();
 
             if (isRecalling)
             {
                 HandleRecallMovement();
             }
-            else
+            else if (playerTransform != null)
             {
-                if (!isParrying)
-                {
-                    gameObject.SetActive(false);
-                }
                 transform.position = playerTransform.position;
             }
         }
 
         lastControlState = switchManager.currentState;
+    }
+
+    private void HandleBallFlightUpdate()
+    {
+        ballFlyTimer -= Time.deltaTime;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = ballFlyDirection * currentBallSpeed;
+        }
+        else
+        {
+            transform.position += (Vector3)(ballFlyDirection * currentBallSpeed * Time.deltaTime);
+        }
+
+        if (ballFlyTimer <= 0f)
+        {
+            isBallFlying = false;
+            isExpandingDeploy = true;
+            if (rb != null) rb.linearVelocity = Vector2.zero;
+            Debug.Log("<color=yellow>[Partner Ball] 0.5s 飛行結束，進入 0.5s 展開延遲...</color>");
+        }
+    }
+
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        if (!isBallFlying) return;
+
+        // 擦邊地形倍率（同 3.2 擦邊倍率）：降低沿擦邊方向的速度倍率，避免卡死
+        if (IsTerrainObject(collision.gameObject))
+        {
+            Vector2 normal = collision.contactCount > 0 ? collision.GetContact(0).normal : Vector2.up;
+            Vector2 slideDir = (ballFlyDirection - Vector2.Dot(ballFlyDirection, normal) * normal).normalized;
+            if (slideDir.sqrMagnitude > 0.001f)
+            {
+                ballFlyDirection = slideDir;
+            }
+
+            float grazedSpeed = currentBallSpeed * terrainGrazeSpeedMultiplier;
+            if (rb != null)
+            {
+                rb.linearVelocity = ballFlyDirection * grazedSpeed;
+            }
+        }
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        if (!isBallFlying) return;
+
+        if (IsWeakPointObject(other.gameObject))
+        {
+            switchManager?.NotifyWeakPointBroken(other.gameObject, other.ClosestPoint(transform.position));
+        }
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (!isBallFlying) return;
+
+        if (IsWeakPointObject(collision.gameObject))
+        {
+            Vector2 hitPoint = collision.contactCount > 0
+                ? collision.GetContact(0).point
+                : (Vector2)transform.position;
+            switchManager?.NotifyWeakPointBroken(collision.gameObject, hitPoint);
+        }
+    }
+
+    private bool IsTerrainObject(GameObject obj)
+    {
+        if (obj == null) return false;
+        if (obj.CompareTag("Ground")) return true;
+        return (obstacleLayer.value & (1 << obj.layer)) != 0;
+    }
+
+    private bool IsWeakPointObject(GameObject obj)
+    {
+        if (obj == null) return false;
+        if (obj.name.Contains("WeakPoint")) return true;
+
+        try
+        {
+            return obj.CompareTag("WeakPoint");
+        }
+        catch (UnityException)
+        {
+            return false;
+        }
     }
 
     #region AI 仇恨與優先級搜尋 (企劃第 18 項)
@@ -349,7 +619,6 @@ public class PartnerController : MonoBehaviour
     {
         if (isAttacking || currentTarget == null) return;
 
-        // 登場極速衝刺（Rush）邏輯優先
         if (isRushing)
         {
             rushTimer -= Time.deltaTime;
@@ -365,7 +634,6 @@ public class PartnerController : MonoBehaviour
             return;
         }
 
-        // 一般追蹤移動
         float directionX = Mathf.Sign(currentTarget.position.x - transform.position.x);
         if (rb != null)
         {
@@ -376,7 +644,6 @@ public class PartnerController : MonoBehaviour
             transform.position = Vector3.MoveTowards(transform.position, new Vector3(currentTarget.position.x, transform.position.y, transform.position.z), aiMoveSpeed * Time.deltaTime);
         }
 
-        // 3 秒無法打到/抵達下調機制
         targetUnreachableTimer += Time.deltaTime;
         if (targetUnreachableTimer >= maxUnreachableTime)
         {
@@ -406,41 +673,69 @@ public class PartnerController : MonoBehaviour
         Debug.Log($"<color=cyan>[Partner AI] 執行無 Hitbox 直接攻擊！目標：{currentTarget.name}</color>");
 
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
-        StartCoroutine(AttackPunchAnimation(attackDir * 0.6f, 0.15f));
+        StartPunchAnimation(attackDir * 0.6f, 0.15f);
 
-        BossController boss = currentTarget.GetComponentInParent<BossController>();
-        if (boss != null)
-        {
-            boss.TakeDamage(attackDamage);
-            Debug.Log($"<color=red>[Partner AI] 對 Boss 造成 {attackDamage} 點無 Hitbox 攻擊傷害！</color>");
-        }
+        CombatHitInfo hitInfo = new CombatHitInfo(
+            damage: attackDamage,
+            poiseDamage: attackPoiseDamage,
+            hitStunDuration: 0.2f,
+            sourceType: DamageSourceType.PartnerAttack,
+            attacker: gameObject,
+            hitDirection: attackDir,
+            canBeParried: false
+        );
+
+        CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
     }
 
     public void TriggerCoopAttack()
     {
-        if (switchManager.currentState == GameControlState.Deployed && !isDisabled)
+        if (switchManager == null || switchManager.currentState != GameControlState.Deployed || isDisabled)
+            return;
+
+        if (isBallFlying || isExpandingDeploy)
         {
-            Debug.Log("<color=cyan>[Partner AI] 響應主角射擊，進行協同追擊！</color>");
-
-            Vector3 attackDir = currentTarget != null ?
-                (currentTarget.position - transform.position).normalized :
-                (isFacingRight ? Vector3.right : Vector3.left);
-
-            StartCoroutine(AttackPunchAnimation(attackDir * 1.2f, 0.12f));
-
-            if (currentTarget != null)
-            {
-                BossController boss = currentTarget.GetComponentInParent<BossController>();
-                if (boss != null) boss.TakeDamage(attackDamage * 0.5f);
-            }
+            hasQueuedCoopPursuit = true;
+            return;
         }
+
+        Debug.Log("<color=cyan>[Partner AI] 響應主角射擊，進行協同追擊！</color>");
+
+        Vector3 attackDir = currentTarget != null ?
+            (currentTarget.position - transform.position).normalized :
+            (isFacingRight ? Vector3.right : Vector3.left);
+
+        StartPunchAnimation(attackDir * 1.2f, 0.12f);
+
+        if (currentTarget != null)
+        {
+            CombatHitInfo hitInfo = new CombatHitInfo(
+                damage: attackDamage * 0.5f,
+                poiseDamage: attackPoiseDamage * 0.5f,
+                hitStunDuration: 0.15f,
+                sourceType: DamageSourceType.PartnerAttack,
+                attacker: gameObject,
+                hitDirection: attackDir,
+                canBeParried: false
+            );
+
+            CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
+        }
+    }
+
+    private void StartPunchAnimation(Vector3 offset, float duration)
+    {
+        if (punchCoroutine != null)
+        {
+            StopCoroutine(punchCoroutine);
+        }
+        punchCoroutine = StartCoroutine(AttackPunchAnimation(offset, duration));
     }
 
     private IEnumerator AttackPunchAnimation(Vector3 offset, float duration)
     {
         isAttacking = true;
 
-        // 衝擊時暫時將 Rigidbody 速度歸零，防止物理位移與 Coroutine 強行拉扯
         if (rb != null) rb.linearVelocity = Vector2.zero;
 
         Vector3 startPos = transform.position;
@@ -466,6 +761,7 @@ public class PartnerController : MonoBehaviour
 
         transform.position = startPos;
         isAttacking = false;
+        punchCoroutine = null;
     }
 
     #endregion
@@ -501,8 +797,7 @@ public class PartnerController : MonoBehaviour
         {
             isRecalling = false;
             transform.position = playerTransform.position;
-            gameObject.SetActive(false);
-            Debug.Log("<color=cyan>[Partner AI] 成功飛回主角身邊並隱藏！</color>");
+            Debug.Log("<color=cyan>[Partner AI] 已回到主角身邊（保持不消失，獨立 Hitbox 已關閉）！</color>");
         }
     }
 
@@ -546,26 +841,69 @@ public class PartnerController : MonoBehaviour
         }
     }
 
+    public void ApplyHit(CombatHitInfo hitInfo)
+    {
+        if (!IsAlive) return;
+
+        // 防禦模式（Recalled）或獨立 Hitbox 關閉時不受傷
+        if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        {
+            return;
+        }
+
+        if (partnerCollider != null && !partnerCollider.enabled)
+        {
+            return;
+        }
+
+        if (hitInfo.CanBeParried && CheckParrySuccess(hitInfo.Attacker, hitInfo.Damage))
+        {
+            return;
+        }
+
+        TakeDamage(hitInfo.Damage, hitInfo.HitStunDuration);
+    }
+
     public void TakeDamage(float amount)
     {
-        if (isDisabled || isInvincible) return;
+        TakeDamage(amount, -1f);
+    }
+
+    private void TakeDamage(float amount, float customStunDuration)
+    {
+        if (!IsAlive || isInvincible) return;
+
+        if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        {
+            return;
+        }
+
+        if (partnerCollider != null && !partnerCollider.enabled)
+        {
+            return;
+        }
 
         if (CheckParrySuccess(null, amount))
         {
             return;
         }
 
-        float actualDamage = amount * 0.1f;
-        currentHealth = Mathf.Max(0f, currentHealth - actualDamage);
-
-        Debug.Log($"<color=yellow>[Partner] 扣除夥伴血量（已套用 10% 減傷）：{actualDamage}，剩餘：{currentHealth}/{maxHealth}</color>");
+        if (playerController != null)
+        {
+            playerController.TakeDamageFromEnemy(amount, customStunDuration);
+        }
+        else
+        {
+            GameObject p = GameObject.FindWithTag("Player");
+            PlayerController foundPlayer = p != null ? p.GetComponent<PlayerController>() : null;
+            if (foundPlayer != null)
+            {
+                playerController = foundPlayer;
+                foundPlayer.TakeDamageFromEnemy(amount, customStunDuration);
+            }
+        }
 
         StartCoroutine(TriggerInvincibilityFrame());
-
-        if (currentHealth <= 0f)
-        {
-            DisablePartner();
-        }
     }
 
     private IEnumerator TriggerInvincibilityFrame()
@@ -601,6 +939,7 @@ public class PartnerController : MonoBehaviour
 
     private void HandleFacing()
     {
+        if (Camera.main == null) return;
         Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
         if (mousePosition.x > transform.position.x && !isFacingRight) Flip();
@@ -615,28 +954,37 @@ public class PartnerController : MonoBehaviour
         transform.localScale = scale;
     }
 
+    private void SetIndependentHitboxesEnabled(bool enabled)
+    {
+        if (partnerCollider != null && partnerCollider.enabled != enabled)
+        {
+            partnerCollider.enabled = enabled;
+        }
+
+        Collider2D[] childCols = GetComponentsInChildren<Collider2D>();
+        foreach (var col in childCols)
+        {
+            if (col != partnerCollider && col.enabled != enabled)
+            {
+                col.enabled = enabled;
+            }
+        }
+    }
+
     private void SetPartnerActive(bool active)
     {
         if (spriteRenderer != null && spriteRenderer.enabled != active)
         {
             spriteRenderer.enabled = active;
         }
-        if (partnerCollider != null && partnerCollider.enabled != active)
-        {
-            partnerCollider.enabled = active;
-        }
 
-        // 確保所有子物件的 SpriteRenderer 與 Collider2D 也同步開關（防止子物件殘留在 Boss 舊位置）
         SpriteRenderer[] childSprites = GetComponentsInChildren<SpriteRenderer>();
         foreach (var sr in childSprites)
         {
-            if (sr != spriteRenderer) sr.enabled = active;
-        }
-
-        Collider2D[] childCols = GetComponentsInChildren<Collider2D>();
-        foreach (var col in childCols)
-        {
-            if (col != partnerCollider) col.enabled = active;
+            if (sr != spriteRenderer && sr.enabled != active)
+            {
+                sr.enabled = active;
+            }
         }
     }
 
@@ -649,5 +997,22 @@ public class PartnerController : MonoBehaviour
 
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
+    }
+
+    [ContextMenu("測試：用 CombatHitUtility 命中夥伴 (20傷/10削韌)")]
+    private void TestSendHitToPartner()
+    {
+        CombatHitInfo hitInfo = new CombatHitInfo(
+            damage: 20f,
+            poiseDamage: 10f,
+            hitStunDuration: 0.2f,
+            sourceType: DamageSourceType.EnemyAttack,
+            attacker: null,
+            hitDirection: Vector2.left,
+            canBeParried: true
+        );
+
+        bool sent = CombatHitUtility.SendHit(gameObject, hitInfo);
+        Debug.Log($"<color=yellow>[Test] SendHit 命中夥伴結果：{sent}，目前主角共用血量：{playerController?.CurrentHealth}</color>");
     }
 }

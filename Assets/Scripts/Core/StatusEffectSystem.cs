@@ -105,12 +105,12 @@ public class StatusEffectSystem : MonoBehaviour
 
     private void ApplyDamageToOwner(float damage, StatusEffectType type, string source)
     {
-        // 若掛在玩家身上
+        // 若掛在玩家身上（跳傷不觸發受擊硬直，故傳入 0f）
         PlayerController player = GetComponent<PlayerController>();
         if (player == null) player = GetComponentInParent<PlayerController>();
         if (player != null)
         {
-            player.TakeDamageFromEnemy(damage);
+            player.TakeDamageFromEnemy(damage, 0f);
             return;
         }
 

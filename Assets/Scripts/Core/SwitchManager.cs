@@ -1,10 +1,12 @@
+using System;
+using System.Collections;
 using UnityEngine;
 
 // 定義雙機體狀態
 public enum GameControlState
 {
-    Deployed,   // 放出狀態（遠程彈藥模式，夥伴獨立存在）
-    Recalled    // 收回狀態（近戰體術模式，夥伴隱藏並提供二段跳）
+    Deployed,   // 放出狀態（夥伴球飛出與展開、遠程/協同模式）
+    Recalled    // 收回狀態（關閉諾拉獨立 Hitbox 不消失、操控交接至諾拉）
 }
 
 public class SwitchManager : MonoBehaviour
@@ -17,15 +19,37 @@ public class SwitchManager : MonoBehaviour
     [Tooltip("當前機體狀態，預設開局為 Recalled (收回狀態)")]
     public GameControlState currentState = GameControlState.Recalled;
 
-    [Header("冷卻與格擋參數")]
-    [SerializeField] private float switchCooldown = 1.5f;       // 切換冷卻時間（秒）
-    [SerializeField] private float parryWindowDuration = 0.3f;   // 企劃需求：0.3 秒精準 Parry 視窗
+    [Header("冷卻、硬直與格擋參數")]
+    [SerializeField] private float switchCooldown = 1.5f;       // 共用切換冷卻時間（秒）
+    [SerializeField] private float switchStunDuration = 0.1f;   // 切換硬直時間（0.1s）
+    [SerializeField] private float parryWindowDuration = 0.3f;   // 0.3 秒精準 Parry 視窗
 
-    private float nextSwitchTime = 0f;
+    [Header("放出（夥伴球）時間參數")]
+    [SerializeField] private float deployFlySpeed = 25f;         // 夥伴球飛行速度（25 unit/s）
+    [SerializeField] private float deployFlyDuration = 0.5f;     // 夥伴球飛行時間（0.5s）
+    [SerializeField] private float deployExpandDelay = 0.5f;     // 展開延遲時間（0.5s）
+
+    private const string SwitchCooldownKey = "Switch_E";
+
     private float parryWindowTimer = 0f;
+    private float switchStunTimer = 0f;
+    private Coroutine switchSequenceCoroutine;
 
-    // 外部程式存取：檢查當前是否處於完美格擋狀態
+    // 模式切換事件
+    public event Action OnPartnerDeployedStarted;
+    public event Action OnPartnerDeployedExpanded;
+    public event Action OnPartnerRecalled;
+    public event Action<GameObject, Vector2> OnWeakPointBroken;
+
+    // 外部程式存取
     public bool IsParryActive => parryWindowTimer > 0f;
+    public bool IsSwitchStunned => switchStunTimer > 0f;
+    public float DeployFlySpeed => deployFlySpeed;
+    public float DeployFlyDuration => deployFlyDuration;
+    public float DeployExpandDelay => deployExpandDelay;
+
+    private bool IsSwitchOnCooldown => CooldownManager.Instance != null
+        && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
 
     private void Awake()
     {
@@ -36,7 +60,15 @@ public class SwitchManager : MonoBehaviour
     {
         if (partnerObject != null && currentState == GameControlState.Recalled)
         {
-            partnerObject.SetActive(false);
+            PartnerController partnerCtrl = partnerObject.GetComponent<PartnerController>();
+            if (partnerCtrl != null)
+            {
+                partnerCtrl.EnterRecalledState(immediate: true);
+            }
+            else
+            {
+                partnerObject.SetActive(false);
+            }
         }
     }
 
@@ -52,6 +84,11 @@ public class SwitchManager : MonoBehaviour
             parryWindowTimer -= Time.deltaTime;
         }
 
+        if (switchStunTimer > 0f)
+        {
+            switchStunTimer -= Time.deltaTime;
+        }
+
         // 偵測玩家按下 E 鍵進行機體狀態切換
         if (Input.GetKeyDown(KeyCode.E))
         {
@@ -65,7 +102,7 @@ public class SwitchManager : MonoBehaviour
     private void TryConsumeBufferedSwitch()
     {
         if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
-        if (Time.time < nextSwitchTime) return;
+        if (IsSwitchOnCooldown) return;
 
         BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
         if (buffered.Type == CombatCommandType.SwitchE)
@@ -82,12 +119,13 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     private void TrySwitchState(bool fromBuffer = false)
     {
-        // 檢查冷卻時間
-        if (Time.time < nextSwitchTime)
+        // 檢查共用切換冷卻（1.5s）
+        if (IsSwitchOnCooldown)
         {
-            float remainingCD = nextSwitchTime - Time.time;
+            float remainingCD = CooldownManager.Instance != null
+                ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
+                : 0f;
 
-            // 若不是來自緩衝消耗，則存入冷卻中指令保留（0.15s）
             if (!fromBuffer)
             {
                 CombatInputBuffer.Instance?.StoreBuffer(
@@ -103,6 +141,15 @@ public class SwitchManager : MonoBehaviour
         // 發出 E 切換中斷通知（連段歸零、Q 讀條取消）
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.SwitchE);
 
+        // 套用共用切換硬直（0.1s）與共用切換冷卻（1.5s）
+        switchStunTimer = Mathf.Max(switchStunTimer, switchStunDuration);
+        CooldownManager.Instance?.StartCooldown(SwitchCooldownKey, switchCooldown);
+
+        if (switchSequenceCoroutine != null)
+        {
+            StopCoroutine(switchSequenceCoroutine);
+        }
+
         PartnerController partnerCtrl = partnerObject != null ? partnerObject.GetComponent<PartnerController>() : null;
 
         if (currentState == GameControlState.Deployed)
@@ -112,52 +159,75 @@ public class SwitchManager : MonoBehaviour
 
             if (partnerCtrl != null)
             {
-                partnerCtrl.TriggerParry();
+                partnerCtrl.StartRecalling();
             }
 
-            Debug.Log("<color=cyan>[Switch] 收回夥伴！【UI 切換為主角血條 + 啟動 0.3s 完美格擋】</color>");
+            OnPartnerRecalled?.Invoke();
+            Debug.Log("<color=cyan>[Switch] 執行收回！關閉諾拉獨立 Hitbox（不消失）、切換操控至諾拉、結算追擊並發收回事件</color>");
         }
         else
         {
             currentState = GameControlState.Deployed;
-            Debug.Log("<color=green>[Switch] 放出夥伴！【UI 切換為夥伴血條 + 進入遠程輸出模式】</color>");
+            switchSequenceCoroutine = StartCoroutine(DeploySequenceRoutine(partnerCtrl));
+            Debug.Log("<color=green>[Switch] 執行放出！夥伴球以 25 unit/s 飛出 0.5s，隨後展開延遲 0.5s</color>");
         }
-
-        UpdatePartnerVisibility();
-        nextSwitchTime = Time.time + switchCooldown;
     }
 
-    private void UpdatePartnerVisibility()
+    private IEnumerator DeploySequenceRoutine(PartnerController partnerCtrl)
     {
-        if (partnerObject == null)
-        {
-            Debug.LogError("<color=red>[SwitchManager] 未設定 partnerObject！請在 Inspector 面板拖入 Partner 物件！</color>");
-            return;
-        }
+        OnPartnerDeployedStarted?.Invoke();
 
-        PartnerController partnerCtrl = partnerObject.GetComponent<PartnerController>();
-
-        if (currentState == GameControlState.Deployed)
+        if (partnerObject != null)
         {
-            Transform playerTransform = GameObject.FindWithTag("Player")?.transform;
-            if (playerTransform != null)
+            if (!partnerObject.activeSelf)
             {
-                partnerObject.transform.position = playerTransform.position + new Vector3(-1.5f, 1f, 0f);
+                partnerObject.SetActive(true);
             }
 
-            partnerObject.SetActive(true);
+            if (partnerCtrl != null)
+            {
+                partnerCtrl.BeginDeployedBallFlight(deployFlySpeed, deployFlyDuration);
+            }
         }
-        else
+
+        // 飛行 0.5s
+        float flyTimer = 0f;
+        while (flyTimer < deployFlyDuration)
         {
-            if (partnerCtrl != null && partnerObject.activeInHierarchy)
+            if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
             {
-                partnerCtrl.StartRecalling();
+                flyTimer += Time.deltaTime;
             }
-            else
-            {
-                partnerObject.SetActive(false);
-            }
+            yield return null;
         }
+
+        // 展開延遲 0.5s
+        float expandTimer = 0f;
+        while (expandTimer < deployExpandDelay)
+        {
+            if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
+            {
+                expandTimer += Time.deltaTime;
+            }
+            yield return null;
+        }
+
+        if (currentState == GameControlState.Deployed && partnerCtrl != null)
+        {
+            partnerCtrl.CompleteDeployExpansion();
+        }
+
+        OnPartnerDeployedExpanded?.Invoke();
+        switchSequenceCoroutine = null;
+    }
+
+    /// <summary>
+    /// 供放出階段觸發弱點破壞事件
+    /// </summary>
+    public void NotifyWeakPointBroken(GameObject target, Vector2 hitPoint)
+    {
+        OnWeakPointBroken?.Invoke(target, hitPoint);
+        Debug.Log($"<color=magenta>[Switch/WeakPoint] 觸發弱點破壞事件！目標：{target?.name}</color>");
     }
 
     /// <summary>
