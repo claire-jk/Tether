@@ -148,6 +148,7 @@ public class SwitchManager : MonoBehaviour
         if (switchSequenceCoroutine != null)
         {
             StopCoroutine(switchSequenceCoroutine);
+            switchSequenceCoroutine = null;
         }
 
         PartnerController partnerCtrl = partnerObject != null ? partnerObject.GetComponent<PartnerController>() : null;
@@ -157,13 +158,14 @@ public class SwitchManager : MonoBehaviour
             currentState = GameControlState.Recalled;
             parryWindowTimer = parryWindowDuration;
 
+            // 收回時立即結算排隊與進行中的追擊衝刺，並關閉獨立 Hitbox（不消失）
             if (partnerCtrl != null)
             {
                 partnerCtrl.StartRecalling();
             }
 
             OnPartnerRecalled?.Invoke();
-            Debug.Log("<color=cyan>[Switch] 執行收回！關閉諾拉獨立 Hitbox（不消失）、切換操控至諾拉、結算追擊並發收回事件</color>");
+            Debug.Log("<color=cyan>[Switch] 執行收回！立即結算追擊、關閉諾拉獨立 Hitbox（不消失）並切換操控至諾拉</color>");
         }
         else
         {
@@ -194,6 +196,7 @@ public class SwitchManager : MonoBehaviour
         float flyTimer = 0f;
         while (flyTimer < deployFlyDuration)
         {
+            if (currentState != GameControlState.Deployed) yield break;
             if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
             {
                 flyTimer += Time.deltaTime;
@@ -205,6 +208,7 @@ public class SwitchManager : MonoBehaviour
         float expandTimer = 0f;
         while (expandTimer < deployExpandDelay)
         {
+            if (currentState != GameControlState.Deployed) yield break;
             if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
             {
                 expandTimer += Time.deltaTime;

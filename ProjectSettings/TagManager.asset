@@ -8,6 +8,7 @@ TagManager:
   - Partner
   - Ground
   - Boss
+  - WeakPoint
   layers:
   - Default
   - TransparentFX

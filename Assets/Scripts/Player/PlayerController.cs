@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Tether.Boss;
 
 public class PlayerController : MonoBehaviour, IDamageable
 {
@@ -9,6 +10,18 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private PartnerController partnerController;
     [SerializeField] private Transform partnerTransform;
     [SerializeField] private HealthSystem healthSystem;
+
+    [Header("06 配置系統與休息點限制")]
+    [SerializeField] private LoadoutConfig activeLoadout;
+    [SerializeField] private MonoBehaviour restPointProviderBehaviour; // 可掛實作 IRestPointProvider 的元件
+    [SerializeField] private bool isAtRestPoint = false;              // 若未指定 IRestPointProvider，可用此旗標測試是否在休息點
+    [SerializeField] private bool recalledInvincible = true;           // 06 收回無敵
+
+    public bool IsAtRestPoint => restPointProviderBehaviour is IRestPointProvider provider
+        ? provider.IsAtRestPoint
+        : isAtRestPoint;
+
+    public LoadoutConfig ActiveLoadout => activeLoadout;
 
     [Header("基礎移動手感參數 (企劃第 1 項)")]
     [SerializeField] private MovementData playerGroundMove = new MovementData(10f, 60f, 80f, 120f);
@@ -26,12 +39,18 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     [Header("Dash 與 滑步 (3.2 unit / 0.2s / 冷卻 0.8s / 無無敵)")]
     [SerializeField] private float slideDistance = 3.2f;       // 滑步固定距離 3.2 unit
-    [SerializeField] private float dashDuration = 0.2f;        // 滑步時長 0.2s
-    [SerializeField] private float chargeDashSpeed = 24f;
+    [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s (16 unit/s)
+    [SerializeField] private float chargeDashSpeed = 24f;      // 蓄力衝刺速度 24 unit/s
     [SerializeField] private float backstepSpeed = 10f;
-    [SerializeField] private float chargeDashDuration = 0.35f;
+    [SerializeField] private float chargeDashDuration = 0.35f; // 蓄力衝刺時長 0.35s
     [SerializeField] private float dashCooldown = 0.8f;        // 冷卻 0.8s
-    [SerializeField] private float chargeThreshold = 0.4f;
+    [SerializeField] private float chargeThreshold = 0.4f;     // 長按逾 0.4s 放開觸發蓄力衝刺
+
+    [Header("05 移動技能撞擊與機制破壞設定")]
+    [SerializeField] private float dashImpactDamage = 5f;        // 移動技能打敵人 5 傷
+    [SerializeField] private float dashImpactPoiseDamage = 0f;   // 不削韌 (0)
+    [SerializeField] private float dashHitCheckRadius = 0.75f;
+    [SerializeField] private LayerMask dashDestructibleLayer = ~0;
 
     [Header("連段小位移 (0.5 unit 不斷連段)")]
     [SerializeField] private float comboStepDistance = 0.5f;   // 每次連段位移 0.5 unit
@@ -90,11 +109,13 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     // Dash 內部狀態
     private bool isDashing;
+    private bool isCurrentDashCharged;
     private float dashTimer;
     private float dashDirection;
     private float currentActiveDashSpeed;
     private float shiftHoldTimer;
     private bool isChargingDash;
+    private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
 
     // 攻擊內部狀態
     private float attackMoveTimer;
@@ -162,9 +183,27 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
+    public bool TryEquipLoadout(LoadoutConfig newLoadout)
+    {
+        if (newLoadout == null) return false;
+
+        return newLoadout.TryApplyAtRestPoint(IsAtRestPoint, applied =>
+        {
+            activeLoadout = applied;
+            if (playerShooting != null)
+            {
+                playerShooting.ApplyLoadout(applied, IsAtRestPoint);
+            }
+        });
+    }
+
+    public void SetRestPointState(bool atRestPoint)
+    {
+        isAtRestPoint = atRestPoint;
+    }
+
     private void HandlePartnerRecalledControl()
     {
-        // 收回時切換操控角色至諾拉（同時清空瞄準拋物線）
         isPartnerControlling = true;
         isAimingThrow = false;
         if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
@@ -182,41 +221,38 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        // 暫停期間不保留預輸入，也不處理戰鬥輸入
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
             return;
         }
 
-        // 受擊硬直期間不能行動
         if (hitStunTimer > 0f)
         {
             hitStunTimer -= Time.deltaTime;
             return;
         }
 
-        // 02 規則：共用切換硬直（0.1s）期間不處理新的戰鬥輸入
         if (IsSwitchStunned)
         {
             return;
         }
 
-        // 滑步/衝刺位移進行中：位移照常跑完，結束後才結算待處理硬直
         if (isDashing)
         {
+            EvaluateDashImpacts();
             dashTimer -= Time.deltaTime;
             if (dashTimer <= 0f)
             {
                 isDashing = false;
+                isCurrentDashCharged = false;
+                dashDamagedTargets.Clear();
                 CombatInputBuffer.Instance?.NotifyDashFinished();
             }
             return;
         }
 
-        // 1. 面向滑鼠
         HandleFacing();
 
-        // 2. 地面檢測與土狼時間
         if (groundCheck != null)
         {
             isGrounded = Physics2D.OverlapCircle(groundCheck.position, 0.2f, groundLayer);
@@ -232,19 +268,13 @@ public class PlayerController : MonoBehaviour, IDamageable
             coyoteTimeCounter -= Time.deltaTime;
         }
 
-        // 3. 跳躍緩衝計時
         if (jumpBufferCounter > 0f)
         {
             jumpBufferCounter -= Time.deltaTime;
         }
 
-        // 4. 收集同一幀指令並依 00 優先級處理
         ProcessFrameCommands();
-
-        // 5. 若有緩衝指令且當前不在行動中，嘗試執行
         TryExecuteBufferedCommand();
-
-        // 6. 跳躍與模式輸入
         HandleJumping();
 
         GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
@@ -291,6 +321,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (isDashing)
         {
             rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, 0f);
+            EvaluateDashImpacts();
             return;
         }
 
@@ -300,7 +331,6 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        // Q 回復讀條期間不能移動
         if (isHealing)
         {
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
@@ -328,10 +358,11 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift))
         {
-            if (Mathf.Abs(moveX) > 0.1f)
-            {
-                frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(moveX, 0f), isChargingDash));
-            }
+            bool chargedRelease = shiftHoldTimer > chargeThreshold || isChargingDash;
+            float dirX = Mathf.Abs(moveX) > 0.1f ? moveX : (isFacingRight ? 1f : -1f);
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedRelease));
+            shiftHoldTimer = 0f;
+            isChargingDash = false;
         }
 
         if (Input.GetKeyDown(KeyCode.R))
@@ -497,7 +528,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         float screenWorldHeight = Camera.main.orthographicSize * 2f;
-        float targetJumpHeight = screenWorldHeight * screenHeightJumpRatio; // 畫面高 1/5
+        float targetJumpHeight = screenWorldHeight * screenHeightJumpRatio;
         float gravity = Mathf.Abs(Physics2D.gravity.y * rb.gravityScale);
 
         if (gravity <= 0.01f) return fallbackJumpForce;
@@ -527,7 +558,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region Dash 邏輯
+    #region Dash 邏輯與 05 撞擊／機制破壞
 
     private void TriggerDash(float moveInput, bool isCharged)
     {
@@ -536,30 +567,75 @@ public class PlayerController : MonoBehaviour, IDamageable
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
 
         isDashing = true;
-        // 滑步無無敵幀：不開啟任何無敵旗標
+        isCurrentDashCharged = isCharged;
+        dashDamagedTargets.Clear();
         CooldownManager.Instance?.StartCooldown(DashCooldownKey, dashCooldown);
 
         float facingDir = isFacingRight ? 1f : -1f;
-        float inputDir = Mathf.Sign(moveInput);
-        float baseSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration); // 3.2 unit / 0.2s = 16 unit/s
+        float inputDir = Mathf.Abs(moveInput) > 0.01f ? Mathf.Sign(moveInput) : facingDir;
+        float baseSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration);
 
-        if (Mathf.Approximately(inputDir, facingDir))
+        dashDirection = inputDir;
+        if (isCharged)
         {
-            dashDirection = facingDir;
-            currentActiveDashSpeed = isCharged ? chargeDashSpeed : baseSlideSpeed;
-            dashTimer = isCharged ? chargeDashDuration : dashDuration;
+            currentActiveDashSpeed = chargeDashSpeed;
+            dashTimer = chargeDashDuration;
+        }
+        else if (Mathf.Approximately(inputDir, facingDir))
+        {
+            currentActiveDashSpeed = baseSlideSpeed;
+            dashTimer = dashDuration;
         }
         else
         {
-            dashDirection = inputDir;
-            currentActiveDashSpeed = isCharged ? chargeDashSpeed : backstepSpeed;
+            currentActiveDashSpeed = backstepSpeed;
             dashTimer = dashDuration;
         }
     }
 
-    /// <summary>
-    /// 連段小位移（0.5 unit），不觸發行動中斷通知，保持連段不中斷
-    /// </summary>
+    private void EvaluateDashImpacts()
+    {
+        if (!isDashing) return;
+
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, dashHitCheckRadius, dashDestructibleLayer);
+        Vector2 hitDir = new Vector2(dashDirection, 0f);
+
+        foreach (var col in hits)
+        {
+            if (col == null || col.gameObject == gameObject) continue;
+            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+
+            IDestructible destructible = col.GetComponent<IDestructible>() ?? col.GetComponentInParent<IDestructible>();
+            if (destructible != null)
+            {
+                DestructionSourceFlags sourceFlag = isCurrentDashCharged
+                    ? DestructionSourceFlags.DefenseChargeDash
+                    : DestructionSourceFlags.DefenseDash;
+                destructible.TryBreak(sourceFlag, gameObject, col.ClosestPoint(transform.position));
+            }
+
+            bool isEnemy = enemyLayer.value != 0 && ((enemyLayer.value & (1 << col.gameObject.layer)) != 0);
+            if (isEnemy || col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            {
+                GameObject targetRoot = col.attachedRigidbody != null ? col.attachedRigidbody.gameObject : col.gameObject;
+                if (!dashDamagedTargets.Contains(targetRoot))
+                {
+                    dashDamagedTargets.Add(targetRoot);
+                    CombatHitInfo hitInfo = new CombatHitInfo(
+                        damage: dashImpactDamage,
+                        poiseDamage: dashImpactPoiseDamage,
+                        hitStunDuration: 0.1f,
+                        sourceType: DamageSourceType.PlayerMelee,
+                        attacker: gameObject,
+                        hitDirection: hitDir,
+                        canBeParried: false
+                    );
+                    CombatHitUtility.SendHit(targetRoot, hitInfo);
+                }
+            }
+        }
+    }
+
     public void TriggerComboStepImpulse(Vector2 aimDirection)
     {
         if (isDashing || isHealing || IsHitStunned || IsSwitchStunned) return;
@@ -807,7 +883,13 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        // 01 規則：若處於 0.3s 完美格擋窗口且該攻擊可被格擋，則免疫傷害與硬直
+        // 06 收回無敵：處於 Recalled 防禦狀態且啟用收回無敵時免疫傷害
+        if (recalledInvincible && switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        {
+            Debug.Log("<color=cyan>[Recalled Invincible] 收回無敵生效，免疫本次傷害！</color>");
+            return;
+        }
+
         if (hitInfo.CanBeParried && switchManager != null && switchManager.IsParryActive)
         {
             Debug.Log("<color=cyan>[Parry!] 成功格擋敵方攻擊，免疫本次傷害與硬直！</color>");
@@ -820,6 +902,11 @@ public class PlayerController : MonoBehaviour, IDamageable
     public void TakeDamageFromEnemy(float damage, float customStunDuration = -1f)
     {
         if (IsDead) return;
+
+        if (recalledInvincible && switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        {
+            return;
+        }
 
         float stunToApply = customStunDuration >= 0f ? customStunDuration : defaultHitStunDuration;
 
@@ -946,6 +1033,24 @@ public class PlayerController : MonoBehaviour, IDamageable
             Gizmos.color = Color.red;
             Gizmos.DrawWireSphere(attackPoint.position, attackRange);
         }
+
+        if (isDashing)
+        {
+            Gizmos.color = isCurrentDashCharged ? Color.yellow : Color.cyan;
+            Gizmos.DrawWireSphere(transform.position, dashHitCheckRadius);
+        }
+    }
+    [ContextMenu("測試：套用配置（驗收休息點限制）")]
+    private void ContextMenuTestEquipLoadout()
+    {
+        if (activeLoadout == null)
+        {
+            Debug.LogWarning("[PlayerController] Inspector 的 Active Loadout 尚未指定。");
+            return;
+        }
+
+        bool applied = TryEquipLoadout(activeLoadout);
+        Debug.Log($"[ContextMenu] 休息點狀態：{IsAtRestPoint}，換裝是否成功：{applied}");
     }
     #endregion
 }
