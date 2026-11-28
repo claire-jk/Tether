@@ -57,6 +57,10 @@ namespace Tether.Player
         [SerializeField] private float healAmount = 20f;         // 治療量
         [SerializeField] private LayerMask hitLayers;            // 檢測圖層
 
+        [Header("測試設定（治療彈快捷切換）")]
+        [SerializeField] private bool enableHealTestKey = true;
+        [SerializeField] private KeyCode healTestKey = KeyCode.H;
+
         [Header("6 種功能彈設定 (抑制/標記/追擊/追蹤/報喪/炸藥)")]
         [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.None;
         [SerializeField] private GameObject projectileBulletPrefab; // 可選：若指定則生成實體 Bullet 物件
@@ -102,6 +106,7 @@ namespace Tether.Player
         public bool IsFormationActive => isFormationActive;
         public FormationState CurrentFormationState => formationState;
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
+        public BulletType CurrentBulletType => currentBulletType;
         public int ComboCount => comboCount;
         public LoadoutConfig CurrentLoadout => currentLoadout;
         public WeaponConfig NbToolConfig => nbToolConfig;
@@ -197,6 +202,9 @@ namespace Tether.Player
                 ExpireComboAndStartCooldown();
             }
 
+            // 0. 測試用快捷鍵：切換治療彈 (Heal) / 普攻彈 (Normal)
+            HandleHealTestToggleInput();
+
             // 1. 按下 R 鍵切換「普通狀態」<->「陣勢彈準備狀態」或收回場上唯一陣勢
             HandleFormationToggleInput();
 
@@ -208,6 +216,31 @@ namespace Tether.Player
 
             // 3. 檢查是否有冷卻結束後可消耗的緩衝指令
             TryConsumeBufferedShootingCommand();
+        }
+
+        private void HandleHealTestToggleInput()
+        {
+            if (!enableHealTestKey) return;
+
+            if (Input.GetKeyDown(healTestKey))
+            {
+                if (formationState == FormationState.Ready)
+                {
+                    formationState = FormationState.Normal;
+                }
+
+                currentBulletType = (currentBulletType == BulletType.Heal)
+                    ? BulletType.Normal
+                    : BulletType.Heal;
+
+                Debug.Log($"<color=cyan>[射擊測試] 切換子彈模式為：{currentBulletType}</color>");
+            }
+        }
+
+        public void SetBulletType(BulletType type)
+        {
+            currentBulletType = type;
+            Debug.Log($"<color=cyan>[射擊系統] 設定基礎彈種為：{currentBulletType}</color>");
         }
 
         public void SetFunctionalBulletType(FunctionalBulletType type)

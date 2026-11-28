@@ -84,7 +84,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     private bool isAimingThrow = false;
 
     // 喝水、受擊硬直與操控交接狀態變數
+    [SerializeField] private float healDuration = 2.0f;
     private bool isHealing = false;
+    private float healTimer = 0f;
     private bool isPartnerControlling = false;
     private float hitStunTimer = 0f;
     private Coroutine healCoroutine;
@@ -96,6 +98,10 @@ public class PlayerController : MonoBehaviour, IDamageable
     public bool IsDead => healthSystem != null && healthSystem.IsDead;
     public bool IsHitStunned => hitStunTimer > 0f;
     public bool IsPartnerControlling => isPartnerControlling;
+    public bool IsHealing => isHealing;
+    public float HealCastProgress => isHealing && healDuration > 0.0001f
+        ? Mathf.Clamp01(healTimer / healDuration)
+        : 0f;
 
     // 內部物理與狀態變數
     private Rigidbody2D rb;
@@ -187,7 +193,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (newLoadout == null) return false;
 
-        return newLoadout.TryApplyAtRestPoint(IsAtRestPoint, applied =>
+        bool appliedSuccess = newLoadout.TryApplyAtRestPoint(IsAtRestPoint, applied =>
         {
             activeLoadout = applied;
             if (playerShooting != null)
@@ -195,6 +201,14 @@ public class PlayerController : MonoBehaviour, IDamageable
                 playerShooting.ApplyLoadout(applied, IsAtRestPoint);
             }
         });
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "06_Loadout",
+            "TryEquipLoadout",
+            $"Loadout={newLoadout.name},AtRestPoint={IsAtRestPoint},Success={appliedSuccess}"
+        );
+
+        return appliedSuccess;
     }
 
     public void SetRestPointState(bool atRestPoint)
@@ -276,6 +290,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         ProcessFrameCommands();
         TryExecuteBufferedCommand();
         HandleJumping();
+
+        if (Input.GetKeyDown(KeyCode.K))
+        {
+            TakeDamageFromEnemy(20f);
+        }
 
         GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
         if (currentState == GameControlState.Recalled)
@@ -972,20 +991,19 @@ public class PlayerController : MonoBehaviour, IDamageable
     private IEnumerator HealRoutine()
     {
         isHealing = true;
-        Debug.Log("[Player] 開始喝水讀條 (2 秒)...");
+        healTimer = 0f;
+        Debug.Log($"[Player] 開始喝水讀條 ({healDuration} 秒)...");
 
-        float healDuration = 2.0f;
-        float timer = 0f;
-
-        while (timer < healDuration)
+        while (healTimer < healDuration)
         {
-            timer += Time.deltaTime;
+            healTimer += Time.deltaTime;
             yield return null;
         }
 
         float actualHealAmount = healthSystem != null ? healthSystem.CompleteHealCharge() : 0f;
         Debug.Log($"<color=green>[Player] 喝水完成！恢復 {actualHealAmount} HP，當前血量：{CurrentHealth}，剩餘藥水：{healthSystem?.CurrentHealCharges}</color>");
 
+        healTimer = 0f;
         isHealing = false;
         healCoroutine = null;
     }
@@ -997,6 +1015,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             StopCoroutine(healCoroutine);
             healCoroutine = null;
         }
+        healTimer = 0f;
         isHealing = false;
         Debug.Log("<color=yellow>[Player] 喝水動作被中斷！</color>");
     }

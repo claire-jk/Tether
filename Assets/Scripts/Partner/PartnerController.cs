@@ -205,6 +205,13 @@ public class PartnerController : MonoBehaviour, IDamageable
             StopCoroutine(butcherCoroutine);
         }
         butcherCoroutine = StartCoroutine(SpawnButcherChunksRoutine());
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "06_Partner",
+            "ButcherChunks",
+            $"Count={butcherChunkCount},DamageEach={butcherChunkDamage},Cooldown={butcherCooldown}"
+        );
+
         return true;
     }
 
@@ -495,6 +502,14 @@ public class PartnerController : MonoBehaviour, IDamageable
     private void OnParrySuccess(GameObject attacker)
     {
         Debug.Log("<color=green>★★ 精準 Parry 成功！完美彈開攻擊並觸發反叛者反擊追擊 ★★</color>");
+
+        string attackerName = attacker != null ? attacker.name : "None";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "06_Partner",
+            "ParryAndRebelCounter",
+            $"Window={parryWindowDuration:F2}s,Attacker={attackerName}"
+        );
+
         TriggerRebelCounterPursuit(attacker);
     }
 
