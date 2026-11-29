@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -22,6 +23,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         : isAtRestPoint;
 
     public LoadoutConfig ActiveLoadout => activeLoadout;
+
+    public event Action<LoadoutConfig> OnLoadoutChanged;
 
     [Header("基礎移動手感參數 (企劃第 1 項)")]
     [SerializeField] private MovementData playerGroundMove = new MovementData(10f, 60f, 80f, 120f);
@@ -196,10 +199,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         bool appliedSuccess = newLoadout.TryApplyAtRestPoint(IsAtRestPoint, applied =>
         {
             activeLoadout = applied;
-            if (playerShooting != null)
-            {
-                playerShooting.ApplyLoadout(applied, IsAtRestPoint);
-            }
+            ApplyLoadoutEffects(applied);
+            OnLoadoutChanged?.Invoke(applied);
         });
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
@@ -209,6 +210,54 @@ public class PlayerController : MonoBehaviour, IDamageable
         );
 
         return appliedSuccess;
+    }
+
+    /// <summary>
+    /// 僅在休息點內切換單一屍鍛工具欄位 (0=NB, 1=AB, 2=FB)
+    /// </summary>
+    public bool TrySetToolSlot(int slotIndex, WeaponConfig newTool)
+    {
+        if (!IsAtRestPoint)
+        {
+            Debug.LogWarning("<color=yellow>[Loadout] 只能在休息點內切換屍鍛工具！</color>");
+            return false;
+        }
+
+        LoadoutConfig workingConfig = activeLoadout != null
+            ? activeLoadout.CreateRuntimeClone()
+            : ScriptableObject.CreateInstance<LoadoutConfig>();
+
+        workingConfig.SetToolByIndex(slotIndex, newTool);
+        return TryEquipLoadout(workingConfig);
+    }
+
+    /// <summary>
+    /// 僅在休息點內切換單一追憶欄位 (0=常態, 1=攻擊, 2=格擋)
+    /// </summary>
+    public bool TrySetRemembranceSlot(int slotIndex, RemembranceConfig newRemembrance)
+    {
+        if (!IsAtRestPoint)
+        {
+            Debug.LogWarning("<color=yellow>[Loadout] 只能在休息點內切換追憶！</color>");
+            return false;
+        }
+
+        LoadoutConfig workingConfig = activeLoadout != null
+            ? activeLoadout.CreateRuntimeClone()
+            : ScriptableObject.CreateInstance<LoadoutConfig>();
+
+        workingConfig.SetRemembranceByIndex(slotIndex, newRemembrance);
+        return TryEquipLoadout(workingConfig);
+    }
+
+    private void ApplyLoadoutEffects(LoadoutConfig applied)
+    {
+        if (applied == null) return;
+
+        if (playerShooting != null)
+        {
+            playerShooting.ApplyLoadout(applied, IsAtRestPoint);
+        }
     }
 
     public void SetRestPointState(bool atRestPoint)
@@ -1059,6 +1108,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             Gizmos.DrawWireSphere(transform.position, dashHitCheckRadius);
         }
     }
+
     [ContextMenu("測試：套用配置（驗收休息點限制）")]
     private void ContextMenuTestEquipLoadout()
     {
