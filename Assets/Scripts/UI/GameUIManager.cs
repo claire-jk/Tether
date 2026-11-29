@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,11 +10,31 @@ public class GameUIManager : MonoBehaviour
 {
     private const string SwitchCooldownKey = "Switch_E";
 
+    [Serializable]
+    public struct StatusEffectSpriteEntry
+    {
+        public StatusEffectType effectType;
+        public Sprite icon;
+        public float maxDurationHint; // 可選：用於計算剩餘時間遮罩比例（若為 0 則預設 25s）
+    }
+
+    private sealed class StatusIconSlotView
+    {
+        public GameObject root;
+        public Image iconImage;
+        public Image durationMaskImage;
+        public Text legacyStackText;
+        public Component tmpStackText;
+        public Text legacyTimerText;
+        public Component tmpTimerText;
+    }   
+
     [Header("核心引用")]
     [SerializeField] private SwitchManager switchManager;
     [SerializeField] private PartnerController partnerController;
     [SerializeField] private PlayerController playerController;
     [SerializeField] private PlayerShooting playerShooting;
+    [SerializeField] private StatusEffectSystem statusEffectSystem;
 
     [Header("左上 HUD：雙頭像、血條與 3 菱形回復次數")]
     [Tooltip("主要血條 Slider（放出的時候顯示夥伴血量，收回的時候顯示主角血量）")]
@@ -71,6 +92,13 @@ public class GameUIManager : MonoBehaviour
     [SerializeField] private float interruptFeedbackDuration = 0.45f;
     [SerializeField] private float interruptShakeIntensity = 6f;
 
+    [Header("狀態效果圖示（Buff / Debuff / 異常狀態）")]
+    [Tooltip("放置狀態效果圖示的容器")]
+    [SerializeField] private RectTransform statusIconContainer;
+    [Tooltip("單個狀態圖示 Prefab（可含 Icon Image、DurationMask Image、StackText 與 TimerText）")]
+    [SerializeField] private GameObject statusIconPrefab;
+    [SerializeField] private List<StatusEffectSpriteEntry> statusEffectSprites = new List<StatusEffectSpriteEntry>();
+
     [Header("顏色設定")]
     [SerializeField] private Color playerHPColor = Color.green;   // 主角血條顏色
     [SerializeField] private Color partnerHPColor = Color.cyan;    // 夥伴正常血條顏色
@@ -88,6 +116,10 @@ public class GameUIManager : MonoBehaviour
     private Vector2 qBarBaseAnchoredPos;
     private bool hasQBarBasePos = false;
     private Coroutine interruptRoutine;
+
+    // 狀態效果 UI 實例管理
+    private readonly Dictionary<StatusEffectType, StatusIconSlotView> activeStatusViews = new Dictionary<StatusEffectType, StatusIconSlotView>();
+    private readonly List<StatusEffectType> statusKeysToRemove = new List<StatusEffectType>();
 
     private void Awake()
     {
@@ -107,9 +139,26 @@ public class GameUIManager : MonoBehaviour
         {
             playerShooting = FindAnyObjectByType<PlayerShooting>();
         }
+        ResolveStatusEffectSystem();
 
         CacheQBarBasePosition();
         ResetQBarImmediate();
+    }
+
+    private void ResolveStatusEffectSystem()
+    {
+        if (statusEffectSystem != null) return;
+
+        if (playerController != null)
+        {
+            statusEffectSystem = playerController.GetComponent<StatusEffectSystem>()
+                               ?? playerController.GetComponentInParent<StatusEffectSystem>();
+        }
+
+        if (statusEffectSystem == null)
+        {
+            statusEffectSystem = FindAnyObjectByType<StatusEffectSystem>();
+        }
     }
 
     private void OnEnable()
@@ -140,6 +189,7 @@ public class GameUIManager : MonoBehaviour
             interruptRoutine = null;
         }
         RestoreQBarPosition();
+        ClearAllStatusIconViews();
     }
 
     private void Update()
@@ -149,6 +199,255 @@ public class GameUIManager : MonoBehaviour
         UpdateHealDiamondsUI();
         UpdateAmmoSlotsUI();
         UpdateQCastAndInterruptUI();
+        UpdateStatusEffectsUI();
+    }
+
+    /// <summary>
+    /// 同步狀態效果圖示：觸發顯示、疊層與剩餘時間更新、結束或清除時自動移除
+    /// </summary>
+    private void UpdateStatusEffectsUI()
+    {
+        if (statusIconContainer == null || statusIconPrefab == null) return;
+
+        if (statusEffectSystem == null)
+        {
+            ResolveStatusEffectSystem();
+        }
+
+        IReadOnlyList<ActiveStatusEffect> effects = statusEffectSystem != null
+            ? statusEffectSystem.ActiveEffects
+            : null;
+
+        if (effects == null || effects.Count == 0)
+        {
+            if (activeStatusViews.Count > 0)
+            {
+                ClearAllStatusIconViews();
+            }
+            return;
+        }
+
+        // 1. 建立或更新目前生效中的狀態效果圖示
+        for (int i = 0; i < effects.Count; i++)
+        {
+            ActiveStatusEffect eff = effects[i];
+            if (eff == null || eff.RemainingDuration <= 0f || eff.Stacks <= 0) continue;
+
+            if (!activeStatusViews.TryGetValue(eff.Type, out StatusIconSlotView view) || view == null || view.root == null)
+            {
+                view = CreateStatusIconSlotView(eff.Type);
+                if (view == null) continue;
+                activeStatusViews[eff.Type] = view;
+            }
+
+            ApplyStatusEffectDataToView(view, eff);
+        }
+
+        // 2. 移除已結束或已不存在的狀態效果圖示
+        statusKeysToRemove.Clear();
+        foreach (var pair in activeStatusViews)
+        {
+            bool stillActive = false;
+            for (int i = 0; i < effects.Count; i++)
+            {
+                ActiveStatusEffect eff = effects[i];
+                if (eff != null && eff.Type == pair.Key && eff.RemainingDuration > 0f && eff.Stacks > 0)
+                {
+                    stillActive = true;
+                    break;
+                }
+            }
+
+            if (!stillActive)
+            {
+                statusKeysToRemove.Add(pair.Key);
+            }
+        }
+
+        for (int i = 0; i < statusKeysToRemove.Count; i++)
+        {
+            StatusEffectType key = statusKeysToRemove[i];
+            if (activeStatusViews.TryGetValue(key, out StatusIconSlotView view))
+            {
+                if (view != null && view.root != null)
+                {
+                    Destroy(view.root);
+                }
+                activeStatusViews.Remove(key);
+            }
+        }
+    }
+
+    private StatusIconSlotView CreateStatusIconSlotView(StatusEffectType effectType)
+    {
+        GameObject instance = Instantiate(statusIconPrefab, statusIconContainer);
+        instance.SetActive(true);
+
+        StatusIconSlotView view = new StatusIconSlotView
+        {
+            root = instance
+        };
+
+        Image[] images = instance.GetComponentsInChildren<Image>(true);
+        foreach (Image img in images)
+        {
+            if (img.gameObject == instance && view.iconImage == null)
+            {
+                view.iconImage = img;
+            }
+            else if (img.type == Image.Type.Filled && view.durationMaskImage == null)
+            {
+                view.durationMaskImage = img;
+            }
+            else if (view.iconImage == null)
+            {
+                view.iconImage = img;
+            }
+        }
+
+        // 收集所有 Legacy Text 與 TextMeshProUGUI，優先依名稱（Stack / Timer）分配
+        Text[] legacyTexts = instance.GetComponentsInChildren<Text>(true);
+        List<Component> tmpTexts = new List<Component>();
+        Component[] comps = instance.GetComponentsInChildren<Component>(true);
+        foreach (Component c in comps)
+        {
+            if (c != null && c.GetType().Name == "TextMeshProUGUI")
+            {
+                tmpTexts.Add(c);
+            }
+        }
+
+        foreach (Text t in legacyTexts)
+        {
+            string n = t.gameObject.name.ToLowerInvariant();
+            if (n.Contains("timer") || n.Contains("time") || n.Contains("sec") || n.Contains("duration"))
+            {
+                if (view.legacyTimerText == null) view.legacyTimerText = t;
+            }
+            else if (n.Contains("stack") || n.Contains("count") || n.Contains("layer"))
+            {
+                if (view.legacyStackText == null) view.legacyStackText = t;
+            }
+        }
+
+        foreach (Component tmp in tmpTexts)
+        {
+            string n = tmp.gameObject.name.ToLowerInvariant();
+            if (n.Contains("timer") || n.Contains("time") || n.Contains("sec") || n.Contains("duration"))
+            {
+                if (view.tmpTimerText == null) view.tmpTimerText = tmp;
+            }
+            else if (n.Contains("stack") || n.Contains("count") || n.Contains("layer"))
+            {
+                if (view.tmpStackText == null) view.tmpStackText = tmp;
+            }
+        }
+
+        // 若有未依名稱配對到的文字元件，再依順序補位（先 Stack 再 Timer）
+        foreach (Text t in legacyTexts)
+        {
+            if (t == view.legacyStackText || t == view.legacyTimerText) continue;
+            if (view.legacyStackText == null) view.legacyStackText = t;
+            else if (view.legacyTimerText == null) view.legacyTimerText = t;
+        }
+
+        foreach (Component tmp in tmpTexts)
+        {
+            if ((object)tmp == (object)view.tmpStackText || (object)tmp == (object)view.tmpTimerText) continue;
+            if ((object)view.tmpStackText == null) view.tmpStackText = tmp;
+            else if ((object)view.tmpTimerText == null) view.tmpTimerText = tmp;
+        }
+
+        Sprite mappedSprite = FindStatusEffectSprite(effectType, out _);
+        if (view.iconImage != null && mappedSprite != null)
+        {
+            view.iconImage.sprite = mappedSprite;
+            view.iconImage.enabled = true;
+        }
+
+        return view;
+    }
+
+    private void ApplyStatusEffectDataToView(StatusIconSlotView view, ActiveStatusEffect effect)
+    {
+        Sprite mappedSprite = FindStatusEffectSprite(effect.Type, out float maxHint);
+        if (view.iconImage != null && mappedSprite != null)
+        {
+            view.iconImage.sprite = mappedSprite;
+            view.iconImage.enabled = true;
+        }
+
+        float remaining = Mathf.Max(0f, effect.RemainingDuration);
+
+        if (view.durationMaskImage != null)
+        {
+            float denom = maxHint > 0.01f ? maxHint : 25f;
+            view.durationMaskImage.fillAmount = Mathf.Clamp01(remaining / denom);
+        }
+
+        // 更新疊層數（大於 1 層顯示 x2～x5）
+        string stackLabel = effect.Stacks > 1 ? $"x{effect.Stacks}" : string.Empty;
+        ApplyTextValue(view.legacyStackText, view.tmpStackText, stackLabel, !string.IsNullOrEmpty(stackLabel));
+
+        // 更新剩餘秒數（例如 25s、24s...）
+        int seconds = Mathf.CeilToInt(remaining);
+        string timerLabel = seconds > 0 ? $"{seconds}s" : string.Empty;
+        ApplyTextValue(view.legacyTimerText, view.tmpTimerText, timerLabel, seconds > 0);
+    }
+
+    private void ApplyTextValue(Text legacyText, object tmpText, string value, bool visible)
+    {
+        if (legacyText != null)
+        {
+            legacyText.text = value;
+            legacyText.gameObject.SetActive(visible);
+        }
+
+        if (tmpText != null)
+        {
+            PropertyInfo textProp = tmpText.GetType().GetProperty("text");
+            if (textProp != null && textProp.CanWrite)
+            {
+                textProp.SetValue(tmpText, value);
+            }
+            Component tmpComp = tmpText as Component;
+            if (tmpComp != null)
+            {
+                tmpComp.gameObject.SetActive(visible);
+            }
+        }
+    }
+
+    private Sprite FindStatusEffectSprite(StatusEffectType type, out float maxDurationHint)
+    {
+        maxDurationHint = 25f;
+        if (statusEffectSprites == null) return null;
+
+        for (int i = 0; i < statusEffectSprites.Count; i++)
+        {
+            if (statusEffectSprites[i].effectType == type)
+            {
+                if (statusEffectSprites[i].maxDurationHint > 0.01f)
+                {
+                    maxDurationHint = statusEffectSprites[i].maxDurationHint;
+                }
+                return statusEffectSprites[i].icon;
+            }
+        }
+
+        return null;
+    }
+
+    private void ClearAllStatusIconViews()
+    {
+        foreach (var pair in activeStatusViews)
+        {
+            if (pair.Value != null && pair.Value.root != null)
+            {
+                Destroy(pair.Value.root);
+            }
+        }
+        activeStatusViews.Clear();
     }
 
     private void CacheQBarBasePosition()

@@ -1071,5 +1071,19 @@ public class PlayerController : MonoBehaviour, IDamageable
         bool applied = TryEquipLoadout(activeLoadout);
         Debug.Log($"[ContextMenu] 休息點狀態：{IsAtRestPoint}，換裝是否成功：{applied}");
     }
+
+    [ContextMenu("測試：主角扣 10 血")]
+    private void ContextMenuTestTakeDamage()
+    {
+        if (healthSystem == null)
+        {
+            Debug.LogWarning("[ContextMenu] 尚未指定 HealthSystem。");
+            return;
+        }
+
+        float before = healthSystem.CurrentHealth;
+        healthSystem.TakeDamage(10f);
+        Debug.Log($"[ContextMenu] 扣血測試：{before} -> {healthSystem.CurrentHealth}");
+    }
     #endregion
 }
