@@ -10,25 +10,36 @@ public interface IRestPointProvider
 public class LoadoutConfig : ScriptableObject
 {
     public const int ToolSlotCount = 3;
-    public const int RemembranceSlotCount = 3;
+    public const int RemembranceSlotCount = 1;
 
     [Header("屍鍛工具三欄 (NB_ / AB_ / FB_)")]
-    [Tooltip("NB_ 欄位配置")]
+    [Tooltip("NB_ 普攻彈欄位配置")]
     public WeaponConfig nbTool;
-    [Tooltip("AB_ 欄位配置")]
+    [Tooltip("AB_ 功能彈欄位配置")]
     public WeaponConfig abTool;
-    [Tooltip("FB_ 欄位配置")]
+    [Tooltip("FB_ 陣勢彈欄位配置")]
     public WeaponConfig fbTool;
 
-    [Header("追憶三欄 (NM_Normal / NM_Attack / NM_Parry)")]
-    [Tooltip("NM_Normal 常態追憶")]
-    public RemembranceConfig nmNormal;
-    [Tooltip("NM_Attack 攻擊追憶")]
-    public RemembranceConfig nmAttack;
-    [Tooltip("NM_Parry 格擋追憶")]
-    public RemembranceConfig nmParry;
+    [Header("追憶配置（同時只裝備一個）")]
+    [Tooltip("目前裝備中的追憶（預設 NM_Normal）")]
+    public RemembranceConfig equippedRemembrance;
+
+    [Header("相容既有欄位（逐步遷移用）")]
+    [HideInInspector] public RemembranceConfig nmNormal;
+    [HideInInspector] public RemembranceConfig nmAttack;
+    [HideInInspector] public RemembranceConfig nmParry;
 
     public event Action<LoadoutConfig> OnLoadoutApplied;
+
+    private void OnValidate()
+    {
+        if (equippedRemembrance == null)
+        {
+            if (nmNormal != null) equippedRemembrance = nmNormal;
+            else if (nmAttack != null) equippedRemembrance = nmAttack;
+            else if (nmParry != null) equippedRemembrance = nmParry;
+        }
+    }
 
     /// <summary>
     /// 僅在休息點（IsAtRestPoint == true）允許套用配置表；戰鬥中禁止更換
@@ -43,7 +54,9 @@ public class LoadoutConfig : ScriptableObject
 
         applyCallback?.Invoke(this);
         OnLoadoutApplied?.Invoke(this);
-        Debug.Log($"<color=green>[Loadout] 已於休息點套用配置：{name}（NB:{nbTool?.name ?? "無"} / AB:{abTool?.name ?? "無"} / FB:{fbTool?.name ?? "無"} | 常態:{nmNormal?.name ?? "無"} / 攻擊:{nmAttack?.name ?? "無"} / 格擋:{nmParry?.name ?? "無"}）</color>");
+
+        string remName = GetEquippedRemembranceDisplayName();
+        Debug.Log($"<color=green>[Loadout] 已於休息點套用配置：{name}（NB:{GetToolDisplayName(0)} / AB:{GetToolDisplayName(1)} / FB:{GetToolDisplayName(2)} | 追憶:{remName}）</color>");
         return true;
     }
 
@@ -80,37 +93,30 @@ public class LoadoutConfig : ScriptableObject
         }
     }
 
-    /// <summary>
-    /// 依索引 (0=NM_Normal, 1=NM_Attack, 2=NM_Parry) 取得追憶設定
-    /// </summary>
-    public RemembranceConfig GetRemembranceByIndex(int slotIndex)
+    public RemembranceConfig GetEquippedRemembrance()
     {
-        return slotIndex switch
-        {
-            0 => nmNormal,
-            1 => nmAttack,
-            2 => nmParry,
-            _ => null
-        };
+        return equippedRemembrance;
+    }
+
+    public void SetEquippedRemembrance(RemembranceConfig remembrance)
+    {
+        equippedRemembrance = remembrance;
     }
 
     /// <summary>
-    /// 依索引 (0=NM_Normal, 1=NM_Attack, 2=NM_Parry) 設定追憶
+    /// 相容舊呼叫：取得目前裝備中的追憶
+    /// </summary>
+    public RemembranceConfig GetRemembranceByIndex(int slotIndex = 0)
+    {
+        return equippedRemembrance;
+    }
+
+    /// <summary>
+    /// 相容舊呼叫：設定目前裝備中的追憶
     /// </summary>
     public void SetRemembranceByIndex(int slotIndex, RemembranceConfig remembrance)
     {
-        switch (slotIndex)
-        {
-            case 0:
-                nmNormal = remembrance;
-                break;
-            case 1:
-                nmAttack = remembrance;
-                break;
-            case 2:
-                nmParry = remembrance;
-                break;
-        }
+        equippedRemembrance = remembrance;
     }
 
     public string GetToolSlotLabel(int slotIndex)
@@ -124,27 +130,28 @@ public class LoadoutConfig : ScriptableObject
         };
     }
 
-    public string GetRemembranceSlotLabel(int slotIndex)
+    public string GetRemembranceSlotLabel(int slotIndex = 0)
     {
-        return slotIndex switch
-        {
-            0 => "常態追憶",
-            1 => "攻擊追憶",
-            2 => "格擋追憶",
-            _ => "未知追憶"
-        };
+        return "追憶";
     }
 
     public string GetToolDisplayName(int slotIndex)
     {
         WeaponConfig tool = GetToolByIndex(slotIndex);
-        return tool != null ? tool.name : "無";
+        if (tool == null) return "無";
+        return !string.IsNullOrEmpty(tool.name) ? tool.name : "未命名工具";
     }
 
-    public string GetRemembranceDisplayName(int slotIndex)
+    public string GetEquippedRemembranceDisplayName()
     {
-        RemembranceConfig rem = GetRemembranceByIndex(slotIndex);
-        return rem != null ? rem.name : "無";
+        if (equippedRemembrance == null) return "無";
+        if (!string.IsNullOrEmpty(equippedRemembrance.displayName)) return equippedRemembrance.displayName;
+        return equippedRemembrance.name;
+    }
+
+    public string GetRemembranceDisplayName(int slotIndex = 0)
+    {
+        return GetEquippedRemembranceDisplayName();
     }
 
     /// <summary>

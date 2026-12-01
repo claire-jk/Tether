@@ -12,10 +12,22 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 876ed3de289548346a0faad9ca8e9dbf, type: 3}
   m_Name: NM_Parry_Config
   m_EditorClassIdentifier: Assembly-CSharp::RemembranceConfig
-  remembranceId: NM_Normal_Default
-  displayName: "\u8FFD\u61B6"
-  slotType: 0
-  description: 
+  remembranceId: NM_Parry
+  displayName: "\u53CD\u53DB\u8005\u7684\u8FFD\u61B6"
+  slotType: 2
+  acquireMethod: 1
+  description: "\u300C\u9019\u662F\u932F\u8AA4\u7684\u300D\uFF0C\u4ED6\u5011\u5982\u6B64\u8AAA\u8457\uFF0C\u9019\u500B\u7CFB\u7D71\u672C\u5C31\u51FA\u4E86\u554F\u984C"
+  recallEffect: 2
+  recallEffectParam: 0
+  recallEffectCooldown: 0
+  recallInvincibleTime: 0.2
+  chunkCount: 5
+  parryWindow: 0.3
+  noraAttackMin: 36
+  noraAttackMax: 44
+  pursuitMin: 195
+  pursuitMax: 203
+  attackIntervalMultiplier: 1
   damageBonusMultiplier: 1
   poiseBonusMultiplier: 1
   counterAttackDamage: 25

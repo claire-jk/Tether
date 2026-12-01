@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -194,9 +195,9 @@ public class PauseMenuController : MonoBehaviour
     }
 
     /// <summary>
-    /// 供單一追憶欄位切換使用（slotIndex: 0=常態, 1=攻擊, 2=格擋）
+    /// 供單一追憶切換使用（同時只裝備一個追憶）
     /// </summary>
-    public void EquipRemembranceSlot(int slotIndex, int remembranceListIndex)
+    public void EquipRemembrance(int remembranceListIndex)
     {
         if (playerController == null)
         {
@@ -212,16 +213,24 @@ public class PauseMenuController : MonoBehaviour
         }
 
         RemembranceConfig targetRem = availableRemembrances[remembranceListIndex];
-        bool success = playerController.TrySetRemembranceSlot(slotIndex, targetRem);
-        string slotLabel = playerController.ActiveLoadout != null
-            ? playerController.ActiveLoadout.GetRemembranceSlotLabel(slotIndex)
-            : $"Slot {slotIndex}";
+        bool success = playerController.TrySetRemembrance(targetRem);
+        string remLabel = targetRem != null
+            ? (!string.IsNullOrEmpty(targetRem.displayName) ? targetRem.displayName : targetRem.name)
+            : "None";
 
         lastActionNotice = success
-            ? $"Remembrance [{slotLabel}] -> {targetRem?.name ?? "None"}"
-            : $"Rest point required for Remembrance [{slotLabel}].";
+            ? $"Remembrance -> {remLabel}"
+            : $"Rest point required for Remembrance [{remLabel}].";
 
         RefreshLoadoutStatusHint();
+    }
+
+    /// <summary>
+    /// 相容舊按鈕綁定：設定目前裝備的單一追憶
+    /// </summary>
+    public void EquipRemembranceSlot(int slotIndex, int remembranceListIndex)
+    {
+        EquipRemembrance(remembranceListIndex);
     }
 
     private void HandlePlayerLoadoutChanged(LoadoutConfig updatedLoadout)
@@ -281,24 +290,40 @@ public class PauseMenuController : MonoBehaviour
             : "Status: Outside Rest Point (View Only)";
 
         LoadoutConfig current = playerController.ActiveLoadout;
-        string loadoutSummary;
+        var sb = new StringBuilder();
+        if (!string.IsNullOrEmpty(lastActionNotice))
+        {
+            sb.AppendLine(lastActionNotice);
+        }
+        sb.AppendLine(restHint);
+
         if (current == null)
         {
-            loadoutSummary = "Active Loadout: None";
+            sb.Append("Active Loadout: None");
         }
         else
         {
-            loadoutSummary =
-                $"Active Loadout: {current.name}\n" +
-                $"Tools: NB[{current.GetToolDisplayName(0)}] / AB[{current.GetToolDisplayName(1)}] / FB[{current.GetToolDisplayName(2)}]\n" +
-                $"Remembrances: Normal[{current.GetRemembranceDisplayName(0)}] / Atk[{current.GetRemembranceDisplayName(1)}] / Parry[{current.GetRemembranceDisplayName(2)}]";
+            sb.AppendLine($"Active Loadout: {current.name}");
+            sb.AppendLine($"Tools: NB[{current.GetToolDisplayName(0)}] / AB[{current.GetToolDisplayName(1)}] / FB[{current.GetToolDisplayName(2)}]");
+
+            RemembranceConfig rem = current.GetEquippedRemembrance();
+            if (rem == null)
+            {
+                sb.Append("Remembrance: None");
+            }
+            else
+            {
+                string remName = !string.IsNullOrEmpty(rem.displayName) ? rem.displayName : rem.name;
+                sb.AppendLine($"Remembrance: {remName} ({rem.recallEffect})");
+                sb.AppendLine($"Stats: Atk {rem.noraAttackMin}~{rem.noraAttackMax} | Pursuit {rem.pursuitMin}~{rem.pursuitMax} | CD {rem.recallEffectCooldown}s");
+                if (!string.IsNullOrEmpty(rem.description))
+                {
+                    sb.Append(rem.description);
+                }
+            }
         }
 
-        string finalText = string.IsNullOrEmpty(lastActionNotice)
-            ? $"{restHint}\n{loadoutSummary}"
-            : $"{lastActionNotice}\n{restHint}\n{loadoutSummary}";
-
-        SetLoadoutHintText(finalText);
+        SetLoadoutHintText(sb.ToString().TrimEnd());
     }
 
     private void SetLoadoutHintText(string message)

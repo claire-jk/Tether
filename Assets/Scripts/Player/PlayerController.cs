@@ -16,13 +16,15 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private LoadoutConfig activeLoadout;
     [SerializeField] private MonoBehaviour restPointProviderBehaviour; // 可掛實作 IRestPointProvider 的元件
     [SerializeField] private bool isAtRestPoint = false;              // 若未指定 IRestPointProvider，可用此旗標測試是否在休息點
-    [SerializeField] private bool recalledInvincible = true;           // 06 收回無敵
+    [SerializeField] private float defaultRecallInvincibleTime = 0.2f; // 06 收回無敵預設秒數（由追憶配置覆寫）
 
     public bool IsAtRestPoint => restPointProviderBehaviour is IRestPointProvider provider
         ? provider.IsAtRestPoint
         : isAtRestPoint;
 
     public LoadoutConfig ActiveLoadout => activeLoadout;
+
+    public bool IsRecallInvincibleActive => recallInvincibleTimer > 0f;
 
     public event Action<LoadoutConfig> OnLoadoutChanged;
 
@@ -86,12 +88,13 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private KeyCode parryKey = KeyCode.F;
     private bool isAimingThrow = false;
 
-    // 喝水、受擊硬直與操控交接狀態變數
+    // 喝水、受擊硬直、收回無敵與操控交接狀態變數
     [SerializeField] private float healDuration = 2.0f;
     private bool isHealing = false;
     private float healTimer = 0f;
     private bool isPartnerControlling = false;
     private float hitStunTimer = 0f;
+    private float recallInvincibleTimer = 0f;
     private Coroutine healCoroutine;
 
     private const string DashCooldownKey = "Player_Dash";
@@ -149,6 +152,14 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (partnerController == null && partnerTransform != null)
         {
             partnerController = partnerTransform.GetComponent<PartnerController>();
+        }
+    }
+
+    private void Start()
+    {
+        if (activeLoadout != null)
+        {
+            ApplyLoadoutEffects(activeLoadout);
         }
     }
 
@@ -232,9 +243,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     }
 
     /// <summary>
-    /// 僅在休息點內切換單一追憶欄位 (0=常態, 1=攻擊, 2=格擋)
+    /// 僅在休息點內切換單一追憶（同時只裝備一個）
     /// </summary>
-    public bool TrySetRemembranceSlot(int slotIndex, RemembranceConfig newRemembrance)
+    public bool TrySetRemembrance(RemembranceConfig newRemembrance)
     {
         if (!IsAtRestPoint)
         {
@@ -246,8 +257,16 @@ public class PlayerController : MonoBehaviour, IDamageable
             ? activeLoadout.CreateRuntimeClone()
             : ScriptableObject.CreateInstance<LoadoutConfig>();
 
-        workingConfig.SetRemembranceByIndex(slotIndex, newRemembrance);
+        workingConfig.SetEquippedRemembrance(newRemembrance);
         return TryEquipLoadout(workingConfig);
+    }
+
+    /// <summary>
+    /// 相容既有呼叫：設定目前裝備的單一追憶
+    /// </summary>
+    public bool TrySetRemembranceSlot(int slotIndex, RemembranceConfig newRemembrance)
+    {
+        return TrySetRemembrance(newRemembrance);
     }
 
     private void ApplyLoadoutEffects(LoadoutConfig applied)
@@ -258,11 +277,28 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             playerShooting.ApplyLoadout(applied, IsAtRestPoint);
         }
+
+        RemembranceConfig equipped = applied.GetEquippedRemembrance();
+        if (partnerController != null && equipped != null)
+        {
+            partnerController.SendMessage("ApplyRemembranceConfig", equipped, SendMessageOptions.DontRequireReceiver);
+        }
     }
 
     public void SetRestPointState(bool atRestPoint)
     {
         isAtRestPoint = atRestPoint;
+    }
+
+    private float GetCurrentRecallInvincibleDuration()
+    {
+        RemembranceConfig rem = activeLoadout != null ? activeLoadout.GetEquippedRemembrance() : null;
+        if (rem != null)
+        {
+            return Mathf.Max(0f, rem.recallInvincibleTime);
+        }
+
+        return Mathf.Max(0f, defaultRecallInvincibleTime);
     }
 
     private void HandlePartnerRecalledControl()
@@ -272,6 +308,12 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
         {
             trajectoryLine.HideLine();
+        }
+
+        float invincibleDuration = GetCurrentRecallInvincibleDuration();
+        if (invincibleDuration > 0f)
+        {
+            recallInvincibleTimer = Mathf.Max(recallInvincibleTimer, invincibleDuration);
         }
     }
 
@@ -283,6 +325,11 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void Update()
     {
         if (IsDead) return;
+
+        if (recallInvincibleTimer > 0f)
+        {
+            recallInvincibleTimer = Mathf.Max(0f, recallInvincibleTimer - Time.deltaTime);
+        }
 
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
@@ -951,10 +998,10 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        // 06 收回無敵：處於 Recalled 防禦狀態且啟用收回無敵時免疫傷害
-        if (recalledInvincible && switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        // 06 收回無敵：僅在收回無敵計時時間內免疫傷害
+        if (IsRecallInvincibleActive)
         {
-            Debug.Log("<color=cyan>[Recalled Invincible] 收回無敵生效，免疫本次傷害！</color>");
+            Debug.Log($"<color=cyan>[Recalled Invincible] 收回無敵生效（剩餘 {recallInvincibleTimer:F2}s），免疫本次傷害！</color>");
             return;
         }
 
@@ -971,7 +1018,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        if (recalledInvincible && switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        if (IsRecallInvincibleActive)
         {
             return;
         }

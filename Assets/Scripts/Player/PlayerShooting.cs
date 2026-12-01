@@ -35,14 +35,12 @@ namespace Tether.Player
         [SerializeField] private PartnerController partnerController;
         [SerializeField] private PlayerController playerController;
 
-        [Header("06 屍鍛工具三欄與追憶三欄配置（僅休息點更換）")]
+        [Header("06 屍鍛工具三欄與追憶配置（僅休息點更換）")]
         [SerializeField] private LoadoutConfig currentLoadout;
-        [SerializeField] private WeaponConfig nbToolConfig;         // NB_ 屍鍛工具
-        [SerializeField] private WeaponConfig abToolConfig;         // AB_ 屍鍛工具
-        [SerializeField] private WeaponConfig fbToolConfig;         // FB_ 屍鍛工具
-        [SerializeField] private RemembranceConfig nmNormalConfig;  // NM_Normal 追憶
-        [SerializeField] private RemembranceConfig nmAttackConfig;  // NM_Attack 追憶
-        [SerializeField] private RemembranceConfig nmParryConfig;   // NM_Parry 追憶
+        [SerializeField] private WeaponConfig nbToolConfig;            // NB_ 屍鍛工具
+        [SerializeField] private WeaponConfig abToolConfig;            // AB_ 屍鍛工具
+        [SerializeField] private WeaponConfig fbToolConfig;            // FB_ 屍鍛工具
+        [SerializeField] private RemembranceConfig equippedRemembrance; // 目前裝備的單一追憶
 
         [Header("普攻連段狀態機設定 (03 規格)")]
         [SerializeField] private int maxComboHits = 3;                 // 完整普攻連段段數
@@ -112,9 +110,7 @@ namespace Tether.Player
         public WeaponConfig NbToolConfig => nbToolConfig;
         public WeaponConfig AbToolConfig => abToolConfig;
         public WeaponConfig FbToolConfig => fbToolConfig;
-        public RemembranceConfig NmNormalConfig => nmNormalConfig;
-        public RemembranceConfig NmAttackConfig => nmAttackConfig;
-        public RemembranceConfig NmParryConfig => nmParryConfig;
+        public RemembranceConfig EquippedRemembrance => equippedRemembrance;
 
         private void Awake()
         {
@@ -148,7 +144,7 @@ namespace Tether.Player
         }
 
         /// <summary>
-        /// 06 配置系統：僅在休息點套用屍鍛工具三欄（NB_/AB_/FB_）與追憶三欄（NM_Normal/NM_Attack/NM_Parry）
+        /// 06 配置系統：僅在休息點套用屍鍛工具三欄（NB_/AB_/FB_）與單一追憶
         /// </summary>
         public bool ApplyLoadout(LoadoutConfig loadout, bool isAtRestPoint)
         {
@@ -164,9 +160,7 @@ namespace Tether.Player
             nbToolConfig = loadout.nbTool;
             abToolConfig = loadout.abTool;
             fbToolConfig = loadout.fbTool;
-            nmNormalConfig = loadout.nmNormal;
-            nmAttackConfig = loadout.nmAttack;
-            nmParryConfig = loadout.nmParry;
+            equippedRemembrance = loadout.GetEquippedRemembrance();
 
             if (nbToolConfig != null)
             {
@@ -180,13 +174,55 @@ namespace Tether.Player
                 }
             }
 
+            if (abToolConfig != null)
+            {
+                SyncFunctionalBulletFromConfig(abToolConfig);
+            }
+
             if (fbToolConfig != null && fbToolConfig.bulletPrefab != null)
             {
                 formationBulletPrefab = fbToolConfig.bulletPrefab;
             }
 
-            Debug.Log($"<color=green>[PlayerShooting] 已於休息點套用配置：{loadout.name}（NB:{nbToolConfig?.name ?? "無"} / AB:{abToolConfig?.name ?? "無"} / FB:{fbToolConfig?.name ?? "無"}）</color>");
+            string remName = equippedRemembrance != null
+                ? (!string.IsNullOrEmpty(equippedRemembrance.displayName) ? equippedRemembrance.displayName : equippedRemembrance.name)
+                : "無";
+            Debug.Log($"<color=green>[PlayerShooting] 已於休息點套用配置：{loadout.name}（NB:{nbToolConfig?.name ?? "無"} / AB:{abToolConfig?.name ?? "無"} / FB:{fbToolConfig?.name ?? "無"} | 追憶:{remName}）</color>");
             return true;
+        }
+
+        private void SyncFunctionalBulletFromConfig(WeaponConfig abConfig)
+        {
+            string idOrName = $"{abConfig.weaponId}_{abConfig.displayName}_{abConfig.name}".ToLowerInvariant();
+
+            if (idOrName.Contains("suppression") || idOrName.Contains("抑制"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Suppression;
+            }
+            else if (idOrName.Contains("mark") || idOrName.Contains("標記"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Mark;
+            }
+            else if (idOrName.Contains("pursuit") || idOrName.Contains("追擊"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Pursuit;
+            }
+            else if (idOrName.Contains("homing") || idOrName.Contains("追蹤"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Homing;
+            }
+            else if (idOrName.Contains("mourning") || idOrName.Contains("報喪"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Mourning;
+            }
+            else if (idOrName.Contains("explosive") || idOrName.Contains("炸藥"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.Explosive;
+            }
+            else if (idOrName.Contains("tranq"))
+            {
+                activeFunctionalBullet = FunctionalBulletType.None;
+            }
         }
 
         private void Update()
@@ -417,8 +453,10 @@ namespace Tether.Player
         {
             float mult = 1f;
             if (nbToolConfig != null && nbToolConfig.damageMultiplier > 0f) mult *= nbToolConfig.damageMultiplier;
-            if (nmNormalConfig != null && nmNormalConfig.damageBonusMultiplier > 0f) mult *= nmNormalConfig.damageBonusMultiplier;
-            if (nmAttackConfig != null && nmAttackConfig.damageBonusMultiplier > 0f) mult *= nmAttackConfig.damageBonusMultiplier;
+            if (equippedRemembrance != null && equippedRemembrance.damageBonusMultiplier > 0f)
+            {
+                mult *= equippedRemembrance.damageBonusMultiplier;
+            }
             return mult;
         }
 
@@ -426,8 +464,10 @@ namespace Tether.Player
         {
             float mult = 1f;
             if (nbToolConfig != null && nbToolConfig.poiseMultiplier > 0f) mult *= nbToolConfig.poiseMultiplier;
-            if (nmNormalConfig != null && nmNormalConfig.poiseBonusMultiplier > 0f) mult *= nmNormalConfig.poiseBonusMultiplier;
-            if (nmAttackConfig != null && nmAttackConfig.poiseBonusMultiplier > 0f) mult *= nmAttackConfig.poiseBonusMultiplier;
+            if (equippedRemembrance != null && equippedRemembrance.poiseBonusMultiplier > 0f)
+            {
+                mult *= equippedRemembrance.poiseBonusMultiplier;
+            }
             return mult;
         }
 

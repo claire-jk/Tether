@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Tether.Core;
-using Tether.Boss; // 引入 Boss 命名空間
+using Tether.Boss;
 
 public enum PartnerAIState
 {
@@ -19,14 +19,18 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private SwitchManager switchManager;
     [SerializeField] private Transform bossTransform;    // 指定 Boss 位置
 
+    [Header("06 當前套用追憶配置")]
+    [SerializeField] private RemembranceConfig activeRemembrance;
+
     [Header("AI 索敵與仇恨設定 (04 規格)")]
     [SerializeField] private LayerMask enemyLayer;                // 敵人/Boss Layer
     [SerializeField] private LayerMask obstacleLayer;             // 牆壁/障礙物 Layer (檢測線段阻擋)
     [SerializeField] private float detectionRadius = 8f;         // 搜尋半徑 8 unit
     [SerializeField] private float attackRange = 1.5f;            // 攻擊距離 1.5 unit
     [SerializeField] private float aiMoveSpeed = 5f;             // 追速 5 unit/s
-    [SerializeField] private float attackInterval = 1.3f;         // 獨立普攻基準間隔 1.3s
-    [SerializeField] private float attackDamage = 15f;           // 普攻傷害值
+    [SerializeField] private float baseAttackInterval = 1.3f;     // 獨立普攻基準間隔 1.3s（1=1.3s）
+    [SerializeField] private float attackInterval = 1.3f;         // 實際普攻間隔（基準 * 倍率）
+    [SerializeField] private float attackDamage = 15f;           // 普攻傷害值（或由追憶區間計算）
     [SerializeField] private float attackPoiseDamage = 10f;      // 普攻削韌值
     [SerializeField] private float maxUnreachableTime = 3f;      // 無法到達 3s 暫時排除
     [SerializeField] private float unreachableExcludeDuration = 3f;// 排除 3s 後恢復
@@ -53,11 +57,11 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float terrainGrazeSpeedMultiplier = 0.75f;
 
     [Header("06 屠夫：5 顆追蹤屍塊（各 60 傷 / 冷卻 10s）")]
-    [SerializeField] private KeyCode butcherTriggerKey = KeyCode.G; // 屠夫快捷觸發鍵（可改為 None 僅由 UI/外部呼叫）
+    [SerializeField] private KeyCode butcherTriggerKey = KeyCode.None; // 改由收回事件驅動；需要手動測試時可改回 KeyCode.G
     [SerializeField] private int butcherChunkCount = 5;           // 5 顆追蹤屍塊
     [SerializeField] private float butcherChunkDamage = 60f;      // 每顆 60 傷
     [SerializeField] private float butcherChunkPoiseDamage = 15f;
-    [SerializeField] private float butcherCooldown = 10f;         // 冷卻 10s
+    [SerializeField] private float butcherCooldown = 10f;         // 內部冷卻 10s
     [SerializeField] private float butcherSpawnInterval = 0.12f;
     [SerializeField] private GameObject butcherChunkPrefab;       // 若指定 Prefab 會掛載 HomingCorpseChunk
 
@@ -68,6 +72,15 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float rebelCounterDashDuration = 0.15f;
 
     private const string ButcherCooldownKey = "Partner_ButcherChunks";
+
+    // 追憶動態數值區間
+    private bool useRemembranceDamageRange = false;
+    private int noraAttackMin = 76;
+    private int noraAttackMax = 84;
+    private int pursuitMin = 147;
+    private int pursuitMax = 163;
+    private float nextButcherReadyTime = -999f;
+    private bool pursuitTriggeredInCurrentRecall = false;
 
     // AI 內部狀態控制
     private PartnerAIState currentState = PartnerAIState.FollowPlayer;
@@ -146,7 +159,16 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsExpandingDeploy => isExpandingDeploy;
     public bool IsControllingPartner => isControllingPartner;
     public bool IsPursuitDashing => isPursuitDashing;
-    public bool IsButcherOnCooldown => CooldownManager.Instance != null && CooldownManager.Instance.IsOnCooldown(ButcherCooldownKey);
+    public RemembranceConfig ActiveRemembrance => activeRemembrance;
+
+    public bool IsButcherOnCooldown
+    {
+        get
+        {
+            if (Time.time < nextButcherReadyTime) return true;
+            return CooldownManager.Instance != null && CooldownManager.Instance.IsOnCooldown(ButcherCooldownKey);
+        }
+    }
 
     private GameControlState lastControlState;
     private readonly List<Transform> expiredExcludeKeys = new List<Transform>();
@@ -175,6 +197,11 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void OnEnable()
     {
+        if (switchManager != null)
+        {
+            switchManager.OnPartnerRecalled += HandlePartnerRecalledEvent;
+        }
+
         if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
         {
             SetPartnerActive(true);
@@ -183,49 +210,189 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    #region 06 屠夫：5 顆追蹤屍塊（各 60 傷、冷卻 10s）
+    private void OnDisable()
+    {
+        if (switchManager != null)
+        {
+            switchManager.OnPartnerRecalled -= HandlePartnerRecalledEvent;
+        }
+    }
 
     /// <summary>
-    /// 觸發屠夫技能：發射 5 顆追蹤屍塊（每顆 60 傷），冷卻 10s
-    /// 可由按鍵、UI Button OnClick 或外部技能系統呼叫
+    /// 套用裝備中的追憶配置，同步諾拉普攻／追擊數值區間、攻速倍率與收回效果參數
     /// </summary>
+    public void ApplyRemembranceConfig(RemembranceConfig config)
+    {
+        activeRemembrance = config;
+        if (config == null)
+        {
+            useRemembranceDamageRange = false;
+            attackInterval = baseAttackInterval;
+            return;
+        }
+
+        useRemembranceDamageRange = true;
+        noraAttackMin = Mathf.Max(0, Mathf.Min(config.noraAttackMin, config.noraAttackMax));
+        noraAttackMax = Mathf.Max(noraAttackMin, Mathf.Max(config.noraAttackMin, config.noraAttackMax));
+        pursuitMin = Mathf.Max(0, Mathf.Min(config.pursuitMin, config.pursuitMax));
+        pursuitMax = Mathf.Max(pursuitMin, Mathf.Max(config.pursuitMin, config.pursuitMax));
+
+        float intervalMult = config.attackIntervalMultiplier > 0f ? config.attackIntervalMultiplier : 1f;
+        attackInterval = baseAttackInterval * intervalMult;
+
+        if (config.chunkCount > 0)
+        {
+            butcherChunkCount = config.chunkCount;
+        }
+        if (config.parryWindow > 0f)
+        {
+            parryWindowDuration = config.parryWindow;
+        }
+        if (config.recallEffect == RemembranceRecallEffectType.FireChunks)
+        {
+            if (config.recallEffectParam > 0f) butcherChunkDamage = config.recallEffectParam;
+            if (config.recallEffectCooldown >= 0f) butcherCooldown = config.recallEffectCooldown;
+        }
+    }
+
+    /// <summary>
+    /// 供 GM 指令使用：立即結束追憶收回效果內部冷卻
+    /// </summary>
+    public void ResetRecallEffectCooldown()
+    {
+        nextButcherReadyTime = -999f;
+        CooldownManager.Instance?.StartCooldown(ButcherCooldownKey, 0f);
+    }
+
+    private float RollNoraAttackDamage()
+    {
+        if (!useRemembranceDamageRange) return attackDamage;
+        return UnityEngine.Random.Range(noraAttackMin, noraAttackMax + 1);
+    }
+
+    private float RollPursuitDamage()
+    {
+        if (!useRemembranceDamageRange) return attackDamage * pursuitDamageMultiplier;
+        return UnityEngine.Random.Range(pursuitMin, pursuitMax + 1);
+    }
+
+    /// <summary>
+    /// 訂閱 SwitchManager.OnPartnerRecalled：收回發生時驅動追憶收回效果
+    /// </summary>
+    private void HandlePartnerRecalledEvent()
+    {
+        if (isDisabled) return;
+
+        pursuitTriggeredInCurrentRecall = false;
+        Transform recallTarget = currentTarget;
+
+        RemembranceConfig rem = activeRemembrance != null
+            ? activeRemembrance
+            : playerController?.ActiveLoadout?.GetEquippedRemembrance();
+
+        if (rem == null) return;
+
+        switch (rem.recallEffect)
+        {
+            case RemembranceRecallEffectType.FireChunks:
+                TryTriggerButcherChunksOnRecall(recallTarget, rem);
+                break;
+
+            case RemembranceRecallEffectType.Parry:
+                isParrying = true;
+                parryTimer = rem.parryWindow > 0f ? rem.parryWindow : parryWindowDuration;
+                break;
+
+            case RemembranceRecallEffectType.None:
+            default:
+                break;
+        }
+    }
+
+    #region 06 屠夫：5 顆追蹤屍塊（各 60 傷 / 冷卻 10s / 冷卻中不影響收回）
+
     public bool TryTriggerButcherChunks()
     {
+        return TryTriggerButcherChunksOnRecall(currentTarget, activeRemembrance);
+    }
+
+    private bool TryTriggerButcherChunksOnRecall(Transform targetBeforeRecall, RemembranceConfig remConfig)
+    {
         if (isDisabled) return false;
+
+        int count = remConfig != null && remConfig.chunkCount > 0 ? remConfig.chunkCount : butcherChunkCount;
+        float dmg = remConfig != null && remConfig.recallEffect == RemembranceRecallEffectType.FireChunks && remConfig.recallEffectParam > 0f
+            ? remConfig.recallEffectParam
+            : butcherChunkDamage;
+        float cd = remConfig != null && remConfig.recallEffectCooldown >= 0f
+            ? remConfig.recallEffectCooldown
+            : butcherCooldown;
+
         if (IsButcherOnCooldown)
         {
-            float rem = CooldownManager.Instance != null ? CooldownManager.Instance.GetRemainingCooldown(ButcherCooldownKey) : 0f;
-            Debug.Log($"<color=yellow>[Butcher] 追蹤屍塊冷卻中，剩餘 {rem:F1}s</color>");
+            float rem = Mathf.Max(0f, nextButcherReadyTime - Time.time);
+            Debug.Log($"<color=yellow>[Butcher] 追蹤屍塊內部冷卻中（剩餘 {rem:F1}s），收回照常執行但不發射屍塊</color>");
             return false;
         }
 
-        CooldownManager.Instance?.StartCooldown(ButcherCooldownKey, butcherCooldown);
+        if (cd > 0f)
+        {
+            nextButcherReadyTime = Time.time + cd;
+            CooldownManager.Instance?.StartCooldown(ButcherCooldownKey, cd);
+        }
+
         if (butcherCoroutine != null)
         {
             StopCoroutine(butcherCoroutine);
         }
-        butcherCoroutine = StartCoroutine(SpawnButcherChunksRoutine());
+        butcherCoroutine = StartCoroutine(SpawnButcherChunksRoutine(targetBeforeRecall, count, dmg));
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "06_Partner",
             "ButcherChunks",
-            $"Count={butcherChunkCount},DamageEach={butcherChunkDamage},Cooldown={butcherCooldown}"
+            $"Count={count},DamageEach={dmg},Cooldown={cd}"
         );
 
         return true;
     }
 
-    private IEnumerator SpawnButcherChunksRoutine()
+    private Transform ResolveChunkTarget(Transform targetBeforeRecall)
     {
-        Transform target = currentTarget != null ? currentTarget : bossTransform;
-        int count = Mathf.Max(1, butcherChunkCount);
+        if (targetBeforeRecall != null && targetBeforeRecall.gameObject.activeInHierarchy)
+        {
+            return targetBeforeRecall;
+        }
 
-        for (int i = 0; i < count; i++)
+        Transform nearest = null;
+        float minDist = Mathf.Infinity;
+        Collider2D[] hits = enemyLayer.value != 0
+            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
+            : FindObjectsByType<Collider2D>();
+
+        foreach (var col in hits)
+        {
+            if (col == null || !IsEnemyOrBossCandidate(col.gameObject)) continue;
+            float d = Vector2.Distance(transform.position, col.transform.position);
+            if (d < minDist)
+            {
+                minDist = d;
+                nearest = col.transform;
+            }
+        }
+
+        return nearest != null ? nearest : bossTransform;
+    }
+
+    private IEnumerator SpawnButcherChunksRoutine(Transform targetBeforeRecall, int count, float dmg)
+    {
+        int total = Mathf.Max(1, count);
+
+        for (int i = 0; i < total; i++)
         {
             if (isDisabled) yield break;
 
-            Transform activeTarget = currentTarget != null ? currentTarget : (target != null ? target : bossTransform);
-            Vector2 spreadDir = Quaternion.Euler(0f, 0f, (i - (count - 1) * 0.5f) * 18f) * (isFacingRight ? Vector2.right : Vector2.left);
+            Transform activeTarget = ResolveChunkTarget(targetBeforeRecall);
+            Vector2 spreadDir = Quaternion.Euler(0f, 0f, (i - (total - 1) * 0.5f) * 18f) * (isFacingRight ? Vector2.right : Vector2.left);
             Vector3 spawnPos = transform.position + (Vector3)(spreadDir * 0.6f);
 
             if (butcherChunkPrefab != null)
@@ -236,29 +403,24 @@ public class PartnerController : MonoBehaviour, IDamageable
                 {
                     chunk = chunkObj.AddComponent<HomingCorpseChunk>();
                 }
-                chunk.Initialize(activeTarget, spreadDir, butcherChunkDamage, butcherChunkPoiseDamage, gameObject, enemyLayer);
+                chunk.Initialize(activeTarget, spreadDir, dmg, butcherChunkPoiseDamage, gameObject, enemyLayer);
             }
-            else
+            else if (activeTarget != null)
             {
-                // 若未指定 Prefab，直接對目標造成每顆 60 點傷害並記錄發射
-                if (activeTarget != null)
-                {
-                    Vector2 hitDir = ((Vector2)activeTarget.position - (Vector2)spawnPos).normalized;
-                    CombatHitInfo chunkHit = new CombatHitInfo(
-                        damage: butcherChunkDamage,
-                        poiseDamage: butcherChunkPoiseDamage,
-                        hitStunDuration: 0.15f,
-                        sourceType: DamageSourceType.PartnerAttack,
-                        attacker: gameObject,
-                        hitDirection: hitDir,
-                        canBeParried: false
-                    );
-                    CombatHitUtility.SendHit(activeTarget.gameObject, chunkHit);
-                }
-                Debug.Log($"<color=red>[Butcher] 追蹤屍塊 #{i + 1}/{count} 發射（各 {butcherChunkDamage} 傷）！</color>");
+                Vector2 hitDir = ((Vector2)activeTarget.position - (Vector2)spawnPos).normalized;
+                CombatHitInfo chunkHit = new CombatHitInfo(
+                    damage: dmg,
+                    poiseDamage: butcherChunkPoiseDamage,
+                    hitStunDuration: 0.15f,
+                    sourceType: DamageSourceType.PartnerAttack,
+                    attacker: gameObject,
+                    hitDirection: hitDir,
+                    canBeParried: false
+                );
+                CombatHitUtility.SendHit(activeTarget.gameObject, chunkHit);
             }
 
-            if (butcherSpawnInterval > 0f && i < count - 1)
+            if (butcherSpawnInterval > 0f && i < total - 1)
             {
                 yield return new WaitForSeconds(butcherSpawnInterval);
             }
@@ -269,9 +431,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    /// <summary>
-    /// 放出夥伴球：以指定速度朝目標飛出指定時間
-    /// </summary>
     public void BeginDeployedBallFlight(float flySpeed = -1f, float flyDuration = -1f)
     {
         if (isDisabled) return;
@@ -308,13 +467,8 @@ public class PartnerController : MonoBehaviour, IDamageable
             rb.gravityScale = 0f;
             rb.linearVelocity = ballFlyDirection * currentBallSpeed;
         }
-
-        Debug.Log($"<color=orange>[Partner Ball] 夥伴球飛出！速度：{currentBallSpeed} unit/s，時間：{ballFlyTimer:F2}s</color>");
     }
 
-    /// <summary>
-    /// 飛行結束後進入展開延遲，完成後正式展開並處理排隊追擊
-    /// </summary>
     public void CompleteDeployExpansion()
     {
         if (isDisabled) return;
@@ -330,8 +484,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         SetIndependentHitboxesEnabled(true);
         TriggerRushToBoss();
         ConsumeQueuedPursuitIfReady();
-
-        Debug.Log("<color=green>[Partner Deploy] 展開延遲結束，夥伴正式展開並接管 AI！</color>");
     }
 
     private Vector3 GetDeployAimTarget()
@@ -349,9 +501,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         return transform.position + (isFacingRight ? Vector3.right * 5f : Vector3.left * 5f);
     }
 
-    /// <summary>
-    /// 收回夥伴：關閉獨立 Hitbox（不消失）、切換操控角色至諾拉、立即結算進行中與排隊追擊
-    /// </summary>
     public void EnterRecalledState(bool immediate = false)
     {
         isBallFlying = false;
@@ -430,7 +579,6 @@ public class PartnerController : MonoBehaviour, IDamageable
                 isRushing = true;
                 isRecalling = false;
                 rushTimer = rushDuration;
-                Debug.Log("<color=orange>[Partner AI] 登場！發動超高速突進衝向 Boss！</color>");
                 return;
             }
         }
@@ -440,9 +588,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     public void StartRecalling()
     {
         if (isDisabled) return;
-
         EnterRecalledState(immediate: false);
-        Debug.Log("<color=cyan>[Partner AI] 收回中：關閉獨立 Hitbox（不消失）、切換操控至諾拉、已立即結算追擊</color>");
     }
 
     public MovementData GetCurrentMovementData(bool isMechMode, bool isGrounded)
@@ -457,12 +603,12 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    #region Parry 招架機制與 06 反叛者反擊追擊（0.3s 視窗）
+    #region Parry 招架機制與 06 反叛者反擊追擊（0.3s 視窗 / 單次收回最多 1 次追擊）
 
     public void TriggerParry()
     {
         isParrying = true;
-        parryTimer = parryWindowDuration; // 0.3s 格擋視窗
+        parryTimer = parryWindowDuration;
 
         if (CameraShakeAndTilt.Instance != null)
         {
@@ -475,24 +621,21 @@ public class PartnerController : MonoBehaviour, IDamageable
     private IEnumerator ParryHitboxFrameRoutine()
     {
         SetIndependentHitboxesEnabled(false);
-        Debug.Log("<color=cyan>[Parry] 格擋成功！畫面扭轉 5 度，暫時關閉 Hitbox...</color>");
-
         yield return new WaitForEndOfFrame();
 
         if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
         {
             SetIndependentHitboxesEnabled(true);
         }
-
-        Debug.Log("<color=green>[Parry] 1f 已過，精確重新獲得 Hitbox！</color>");
     }
 
     public bool CheckParrySuccess(GameObject attacker, float incomingDamage)
     {
-        if (isParrying || (switchManager != null && switchManager.IsParryActive))
+        bool isParryRemembrance = activeRemembrance != null && activeRemembrance.recallEffect == RemembranceRecallEffectType.Parry;
+        bool activeWindow = isParrying || (isParryRemembrance && switchManager != null && switchManager.currentState == GameControlState.Recalled && parryTimer > 0f);
+
+        if (activeWindow)
         {
-            isParrying = false;
-            parryTimer = 0f;
             OnParrySuccess(attacker);
             return true;
         }
@@ -501,7 +644,12 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void OnParrySuccess(GameObject attacker)
     {
-        Debug.Log("<color=green>★★ 精準 Parry 成功！完美彈開攻擊並觸發反叛者反擊追擊 ★★</color>");
+        if (pursuitTriggeredInCurrentRecall)
+        {
+            return;
+        }
+
+        pursuitTriggeredInCurrentRecall = true;
 
         string attackerName = attacker != null ? attacker.name : "None";
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
@@ -513,9 +661,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         TriggerRebelCounterPursuit(attacker);
     }
 
-    /// <summary>
-    /// 06 反叛者：格擋成功後向攻擊者／目標發動反擊追擊
-    /// </summary>
     public void TriggerRebelCounterPursuit(GameObject attacker = null)
     {
         Transform target = attacker != null
@@ -568,8 +713,9 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (target != null)
         {
+            float dmg = useRemembranceDamageRange ? RollPursuitDamage() : rebelCounterDamage;
             CombatHitInfo counterHit = new CombatHitInfo(
-                damage: rebelCounterDamage,
+                damage: dmg,
                 poiseDamage: rebelCounterPoiseDamage,
                 hitStunDuration: 0.2f,
                 sourceType: DamageSourceType.PartnerAttack,
@@ -578,7 +724,6 @@ public class PartnerController : MonoBehaviour, IDamageable
                 canBeParried: false
             );
             CombatHitUtility.SendHit(target.gameObject, counterHit);
-            Debug.Log($"<color=green>[Rebel Counter] 反擊追擊命中 {target.name}（{rebelCounterDamage} 傷）！</color>");
         }
     }
 
@@ -598,7 +743,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
-        // 06 屠夫快捷鍵觸發（若 butcherTriggerKey 設為 None 則僅由外部／UI 呼叫）
         if (butcherTriggerKey != KeyCode.None && Input.GetKeyDown(butcherTriggerKey))
         {
             TryTriggerButcherChunks();
@@ -610,7 +754,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             if (parryTimer <= 0f)
             {
                 isParrying = false;
-                Debug.Log("<color=gray>[Parry] 招架視窗結束</color>");
             }
         }
 
@@ -821,7 +964,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             isBallFlying = false;
             isExpandingDeploy = true;
             if (rb != null) rb.linearVelocity = Vector2.zero;
-            Debug.Log("<color=yellow>[Partner Ball] 0.5s 飛行結束，進入 0.5s 展開延遲...</color>");
         }
     }
 
@@ -904,7 +1046,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    #region AI 索敵與不可達排除（搜尋半徑 8 unit 選最近敵人、3s 排除與恢復）
+    #region AI 索敵與不可達排除
 
     private void SearchAndSelectTarget()
     {
@@ -974,7 +1116,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region AI 追速、獨立普攻（1.3s / 1.5 unit / 5 unit/s）與追擊衝刺（25 unit/s / 0.12s / 必中）
+    #region AI 追速、獨立普攻與追擊衝刺
 
     private void HandleChaseTargetAI()
     {
@@ -1008,7 +1150,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         targetUnreachableTimer += Time.deltaTime;
         if (targetUnreachableTimer >= maxUnreachableTime)
         {
-            Debug.Log($"<color=yellow>[Partner AI] 追蹤 {currentTarget.name} 超過 {maxUnreachableTime}s 無法到達，暫時排除 {unreachableExcludeDuration}s 後恢復！</color>");
             ExcludeTargetTemporarily(currentTarget);
             currentTarget = null;
             targetUnreachableTimer = 0f;
@@ -1037,13 +1178,11 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (currentTarget == null) return;
 
-        Debug.Log($"<color=cyan>[Partner AI] 獨立普攻命中（間隔 {attackInterval}s / 距離 {attackRange}）！目標：{currentTarget.name}</color>");
-
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
         StartPunchAnimation(attackDir * 0.6f, 0.15f);
 
         CombatHitInfo hitInfo = new CombatHitInfo(
-            damage: attackDamage,
+            damage: RollNoraAttackDamage(),
             poiseDamage: attackPoiseDamage,
             hitStunDuration: 0.2f,
             sourceType: DamageSourceType.PartnerAttack,
@@ -1162,7 +1301,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (hitDir.sqrMagnitude < 0.0001f) hitDir = pursuitDashDir;
 
         CombatHitInfo hitInfo = new CombatHitInfo(
-            damage: attackDamage * pursuitDamageMultiplier,
+            damage: RollPursuitDamage(),
             poiseDamage: attackPoiseDamage * pursuitPoiseMultiplier,
             hitStunDuration: 0.15f,
             sourceType: DamageSourceType.PartnerAttack,
@@ -1172,7 +1311,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         );
 
         CombatHitUtility.SendHit(target.gameObject, hitInfo);
-        Debug.Log($"<color=cyan>[Partner Pursuit] 追擊衝刺（25 unit/s / 0.12s）必中目標：{target.name}！</color>");
     }
 
     private void StartPunchAnimation(Vector3 offset, float duration)
@@ -1255,7 +1393,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             {
                 rb.gravityScale = 1f;
             }
-            Debug.Log("<color=cyan>[Partner AI] 已飛回主角身邊（獨立 Hitbox 已關閉，進入防禦移動模式）！</color>");
         }
     }
 
@@ -1282,20 +1419,16 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (isDisabled)
         {
             currentHealth += amount;
-            Debug.Log($"<color=green>[Partner] 停機修復中... 當前進度：{currentHealth}/{maxHealth}</color>");
-
             if (currentHealth >= maxHealth)
             {
                 currentHealth = maxHealth;
                 isDisabled = false;
                 if (spriteRenderer != null) spriteRenderer.color = Color.white;
-                Debug.Log("<color=green>[Partner] 修復完成，成功重新啟動！</color>");
             }
         }
         else
         {
             currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
-            Debug.Log($"<color=green>[Partner] 獲得修復！當前血量：{currentHealth}/{maxHealth}</color>");
         }
     }
 
@@ -1386,8 +1519,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             switchManager.ToggleState();
         }
-
-        Debug.Log("<color=red>[Partner] 血量歸零，夥伴停機！</color>");
     }
 
     #endregion
@@ -1571,7 +1702,6 @@ public class HomingCorpseChunk : MonoBehaviour
             canBeParried: false
         );
         CombatHitUtility.SendHit(hitObj, hitInfo);
-        Debug.Log($"<color=red>[Butcher Chunk] 追蹤屍塊命中 {hitObj.name}，造成 {damage} 傷！</color>");
         Destroy(gameObject);
     }
 }

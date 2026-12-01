@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1fe43515cc6d31c44abb41691036f462, type: 3}
   m_Name: NB_Config
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
-  weaponId: NB_Default
+  weaponId: NB_Normal
   displayName: "\u5C4D\u935B\u5DE5\u5177"
   slotType: 0
   description: 
-  bulletPrefab: {fileID: 0}
+  bulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
   fireRate: 0.2
   damageMultiplier: 1
   poiseMultiplier: 1
