@@ -14,16 +14,18 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     [Header("06 配置系統與休息點限制")]
     [SerializeField] private LoadoutConfig activeLoadout;
+    [SerializeField] private InventoryData inventoryData;
     [SerializeField] private MonoBehaviour restPointProviderBehaviour; // 可掛實作 IRestPointProvider 的元件
     [SerializeField] private bool isAtRestPoint = false;              // 若未指定 IRestPointProvider，可用此旗標測試是否在休息點
     [SerializeField] private float defaultRecallInvincibleTime = 0.2f; // 06 收回無敵預設秒數（由追憶配置覆寫）
+    [SerializeField] private bool gmBypassRestPointAndUnlock = false; // 開發版 GM 測試用：允許隨處換裝與忽略未解鎖限制
 
-    public bool IsAtRestPoint => restPointProviderBehaviour is IRestPointProvider provider
+    public bool IsAtRestPoint => gmBypassRestPointAndUnlock || (restPointProviderBehaviour is IRestPointProvider provider
         ? provider.IsAtRestPoint
-        : isAtRestPoint;
+        : isAtRestPoint);
 
     public LoadoutConfig ActiveLoadout => activeLoadout;
-
+    public InventoryData Inventory => inventoryData;
     public bool IsRecallInvincibleActive => recallInvincibleTimer > 0f;
 
     public event Action<LoadoutConfig> OnLoadoutChanged;
@@ -203,11 +205,58 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
+    public bool IsToolUnlocked(WeaponConfig tool)
+    {
+        if (tool == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+        return inventoryData.HasAmmo(tool);
+    }
+
+    public bool IsRemembranceUnlocked(RemembranceConfig remembrance)
+    {
+        if (remembrance == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+        return inventoryData.HasRemembrance(remembrance);
+    }
+
+    private bool ValidateLoadoutUnlocked(LoadoutConfig loadout)
+    {
+        if (loadout == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+
+        for (int i = 0; i < LoadoutConfig.ToolSlotCount; i++)
+        {
+            WeaponConfig tool = loadout.GetToolByIndex(i);
+            if (tool != null && !inventoryData.HasAmmo(tool))
+            {
+                Debug.LogWarning($"<color=yellow>[Loadout] 尚未取得屍鍛工具：{tool.weaponId}（{tool.name}），無法裝備！</color>");
+                return false;
+            }
+        }
+
+        RemembranceConfig rem = loadout.GetEquippedRemembrance();
+        if (rem != null && !inventoryData.HasRemembrance(rem))
+        {
+            Debug.LogWarning($"<color=yellow>[Loadout] 尚未取得追憶：{rem.remembranceId}（{rem.name}），無法裝備！</color>");
+            return false;
+        }
+
+        return true;
+    }
+
     public bool TryEquipLoadout(LoadoutConfig newLoadout)
     {
         if (newLoadout == null) return false;
 
-        bool appliedSuccess = newLoadout.TryApplyAtRestPoint(IsAtRestPoint, applied =>
+        if (!IsAtRestPoint)
+        {
+            Debug.LogWarning("<color=yellow>[Loadout] 只能在休息點更換屍鍛工具與追憶配置，戰鬥中無法更換！</color>");
+            return false;
+        }
+
+        if (!ValidateLoadoutUnlocked(newLoadout))
+        {
+            return false;
+        }
+
+        bool appliedSuccess = newLoadout.TryApplyAtRestPoint(true, applied =>
         {
             activeLoadout = applied;
             ApplyLoadoutEffects(applied);
@@ -234,6 +283,12 @@ public class PlayerController : MonoBehaviour, IDamageable
             return false;
         }
 
+        if (newTool != null && !IsToolUnlocked(newTool))
+        {
+            Debug.LogWarning($"<color=yellow>[Loadout] 尚未取得屍鍛工具：{newTool.weaponId}（{newTool.name}）！</color>");
+            return false;
+        }
+
         LoadoutConfig workingConfig = activeLoadout != null
             ? activeLoadout.CreateRuntimeClone()
             : ScriptableObject.CreateInstance<LoadoutConfig>();
@@ -253,12 +308,42 @@ public class PlayerController : MonoBehaviour, IDamageable
             return false;
         }
 
+        if (newRemembrance != null && !IsRemembranceUnlocked(newRemembrance))
+        {
+            Debug.LogWarning($"<color=yellow>[Loadout] 尚未取得追憶：{newRemembrance.remembranceId}（{newRemembrance.name}）！</color>");
+            return false;
+        }
+
         LoadoutConfig workingConfig = activeLoadout != null
             ? activeLoadout.CreateRuntimeClone()
             : ScriptableObject.CreateInstance<LoadoutConfig>();
 
         workingConfig.SetEquippedRemembrance(newRemembrance);
         return TryEquipLoadout(workingConfig);
+    }
+
+    /// <summary>
+    /// 供 GM 指令使用：直接裝備指定追憶（可繞過休息點與已取得限制）
+    /// </summary>
+    public bool GmEquipRemembrance(RemembranceConfig targetRemembrance)
+    {
+        if (targetRemembrance == null) return false;
+
+        LoadoutConfig workingConfig = activeLoadout != null
+            ? activeLoadout.CreateRuntimeClone()
+            : ScriptableObject.CreateInstance<LoadoutConfig>();
+
+        workingConfig.SetEquippedRemembrance(targetRemembrance);
+        activeLoadout = workingConfig;
+        ApplyLoadoutEffects(workingConfig);
+        OnLoadoutChanged?.Invoke(workingConfig);
+        Debug.Log($"<color=magenta>[GM] 已強制裝備追憶：{targetRemembrance.remembranceId}（{targetRemembrance.name}）</color>");
+        return true;
+    }
+
+    public void SetGmBypassRestPointAndUnlock(bool bypass)
+    {
+        gmBypassRestPointAndUnlock = bypass;
     }
 
     /// <summary>
@@ -275,7 +360,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (playerShooting != null)
         {
-            playerShooting.ApplyLoadout(applied, IsAtRestPoint);
+            playerShooting.ApplyLoadout(applied, true);
         }
 
         RemembranceConfig equipped = applied.GetEquippedRemembrance();

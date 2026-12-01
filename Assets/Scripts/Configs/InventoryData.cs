@@ -39,6 +39,26 @@ public class InventoryData : ScriptableObject
     };
     [SerializeField] private List<string> rebelLeaderUnlockedAmmoIds = new List<string>();
 
+    [Header("測試按鍵解鎖設定（Play 模式生效）")]
+    [SerializeField] private bool enableUnlockHotkeys = true;
+    [SerializeField] private KeyCode unlockParryRemembranceKey = KeyCode.F7;
+    [SerializeField] private KeyCode unlockAllTestItemsKey = KeyCode.F8;
+    [SerializeField] private KeyCode resetDefaultKey = KeyCode.F9;
+    [SerializeField]
+    private List<string> allTestRemembranceIds = new List<string>
+    {
+        "NM_Normal",
+        "NM_Attack",
+        "NM_Parry"
+    };
+    [SerializeField]
+    private List<string> allTestAmmoIds = new List<string>
+    {
+        "NB_Normal",
+        "AB_Tranq",
+        "FB_Normal"
+    };
+
     [Header("執行期已取得清單（Inspector 檢視用）")]
     [SerializeField] private List<string> unlockedAmmoIds = new List<string>();
     [SerializeField] private List<string> unlockedRemembranceIds = new List<string>();
@@ -56,6 +76,48 @@ public class InventoryData : ScriptableObject
     private void OnEnable()
     {
         RebuildRuntimeSets();
+    }
+
+    private void PollUnlockHotkeys()
+    {
+        if (!enableUnlockHotkeys || !Application.isPlaying) return;
+
+        if (Input.GetKeyDown(unlockParryRemembranceKey))
+        {
+            UnlockRemembrance("NM_Parry");
+            Debug.Log($"<color=cyan>[Inventory Hotkey] 按下 {unlockParryRemembranceKey}，已解鎖 NM_Parry</color>");
+        }
+
+        if (Input.GetKeyDown(unlockAllTestItemsKey))
+        {
+            UnlockAllTestItems();
+            Debug.Log($"<color=cyan>[Inventory Hotkey] 按下 {unlockAllTestItemsKey}，已解鎖所有測試追憶與彈藥</color>");
+        }
+
+        if (Input.GetKeyDown(resetDefaultKey))
+        {
+            ResetToDefault();
+            Debug.Log($"<color=cyan>[Inventory Hotkey] 按下 {resetDefaultKey}，已重置為預設清單</color>");
+        }
+    }
+
+    public void UnlockAllTestItems()
+    {
+        bool changed = false;
+        foreach (string remId in allTestRemembranceIds)
+        {
+            if (AddRemembranceInternal(remId, notify: true)) changed = true;
+        }
+        foreach (string ammoId in allTestAmmoIds)
+        {
+            if (AddAmmoInternal(ammoId, notify: true)) changed = true;
+        }
+
+        if (changed)
+        {
+            SyncInspectorLists();
+            OnInventoryChanged?.Invoke();
+        }
     }
 
     /// <summary>
@@ -260,5 +322,41 @@ public class InventoryData : ScriptableObject
     private void ContextTestResetDefault()
     {
         ResetToDefault();
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void InstallHotkeyRunner()
+    {
+        if (UnityEngine.Object.FindAnyObjectByType<InventoryHotkeyRunner>() != null) return;
+
+        GameObject runnerObj = new GameObject("InventoryHotkeyRunner");
+        UnityEngine.Object.DontDestroyOnLoad(runnerObj);
+        runnerObj.hideFlags = HideFlags.HideInHierarchy;
+        runnerObj.AddComponent<InventoryHotkeyRunner>();
+    }
+
+    private sealed class InventoryHotkeyRunner : MonoBehaviour
+    {
+        private InventoryData[] cachedInventories;
+        private float nextRefreshTime;
+
+        private void Update()
+        {
+            if (cachedInventories == null || Time.unscaledTime >= nextRefreshTime)
+            {
+                cachedInventories = Resources.FindObjectsOfTypeAll<InventoryData>();
+                nextRefreshTime = Time.unscaledTime + 2f;
+            }
+
+            if (cachedInventories == null) return;
+
+            for (int i = 0; i < cachedInventories.Length; i++)
+            {
+                if (cachedInventories[i] != null)
+                {
+                    cachedInventories[i].PollUnlockHotkeys();
+                }
+            }
+        }
     }
 }

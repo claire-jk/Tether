@@ -13,12 +13,24 @@ namespace Tether.Boss
         Breakdown   // 爆條 / 破防狀態 (灰碎玻璃)
     }
 
+    public enum BossEncounterType
+    {
+        OldCarl,        // 老卡爾
+        RebelLeader,    // 反叛組織首領
+        Other           // 其他首領
+    }
+
     public class BossController : MonoBehaviour, IDamageable
     {
         [Header("核心組件引用")]
         [SerializeField] private Transform playerTransform;
         [SerializeField] private Transform partnerTransform;
         [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private InventoryData inventoryData;
+
+        [Header("06 首領身分與擊敗解鎖")]
+        [SerializeField] private BossEncounterType encounterType = BossEncounterType.OldCarl;
+        [SerializeField] private string bossDisplayName = "OldCarl";
 
         [Header("血量與破防 (PBR) 機制")]
         [SerializeField] private float maxHealth = 10000f; // ★【企劃修改】：預設血量調整為 10000
@@ -26,6 +38,8 @@ namespace Tether.Boss
         private float currentHealth;
         private float currentPoise;
         private bool isDead = false;
+        private bool battleStartedLogged = false;
+        private bool battleEndedLogged = false;
 
         [Header("頭頂 UI 血條")]
         [SerializeField] private EnemyHealthBar healthBar; // ★【新增】：拖入 UI 血條組件
@@ -76,6 +90,14 @@ namespace Tether.Boss
             currentPoise = 0f;
             currentAnger = 0f;
             isDead = false;
+            battleStartedLogged = false;
+            battleEndedLogged = false;
+
+            if (inventoryData == null)
+            {
+                PlayerController pc = FindAnyObjectByType<PlayerController>();
+                if (pc != null) inventoryData = pc.Inventory;
+            }
 
             StateMachine = new BossStateMachine();
             IdleState = new BossIdleState(this);
@@ -112,7 +134,6 @@ namespace Tether.Boss
 
         private void OnDestroy()
         {
-            // 良好習慣：物件銷毀時解除事件訂閱，防止記憶體洩漏
             if (healthBar != null)
             {
                 OnHealthChanged -= healthBar.UpdateHealth;
@@ -121,6 +142,8 @@ namespace Tether.Boss
 
         private void Update()
         {
+            if (!IsAlive) return;
+
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
                 return;
@@ -128,6 +151,11 @@ namespace Tether.Boss
 
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.LogicUpdate();
+
+            if (!battleStartedLogged && IsAlive && StateMachine.CurrentState != null && StateMachine.CurrentState != IdleState)
+            {
+                LogBossBattleStart();
+            }
 
             // ★【新增】：每一幀都進行轉向判定，讓 Boss 專心盯著玩家
             HandleFacing();
@@ -145,6 +173,8 @@ namespace Tether.Boss
 
         private void FixedUpdate()
         {
+            if (!IsAlive) return;
+
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
                 return;
@@ -154,11 +184,62 @@ namespace Tether.Boss
                 StateMachine.CurrentState.PhysicsUpdate();
         }
 
+        private string GetEffectiveBossName()
+        {
+            if (!string.IsNullOrWhiteSpace(bossDisplayName)) return bossDisplayName;
+            return gameObject.name;
+        }
+
+        private void LogBossBattleStart()
+        {
+            if (battleStartedLogged) return;
+            battleStartedLogged = true;
+
+            string detail = $"Boss={GetEffectiveBossName()},Type={encounterType},MaxHp={maxHealth}";
+            DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleStart", detail);
+            Debug.Log($"<color=orange>[06_Boss][BossBattleStart] {detail}</color>");
+        }
+
+        public void NotifyBossBattleEnded(string reason)
+        {
+            if (battleEndedLogged) return;
+            battleEndedLogged = true;
+
+            string detail = $"Boss={GetEffectiveBossName()},Type={encounterType},Result={reason},Hp={currentHealth}/{maxHealth}";
+            DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleEnd", detail);
+            Debug.Log($"<color=orange>[06_Boss][BossBattleEnd] {detail}</color>");
+        }
+
+        private void UnlockRewardsForEncounter()
+        {
+            InventoryData targetInventory = inventoryData;
+            if (targetInventory == null)
+            {
+                PlayerController pc = FindAnyObjectByType<PlayerController>();
+                if (pc != null) targetInventory = pc.Inventory;
+            }
+
+            if (targetInventory == null)
+            {
+                Debug.LogWarning("[06_Boss] 找不到 InventoryData，無法寫入擊敗解鎖！");
+                return;
+            }
+
+            string nameLower = $"{GetEffectiveBossName()}_{gameObject.name}".ToLowerInvariant();
+            if (encounterType == BossEncounterType.OldCarl || nameLower.Contains("carl") || nameLower.Contains("卡爾"))
+            {
+                targetInventory.OnDefeatedOldCarl();
+            }
+            else if (encounterType == BossEncounterType.RebelLeader || nameLower.Contains("rebel") || nameLower.Contains("反叛"))
+            {
+                targetInventory.OnDefeatedRebelLeader();
+            }
+        }
+
         #region Boss 視覺與轉向控制
 
         private void HandleFacing()
         {
-            // 如果沒抓到 playerTransform，就嘗試去場景中尋找一次
             if (playerTransform == null)
             {
                 GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
@@ -166,18 +247,15 @@ namespace Tether.Boss
                 {
                     playerTransform = playerObj.transform;
                 }
-                return; // 如果還找不到就先跳過
+                return;
             }
 
-            // 如果有設定 spriteRenderer，就根據玩家在左邊還是右邊來翻轉圖片
             if (spriteRenderer != null)
             {
-                // 如果玩家在 Boss 的右邊 -> 圖片不翻轉 (true)
                 if (playerTransform.position.x > transform.position.x)
                 {
                     spriteRenderer.flipX = true;
                 }
-                // 如果玩家在 Boss 的左邊 -> 圖片左右翻轉 (false)
                 else
                 {
                     spriteRenderer.flipX = false;
@@ -205,13 +283,11 @@ namespace Tether.Boss
         {
             float ratio = currentAnger / maxAnger;
 
-            // 根據累積百分比判定 4 階段
             if (ratio >= 1.0f) currentAngerPhase = AngerPhase.Breakdown;
             else if (ratio >= 0.7f) currentAngerPhase = AngerPhase.Angry;
             else if (ratio >= 0.35f) currentAngerPhase = AngerPhase.Berserk;
             else currentAngerPhase = AngerPhase.Calm;
 
-            // 廣播給 UI 更新
             OnAngerChanged?.Invoke(currentAnger, maxAnger, currentAngerPhase);
         }
 
@@ -219,6 +295,7 @@ namespace Tether.Boss
         {
             if (!IsAlive) return;
 
+            LogBossBattleStart();
             TakeDamage(hitInfo.Damage);
             if (!IsAlive) return;
 
@@ -253,12 +330,11 @@ namespace Tether.Boss
         {
             if (isDead || amount <= 0f) return;
 
+            LogBossBattleStart();
             currentHealth = Mathf.Clamp(currentHealth - amount, 0f, maxHealth);
 
-            // 企劃需求：造成傷害時同時增加 Boss 憤怒值
             AddAnger(amount);
 
-            // 廣播給 UI 更新 HP (會自動觸發 healthBar.UpdateHealth)
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
             Debug.Log($"<color=red>[Boss] 受到 {amount} 點傷害！剩餘 HP: {currentHealth}/{maxHealth}，當前憤怒值: {currentAnger}/{maxAnger}</color>");
@@ -270,6 +346,24 @@ namespace Tether.Boss
         {
             if (isDead) return;
             isDead = true;
+            currentHealth = 0f;
+
+            // 停止物理移動與慣性
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb == null) rb = GetComponentInParent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+                rb.bodyType = RigidbodyType2D.Kinematic;
+            }
+
+            // 關閉碰撞器避免死亡後仍阻擋或造成傷害
+            Collider2D[] cols = GetComponentsInChildren<Collider2D>();
+            foreach (var col in cols)
+            {
+                col.enabled = false;
+            }
 
             StatusEffectSystem statusSystem = GetComponent<StatusEffectSystem>();
             if (statusSystem == null) statusSystem = GetComponentInParent<StatusEffectSystem>();
@@ -278,7 +372,23 @@ namespace Tether.Boss
                 statusSystem.ClearAllEffectsOnDeath();
             }
 
-            Debug.Log("<color=red>[Boss] 血量歸零，擊敗老卡爾！</color>");
+            UnlockRewardsForEncounter();
+            NotifyBossBattleEnded("Defeated");
+
+            Debug.Log($"<color=red>[Boss] 血量歸零，擊敗 {GetEffectiveBossName()}（{encounterType}）！</color>");
+        }
+
+        [ContextMenu("測試：對 Boss 造成 100 傷害")]
+        private void TestDeal100Damage()
+        {
+            TakeDamage(100f);
+        }
+
+        [ContextMenu("測試：直接擊敗 Boss（觸發解鎖與 BossBattleEnd）")]
+        private void TestKillBoss()
+        {
+            LogBossBattleStart();
+            TakeDamage(currentHealth);
         }
 
         #endregion

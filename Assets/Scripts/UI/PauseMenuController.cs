@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TMPro;
 
 public class PauseMenuController : MonoBehaviour
 {
@@ -17,8 +19,23 @@ public class PauseMenuController : MonoBehaviour
     [SerializeField] private List<LoadoutConfig> availableLoadouts = new List<LoadoutConfig>();
     [SerializeField] private List<WeaponConfig> availableTools = new List<WeaponConfig>();
     [SerializeField] private List<RemembranceConfig> availableRemembrances = new List<RemembranceConfig>();
+
+    [Header("06 配置畫面完整版 UI 欄位（支援 Legacy Text 或 TextMeshProUGUI）")]
+    [Tooltip("完整總覽文字（若未拆分子區塊，會顯示所有分類內容）")]
     [SerializeField] private Text loadoutStatusLegacyText;
     [SerializeField] private Component loadoutStatusTmpText;
+
+    [Tooltip("三欄屍鍛工具區塊文字（NB / AB / FB）")]
+    [SerializeField] private Text toolSlotsLegacyText;
+    [SerializeField] private Component toolSlotsTmpText;
+
+    [Tooltip("已取得彈藥與數值區塊文字")]
+    [SerializeField] private Text ammoAndStatsLegacyText;
+    [SerializeField] private Component ammoAndStatsTmpText;
+
+    [Tooltip("追憶效果、數值與文本區塊文字")]
+    [SerializeField] private Text remembranceDetailLegacyText;
+    [SerializeField] private Component remembranceDetailTmpText;
 
     private bool isPaused = false;
     private float previousTimeScale = 1f;
@@ -113,6 +130,13 @@ public class PauseMenuController : MonoBehaviour
 
     public void OpenLoadoutPanel()
     {
+        if (playerController == null)
+        {
+            playerController = FindAnyObjectByType<PlayerController>();
+        }
+
+        Debug.Log($"[PauseMenu] OpenLoadoutPanel 被呼叫！playerController={(playerController != null ? playerController.name : "NULL")}, tmp={(loadoutStatusTmpText != null ? loadoutStatusTmpText.name : "NULL")}");
+
         lastActionNotice = string.Empty;
         if (loadoutSubPanel != null)
         {
@@ -137,7 +161,7 @@ public class PauseMenuController : MonoBehaviour
     {
         if (index < 0 || index >= availableLoadouts.Count || availableLoadouts[index] == null)
         {
-            lastActionNotice = "Loadout config not found.";
+            lastActionNotice = "找不到對應的配置資產（Loadout Config）。";
             RefreshLoadoutStatusHint();
             return;
         }
@@ -149,7 +173,7 @@ public class PauseMenuController : MonoBehaviour
 
         if (playerController == null)
         {
-            lastActionNotice = "PlayerController not found.";
+            lastActionNotice = "找不到 PlayerController。";
             RefreshLoadoutStatusHint();
             return;
         }
@@ -157,8 +181,8 @@ public class PauseMenuController : MonoBehaviour
         LoadoutConfig target = availableLoadouts[index];
         bool success = playerController.TryEquipLoadout(target);
         lastActionNotice = success
-            ? $"Equipped: {target.name}"
-            : "Rest point required to equip (View Only).";
+            ? $"已套用配置：{target.name}"
+            : "需在休息點才能切換配置（目前為檢視模式）。";
 
         RefreshLoadoutStatusHint();
     }
@@ -176,7 +200,7 @@ public class PauseMenuController : MonoBehaviour
 
         if (toolListIndex < 0 || toolListIndex >= availableTools.Count)
         {
-            lastActionNotice = "Tool config not found.";
+            lastActionNotice = "找不到對應的屍鍛工具資產。";
             RefreshLoadoutStatusHint();
             return;
         }
@@ -186,10 +210,11 @@ public class PauseMenuController : MonoBehaviour
         string slotLabel = playerController.ActiveLoadout != null
             ? playerController.ActiveLoadout.GetToolSlotLabel(slotIndex)
             : $"Slot {slotIndex}";
+        string toolLabel = GetToolDisplayName(targetTool);
 
         lastActionNotice = success
-            ? $"Tool [{slotLabel}] -> {targetTool?.name ?? "None"}"
-            : $"Rest point required for Tool [{slotLabel}].";
+            ? $"[{slotLabel}] 已切換為：{toolLabel}"
+            : $"需在休息點才能切換 [{slotLabel}] 工具。";
 
         RefreshLoadoutStatusHint();
     }
@@ -207,20 +232,18 @@ public class PauseMenuController : MonoBehaviour
 
         if (remembranceListIndex < 0 || remembranceListIndex >= availableRemembrances.Count)
         {
-            lastActionNotice = "Remembrance config not found.";
+            lastActionNotice = "找不到對應的追憶資產。";
             RefreshLoadoutStatusHint();
             return;
         }
 
         RemembranceConfig targetRem = availableRemembrances[remembranceListIndex];
         bool success = playerController.TrySetRemembrance(targetRem);
-        string remLabel = targetRem != null
-            ? (!string.IsNullOrEmpty(targetRem.displayName) ? targetRem.displayName : targetRem.name)
-            : "None";
+        string remLabel = GetRemembranceDisplayName(targetRem);
 
         lastActionNotice = success
-            ? $"Remembrance -> {remLabel}"
-            : $"Rest point required for Remembrance [{remLabel}].";
+            ? $"追憶已切換為：{remLabel}"
+            : $"需在休息點才能切換追憶 [{remLabel}]。";
 
         RefreshLoadoutStatusHint();
     }
@@ -281,63 +304,415 @@ public class PauseMenuController : MonoBehaviour
     {
         if (playerController == null)
         {
-            SetLoadoutHintText(string.Empty);
+            SetAllLoadoutTexts(string.Empty, string.Empty, string.Empty, string.Empty);
             return;
         }
 
-        string restHint = playerController.IsAtRestPoint
-            ? "Status: Rest Point (Can Equip)"
-            : "Status: Outside Rest Point (View Only)";
-
-        LoadoutConfig current = playerController.ActiveLoadout;
-        var sb = new StringBuilder();
-        if (!string.IsNullOrEmpty(lastActionNotice))
+        try
         {
-            sb.AppendLine(lastActionNotice);
-        }
-        sb.AppendLine(restHint);
+            string restHint = playerController.IsAtRestPoint
+                ? "狀態：位於休息點（可切換裝備）"
+                : "狀態：非休息點（僅供檢視）";
 
-        if (current == null)
-        {
-            sb.Append("Active Loadout: None");
-        }
-        else
-        {
-            sb.AppendLine($"Active Loadout: {current.name}");
-            sb.AppendLine($"Tools: NB[{current.GetToolDisplayName(0)}] / AB[{current.GetToolDisplayName(1)}] / FB[{current.GetToolDisplayName(2)}]");
+            LoadoutConfig current = playerController.ActiveLoadout;
+            InventoryData inventory = playerController.Inventory;
 
-            RemembranceConfig rem = current.GetEquippedRemembrance();
-            if (rem == null)
+            string toolSection = BuildThreeSlotToolsSection(current, inventory);
+            string ammoAndStatsSection = BuildAmmoAndStatsSection(current, inventory);
+            string remembranceSection = BuildRemembranceSection(current, inventory);
+
+            var summarySb = new StringBuilder();
+            if (!string.IsNullOrEmpty(lastActionNotice))
             {
-                sb.Append("Remembrance: None");
+                summarySb.AppendLine($"【提示】{lastActionNotice}");
             }
-            else
+            summarySb.AppendLine(restHint);
+            summarySb.AppendLine($"當前配置：{(current != null ? current.name : "無")}");
+            summarySb.AppendLine();
+            summarySb.AppendLine(toolSection);
+            summarySb.AppendLine();
+            summarySb.AppendLine(ammoAndStatsSection);
+            summarySb.AppendLine();
+            summarySb.Append(remembranceSection);
+
+            string finalSummary = summarySb.ToString().TrimEnd();
+            Debug.Log($"[PauseMenu] 準備寫入文字長度={finalSummary.Length}, tmp={(loadoutStatusTmpText != null ? loadoutStatusTmpText.name : "NULL")}");
+
+            SetAllLoadoutTexts(
+                finalSummary,
+                toolSection,
+                ammoAndStatsSection,
+                remembranceSection
+            );
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError($"[PauseMenu] RefreshLoadoutStatusHint 發生例外：{ex}");
+        }
+    }
+
+    private string BuildThreeSlotToolsSection(LoadoutConfig current, InventoryData inventory)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("=== 三欄屍鍛工具 ===");
+
+        for (int slot = 0; slot < 3; slot++)
+        {
+            string slotLabel = current != null ? current.GetToolSlotLabel(slot) : GetDefaultSlotLabel(slot);
+            WeaponConfig equippedTool = GetEquippedToolForSlot(current, slot);
+
+            if (equippedTool == null)
             {
-                string remName = !string.IsNullOrEmpty(rem.displayName) ? rem.displayName : rem.name;
-                sb.AppendLine($"Remembrance: {remName} ({rem.recallEffect})");
-                sb.AppendLine($"Stats: Atk {rem.noraAttackMin}~{rem.noraAttackMax} | Pursuit {rem.pursuitMin}~{rem.pursuitMax} | CD {rem.recallEffectCooldown}s");
-                if (!string.IsNullOrEmpty(rem.description))
+                sb.AppendLine($"[{slotLabel}] 未裝備");
+                continue;
+            }
+
+            string toolName = GetToolDisplayName(equippedTool);
+            string unlockTag = IsToolUnlocked(inventory, equippedTool) ? "已解鎖" : "未解鎖";
+            string statsLine = FormatWeaponStatsInline(equippedTool);
+
+            sb.AppendLine($"[{slotLabel}] {toolName} ({unlockTag})");
+            if (!string.IsNullOrEmpty(statsLine))
+            {
+                sb.AppendLine($"   數值：{statsLine}");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private string BuildAmmoAndStatsSection(LoadoutConfig current, InventoryData inventory)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("=== 已取得彈藥與數值 ===");
+
+        List<WeaponConfig> unlockedTools = new List<WeaponConfig>();
+        HashSet<WeaponConfig> seen = new HashSet<WeaponConfig>();
+
+        if (availableTools != null)
+        {
+            foreach (var tool in availableTools)
+            {
+                if (tool != null && !seen.Contains(tool) && IsToolUnlocked(inventory, tool))
                 {
-                    sb.Append(rem.description);
+                    seen.Add(tool);
+                    unlockedTools.Add(tool);
                 }
             }
         }
 
-        SetLoadoutHintText(sb.ToString().TrimEnd());
+        if (current != null)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                WeaponConfig slotTool = GetEquippedToolForSlot(current, i);
+                if (slotTool != null && !seen.Contains(slotTool) && IsToolUnlocked(inventory, slotTool))
+                {
+                    seen.Add(slotTool);
+                    unlockedTools.Add(slotTool);
+                }
+            }
+        }
+
+        if (unlockedTools.Count == 0)
+        {
+            sb.AppendLine("目前尚無已取得之彈藥／工具紀錄。");
+        }
+        else
+        {
+            foreach (var tool in unlockedTools)
+            {
+                string toolName = GetToolDisplayName(tool);
+                string stats = FormatWeaponStatsInline(tool);
+                sb.AppendLine($"• {toolName}：{(!string.IsNullOrEmpty(stats) ? stats : "已取得")}");
+            }
+        }
+
+        // 若 InventoryData 有額外彈藥／消耗品欄位或方法，透過反射安全讀取顯示
+        string extraInventorySummary = TryReadExtraInventoryAmmoSummary(inventory);
+        if (!string.IsNullOrEmpty(extraInventorySummary))
+        {
+            sb.AppendLine(extraInventorySummary);
+        }
+
+        return sb.ToString().TrimEnd();
     }
 
-    private void SetLoadoutHintText(string message)
+    private string BuildRemembranceSection(LoadoutConfig current, InventoryData inventory)
     {
-        if ((object)loadoutStatusLegacyText != null)
+        var sb = new StringBuilder();
+        sb.AppendLine("=== 追憶效果／數值／文本 ===");
+
+        RemembranceConfig rem = current != null ? current.GetEquippedRemembrance() : null;
+        if (rem == null && availableRemembrances != null && availableRemembrances.Count > 0)
         {
-            loadoutStatusLegacyText.text = message;
+            rem = availableRemembrances[0];
         }
-        if ((object)loadoutStatusTmpText != null)
+
+        if (rem == null)
         {
-            var prop = loadoutStatusTmpText.GetType().GetProperty("text");
+            sb.Append("目前未裝備追憶。");
+            return sb.ToString();
+        }
+
+        string remName = GetRemembranceDisplayName(rem);
+        string unlockTag = IsRemembranceUnlocked(inventory, rem) ? "已解鎖" : "未解鎖";
+        string acquireText = ReadStringMember(rem, "acquireMethod", "AcquireMethod", "unlockSource", "UnlockSource");
+
+        sb.AppendLine($"名稱：{remName} [{unlockTag}]");
+        if (!string.IsNullOrEmpty(acquireText))
+        {
+            sb.AppendLine($"取得方式：{acquireText}");
+        }
+        sb.AppendLine($"收回效果：{rem.recallEffect}（參數：{rem.recallEffectParam} / 冷卻：{rem.recallEffectCooldown}s / 無敵：{rem.recallInvincibleTime}s）");
+        sb.AppendLine($"屍塊數：{rem.chunkCount}｜格擋視窗：{rem.parryWindow}s");
+        sb.AppendLine($"戰鬥數值：普攻 {rem.noraAttackMin}~{rem.noraAttackMax}｜追擊 {rem.pursuitMin}~{rem.pursuitMax}｜攻速倍率 {rem.attackIntervalMultiplier}");
+
+        if (!string.IsNullOrEmpty(rem.description))
+        {
+            sb.AppendLine($"文本：{rem.description}");
+        }
+
+        if (availableRemembrances != null && availableRemembrances.Count > 1)
+        {
+            sb.Append("可選追憶：");
+            for (int i = 0; i < availableRemembrances.Count; i++)
+            {
+                RemembranceConfig candidate = availableRemembrances[i];
+                if (candidate == null) continue;
+                if (i > 0) sb.Append(" / ");
+                string stateMark = candidate == rem ? "★" : "・";
+                sb.Append($"{stateMark}{GetRemembranceDisplayName(candidate)}");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    private WeaponConfig GetEquippedToolForSlot(LoadoutConfig loadout, int slotIndex)
+    {
+        if (loadout == null) return null;
+
+        // 支援常見的陣列／欄位名稱，避免不同版本欄位命名差異
+        string[] arrayFieldNames = { "equippedTools", "toolSlots", "weapons", "tools" };
+        foreach (var name in arrayFieldNames)
+        {
+            object val = ReadMemberValue(loadout, name);
+            if (val is System.Collections.IList list && slotIndex >= 0 && slotIndex < list.Count)
+            {
+                return list[slotIndex] as WeaponConfig;
+            }
+        }
+
+        string[] singleSlotNames = slotIndex switch
+        {
+            0 => new[] { "nbTool", "normalTool", "slot0", "tool0" },
+            1 => new[] { "abTool", "activeTool", "slot1", "tool1" },
+            2 => new[] { "fbTool", "finisherTool", "slot2", "tool2" },
+            _ => System.Array.Empty<string>()
+        };
+
+        foreach (var name in singleSlotNames)
+        {
+            if (ReadMemberValue(loadout, name) is WeaponConfig wc)
+            {
+                return wc;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsToolUnlocked(InventoryData inventory, WeaponConfig tool)
+    {
+        if (tool == null) return false;
+        if (inventory == null) return true;
+
+        object res = InvokeBoolOrCheck(inventory, new[] { "IsWeaponUnlocked", "IsToolUnlocked", "HasWeapon", "HasTool", "IsUnlocked" }, tool);
+        if (res is bool b) return b;
+
+        string id = ReadStringMember(tool, "weaponId", "WeaponId", "toolId", "ToolId", "id", "Id");
+        if (!string.IsNullOrEmpty(id))
+        {
+            object byId = InvokeBoolOrCheck(inventory, new[] { "IsWeaponUnlocked", "IsToolUnlocked", "HasItem", "IsUnlocked" }, id);
+            if (byId is bool bId) return bId;
+        }
+
+        return true;
+    }
+
+    private bool IsRemembranceUnlocked(InventoryData inventory, RemembranceConfig rem)
+    {
+        if (rem == null) return false;
+        if (inventory == null) return true;
+
+        object res = InvokeBoolOrCheck(inventory, new[] { "IsRemembranceUnlocked", "HasRemembrance", "IsUnlocked" }, rem);
+        if (res is bool b) return b;
+
+        if (!string.IsNullOrEmpty(rem.remembranceId))
+        {
+            object byId = InvokeBoolOrCheck(inventory, new[] { "IsRemembranceUnlocked", "HasRemembrance", "IsUnlocked" }, rem.remembranceId);
+            if (byId is bool bId) return bId;
+        }
+
+        return true;
+    }
+
+    private string FormatWeaponStatsInline(WeaponConfig tool)
+    {
+        if (tool == null) return string.Empty;
+
+        var parts = new List<string>();
+        AddNumericPart(parts, tool, "傷害", "damage", "Damage", "attackDamage", "AttackDamage");
+        AddNumericPart(parts, tool, "削韌", "poiseDamage", "PoiseDamage", "poise", "Poise");
+        AddNumericPart(parts, tool, "彈藥／消耗", "ammoCost", "AmmoCost", "maxAmmo", "MaxAmmo", "ammo", "Ammo");
+        AddNumericPart(parts, tool, "冷卻", "cooldown", "Cooldown");
+
+        return string.Join("｜", parts);
+    }
+
+    private void AddNumericPart(List<string> parts, object target, string label, params string[] memberNames)
+    {
+        object val = ReadMemberValue(target, memberNames);
+        if (val == null) return;
+
+        if (val is float f && Mathf.Abs(f) > 0.0001f)
+        {
+            parts.Add($"{label} {f:0.#}");
+        }
+        else if (val is int i && i != 0)
+        {
+            parts.Add($"{label} {i}");
+        }
+    }
+
+    private string TryReadExtraInventoryAmmoSummary(InventoryData inventory)
+    {
+        if (inventory == null) return string.Empty;
+
+        object ammoObj = ReadMemberValue(inventory, "ammoCount", "AmmoCount", "currentAmmo", "CurrentAmmo", "ammo", "Ammo");
+        if (ammoObj is int ammoInt)
+        {
+            return $"• 彈藥存量：{ammoInt}";
+        }
+        if (ammoObj is float ammoFloat)
+        {
+            return $"• 彈藥存量：{ammoFloat:0.#}";
+        }
+
+        return string.Empty;
+    }
+
+    private string GetToolDisplayName(WeaponConfig tool)
+    {
+        if (tool == null) return "無";
+        string display = ReadStringMember(tool, "displayName", "DisplayName", "toolName", "ToolName", "weaponName", "WeaponName");
+        return !string.IsNullOrEmpty(display) ? display : tool.name;
+    }
+
+    private string GetRemembranceDisplayName(RemembranceConfig rem)
+    {
+        if (rem == null) return "無";
+        return !string.IsNullOrEmpty(rem.displayName) ? rem.displayName : rem.name;
+    }
+
+    private string GetDefaultSlotLabel(int slotIndex)
+    {
+        return slotIndex switch
+        {
+            0 => "NB",
+            1 => "AB",
+            2 => "FB",
+            _ => $"Slot {slotIndex}"
+        };
+    }
+
+    private string ReadStringMember(object target, params string[] names)
+    {
+        object val = ReadMemberValue(target, names);
+        if (val == null) return string.Empty;
+        if (val is string s) return s;
+        return val.ToString();
+    }
+
+    private object ReadMemberValue(object target, params string[] names)
+    {
+        if (target == null || names == null) return null;
+        var type = target.GetType();
+        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        foreach (var name in names)
+        {
+            var prop = type.GetProperty(name, flags);
+            if (prop != null && prop.GetIndexParameters().Length == 0)
+            {
+                return prop.GetValue(target);
+            }
+
+            var field = type.GetField(name, flags);
+            if (field != null)
+            {
+                return field.GetValue(target);
+            }
+        }
+
+        return null;
+    }
+
+    private object InvokeBoolOrCheck(object target, string[] methodNames, object arg)
+    {
+        if (target == null || methodNames == null || arg == null) return null;
+        var type = target.GetType();
+        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        foreach (var name in methodNames)
+        {
+            var methods = type.GetMethods(flags);
+            foreach (var m in methods)
+            {
+                if (m.Name != name) continue;
+                var pars = m.GetParameters();
+                if (pars.Length == 1 && pars[0].ParameterType.IsInstanceOfType(arg))
+                {
+                    return m.Invoke(target, new[] { arg });
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private void SetAllLoadoutTexts(string summaryText, string toolsText, string ammoText, string remText)
+    {
+        SetSingleTextPair(loadoutStatusLegacyText, loadoutStatusTmpText, summaryText);
+        SetSingleTextPair(toolSlotsLegacyText, toolSlotsTmpText, toolsText);
+        SetSingleTextPair(ammoAndStatsLegacyText, ammoAndStatsTmpText, ammoText);
+        SetSingleTextPair(remembranceDetailLegacyText, remembranceDetailTmpText, remText);
+    }
+
+    private void SetSingleTextPair(Text legacyText, Component tmpText, string message)
+    {
+        if ((object)legacyText != null)
+        {
+            legacyText.text = message;
+        }
+        if ((object)tmpText != null)
+        {
+            TMP_Text tmp = tmpText as TMP_Text
+                ?? tmpText.GetComponent<TMP_Text>()
+                ?? tmpText.GetComponentInChildren<TMP_Text>();
+
+            if (tmp != null)
+            {
+                tmp.text = message;
+                tmp.ForceMeshUpdate();
+                return;
+            }
+
+            var prop = tmpText.GetType().GetProperty("text");
             if (prop != null && prop.CanWrite)
             {
-                prop.SetValue(loadoutStatusTmpText, message);
+                prop.SetValue(tmpText, message);
             }
         }
     }

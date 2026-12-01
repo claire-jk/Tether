@@ -1030,10 +1030,10 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1457582538}
   - {fileID: 51816638}
   - {fileID: 1852306501}
   - {fileID: 1509598843}
-  - {fileID: 1457582538}
   m_Father: {fileID: 1631413564}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -1197,6 +1197,9 @@ MonoBehaviour:
   playerTransform: {fileID: 1763313303}
   partnerTransform: {fileID: 570418477}
   spriteRenderer: {fileID: 235213629}
+  inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
+  encounterType: 0
+  bossDisplayName: OldCarl
   maxHealth: 10000
   maxPoise: 100
   healthBar: {fileID: 1075084151}
@@ -2704,9 +2707,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PartnerController
   playerTransform: {fileID: 1763313303}
-  playerController: {fileID: 0}
+  playerController: {fileID: 1763313299}
   switchManager: {fileID: 277038069}
   bossTransform: {fileID: 235213630}
+  activeRemembrance: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}
   enemyLayer:
     serializedVersion: 2
     m_Bits: 0
@@ -2716,6 +2720,7 @@ MonoBehaviour:
   detectionRadius: 8
   attackRange: 1.5
   aiMoveSpeed: 5
+  baseAttackInterval: 1.3
   attackInterval: 1
   attackDamage: 15
   attackPoiseDamage: 10
@@ -3841,7 +3846,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &860175865
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4737,10 +4742,22 @@ MonoBehaviour:
   playerController: {fileID: 1763313299}
   availableLoadouts:
   - {fileID: 11400000, guid: 71b0dee9fe7ee394a84a1ef5f965c1bc, type: 2}
-  availableTools: []
-  availableRemembrances: []
+  availableTools:
+  - {fileID: 11400000, guid: 2f4532b97ab74cd46a1f4db48227a817, type: 2}
+  - {fileID: 11400000, guid: c3eb4ff254303494090f12db1f76368f, type: 2}
+  - {fileID: 11400000, guid: 4314fbb36f8a27a48a5442dec1e12cfa, type: 2}
+  availableRemembrances:
+  - {fileID: 11400000, guid: fea9a0fddc1dfca48904fd09be58f734, type: 2}
+  - {fileID: 11400000, guid: de6e1c850b0288741a7d62dddac60a78, type: 2}
+  - {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}
   loadoutStatusLegacyText: {fileID: 0}
   loadoutStatusTmpText: {fileID: 1457582538}
+  toolSlotsLegacyText: {fileID: 0}
+  toolSlotsTmpText: {fileID: 265487948}
+  ammoAndStatsLegacyText: {fileID: 0}
+  ammoAndStatsTmpText: {fileID: 376345841}
+  remembranceDetailLegacyText: {fileID: 0}
+  remembranceDetailTmpText: {fileID: 1447486058}
 --- !u!1 &1073629406
 GameObject:
   m_ObjectHideFlags: 0
@@ -5535,7 +5552,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &1457582538
 RectTransform:
   m_ObjectHideFlags: 0
@@ -6616,9 +6633,11 @@ MonoBehaviour:
   partnerTransform: {fileID: 570418477}
   healthSystem: {fileID: 0}
   activeLoadout: {fileID: 11400000, guid: 71b0dee9fe7ee394a84a1ef5f965c1bc, type: 2}
+  inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   restPointProviderBehaviour: {fileID: 860175865}
   isAtRestPoint: 0
-  recalledInvincible: 1
+  defaultRecallInvincibleTime: 0.2
+  gmBypassRestPointAndUnlock: 0
   playerGroundMove:
     maxSpeed: 10
     acceleration: 60
@@ -6845,9 +6864,7 @@ MonoBehaviour:
   nbToolConfig: {fileID: 0}
   abToolConfig: {fileID: 0}
   fbToolConfig: {fileID: 0}
-  nmNormalConfig: {fileID: 0}
-  nmAttackConfig: {fileID: 0}
-  nmParryConfig: {fileID: 0}
+  equippedRemembrance: {fileID: 0}
   maxComboHits: 3
   shotInterval: 0.16
   comboRetentionDuration: 0.5

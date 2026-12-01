@@ -24,6 +24,18 @@ MonoBehaviour:
   rebelLeaderUnlockedRemembranceIds:
   - NM_Parry
   rebelLeaderUnlockedAmmoIds: []
+  enableUnlockHotkeys: 1
+  unlockParryRemembranceKey: 288
+  unlockAllTestItemsKey: 289
+  resetDefaultKey: 290
+  allTestRemembranceIds:
+  - NM_Normal
+  - NM_Attack
+  - NM_Parry
+  allTestAmmoIds:
+  - NB_Normal
+  - AB_Tranq
+  - FB_Normal
   unlockedAmmoIds:
   - NB_Normal
   - AB_Tranq
@@ -31,3 +43,4 @@ MonoBehaviour:
   unlockedRemembranceIds:
   - NM_Normal
   - NM_Attack
+  - NM_Parry

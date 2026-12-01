@@ -193,6 +193,11 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             playerController = playerTransform.GetComponent<PlayerController>();
         }
+
+        if (activeRemembrance == null && playerController?.ActiveLoadout != null)
+        {
+            ApplyRemembranceConfig(playerController.ActiveLoadout.GetEquippedRemembrance());
+        }
     }
 
     private void OnEnable()
@@ -277,7 +282,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     }
 
     /// <summary>
-    /// 訂閱 SwitchManager.OnPartnerRecalled：收回發生時驅動追憶收回效果
+    /// 訂閱 SwitchManager.OnPartnerRecalled：收回發生時驅動追憶收回效果並記錄 Log
     /// </summary>
     private void HandlePartnerRecalledEvent()
     {
@@ -290,23 +295,43 @@ public class PartnerController : MonoBehaviour, IDamageable
             ? activeRemembrance
             : playerController?.ActiveLoadout?.GetEquippedRemembrance();
 
-        if (rem == null) return;
+        if (rem == null)
+        {
+            Debug.LogWarning("[RecallEffect] 觸發收回，但目前沒有可用的 RemembranceConfig！");
+            return;
+        }
+
+        bool effectTriggered = false;
+        bool wasOnCooldown = false;
 
         switch (rem.recallEffect)
         {
             case RemembranceRecallEffectType.FireChunks:
-                TryTriggerButcherChunksOnRecall(recallTarget, rem);
+                wasOnCooldown = IsButcherOnCooldown;
+                effectTriggered = TryTriggerButcherChunksOnRecall(recallTarget, rem);
                 break;
 
             case RemembranceRecallEffectType.Parry:
                 isParrying = true;
                 parryTimer = rem.parryWindow > 0f ? rem.parryWindow : parryWindowDuration;
+                effectTriggered = true;
                 break;
 
             case RemembranceRecallEffectType.None:
             default:
                 break;
         }
+
+        string remId = !string.IsNullOrWhiteSpace(rem.remembranceId) ? rem.remembranceId : rem.name;
+        string detail = $"RemembranceId={remId},Effect={rem.recallEffect},Triggered={effectTriggered},OnCooldown={wasOnCooldown}";
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "06_Remembrance",
+            "RecallEffectTriggered",
+            detail
+        );
+
+        Debug.Log($"<color=cyan>[06_Remembrance][RecallEffectTriggered] {detail}</color>");
     }
 
     #region 06 屠夫：5 顆追蹤屍塊（各 60 傷 / 冷卻 10s / 冷卻中不影響收回）
@@ -366,8 +391,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         Transform nearest = null;
         float minDist = Mathf.Infinity;
         Collider2D[] hits = enemyLayer.value != 0
-            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
-            : FindObjectsByType<Collider2D>();
+                    ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
+                    : FindObjectsByType<Collider2D>();
 
         foreach (var col in hits)
         {
