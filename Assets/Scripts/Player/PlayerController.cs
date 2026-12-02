@@ -604,6 +604,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         BufferedCommand topCmd = CombatInputBuffer.Instance.SubmitFrameCommands(frameCommandList, currentState);
         if (topCmd.Type == CombatCommandType.None) return;
 
+        DevToolsGMAndCsvLogger.Instance?.LogInput($"Cmd -> {topCmd.Type} (Mode:{currentState})");
+
         bool executedNow = TryExecuteSingleCommand(topCmd, currentState);
         if (!executedNow)
         {
@@ -624,12 +626,14 @@ public class PlayerController : MonoBehaviour, IDamageable
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
                 jumpBufferCounter = jumpBufferTime;
+                DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> Jump");
             }
         }
         else if (buffered.Type == CombatCommandType.Dash && !IsDashOnCooldown)
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
+                DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> Dash");
                 TriggerDash(buffered.MoveInput.x, buffered.IsChargedDash);
             }
         }
@@ -637,6 +641,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
+                DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> SwitchE");
                 switchManager?.ExecuteSwitchCommand();
             }
         }
@@ -644,14 +649,16 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
+                DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> HealQ");
                 TryStartHeal();
             }
         }
         else if (buffered.Type == CombatCommandType.LeftClick && playerShooting != null)
         {
-            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            if (playerShooting.TryTriggerBufferedLeftClickNow())
             {
-                playerShooting.TryTriggerBufferedLeftClickNow();
+                CombatInputBuffer.Instance.TryConsumeBuffer(out _);
+                DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> LeftClick");
             }
         }
     }
@@ -995,6 +1002,12 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (statusSystem != null)
         {
             statusSystem.ClearAllEffectsOnDeath();
+        }
+
+        BossController activeBoss = FindAnyObjectByType<BossController>();
+        if (activeBoss != null)
+        {
+            activeBoss.NotifyBossBattleEnded("PlayerDefeated");
         }
 
         Debug.Log("<color=red>[Player] 主角血量歸零，觸發死亡！</color>");

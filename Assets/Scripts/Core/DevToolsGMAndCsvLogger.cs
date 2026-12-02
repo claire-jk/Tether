@@ -28,7 +28,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private Vector3 dummySpawnOffset = new Vector3(4f, 0f, 0f);
     [SerializeField] private int maxInputLogLines = 25;
 
-    [Header("CSV Log 設定")]
+    [Header("CSV Log 設定（每場 Boss 戰一檔）")]
     [SerializeField] private string csvFileNamePrefix = "Tether_00_06_Log";
 
     private readonly List<string> csvRows = new List<string>();
@@ -39,6 +39,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private float baseFixedDeltaTime = 0.02f;
     private Vector2 inputLogScrollPos = Vector2.zero;
     private Rect gmPanelRect = new Rect(20f, 20f, 430f, 540f);
+
+    // 單場 Boss 戰紀錄狀態
+    private bool isBossBattleActive = false;
+    private string currentBossId = "FreeRoam";
+    private float battleStartTime = 0f;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private void Awake()
@@ -58,9 +63,8 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (healthSystem == null) healthSystem = FindAnyObjectByType<HealthSystem>();
         if (activeDummy == null) activeDummy = FindAnyObjectByType<GMTargetDummy>();
 
-        csvRows.Clear();
-        csvRows.Add("Timestamp,Category,EventName,Detail");
-        LogEvent("System", "Init", "DevToolsGMAndCsvLogger initialized");
+        ResetBattleBuffer("FreeRoam", startNow: false);
+        LogEvent("System", "Init", "DevToolsGMAndCsvLogger initialized (per-boss-battle CSV mode)");
     }
 
     private void OnEnable()
@@ -127,6 +131,50 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 開始一場新的 Boss 戰，建立獨立的 CSV 緩衝並以當下為起算 0.000s
+    /// </summary>
+    public void BeginBossBattle(string bossId)
+    {
+        if (isBossBattleActive)
+        {
+            EndBossBattle("SupersededByNewBattle", autoExport: true);
+        }
+
+        currentBossId = SanitizeFileNamePart(string.IsNullOrWhiteSpace(bossId) ? "UnknownBoss" : bossId);
+        battleStartTime = Time.time;
+        isBossBattleActive = true;
+
+        csvRows.Clear();
+        csvRows.Add("BattleElapsedSec,Category,EventName,Detail");
+        LogInput($"Boss Battle Start -> {currentBossId}");
+    }
+
+    /// <summary>
+    /// 結束目前 Boss 戰並自動匯出該場 CSV 檔案
+    /// </summary>
+    public string EndBossBattle(string reason, bool autoExport = true)
+    {
+        if (!isBossBattleActive) return string.Empty;
+
+        LogEvent("06_Boss", "BossBattleEnd", $"BossId={currentBossId},Reason={reason}");
+        string exportedPath = autoExport ? ExportCsvLog() : string.Empty;
+
+        isBossBattleActive = false;
+        LogInput($"Boss Battle End ({currentBossId}) -> {reason}");
+        return exportedPath;
+    }
+
+    private void ResetBattleBuffer(string bossId, bool startNow)
+    {
+        currentBossId = SanitizeFileNamePart(string.IsNullOrWhiteSpace(bossId) ? "FreeRoam" : bossId);
+        battleStartTime = Time.time;
+        isBossBattleActive = startNow;
+
+        csvRows.Clear();
+        csvRows.Add("BattleElapsedSec,Category,EventName,Detail");
+    }
+
     public void SetTimeScale(float scale)
     {
         currentTimeScale = Mathf.Clamp(scale, 0.05f, 4f);
@@ -172,7 +220,8 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     public void LogInput(string message)
     {
-        string entry = $"[{Time.time:F2}s] {message}";
+        float elapsed = isBossBattleActive ? Mathf.Max(0f, Time.time - battleStartTime) : Time.time;
+        string entry = $"[{elapsed:F3}s] {message}";
         recentInputLogs.Add(entry);
         if (recentInputLogs.Count > maxInputLogLines)
         {
@@ -183,27 +232,29 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     public void LogEvent(string category, string eventName, string detail)
     {
-        string timeStr = Time.time.ToString("F3");
+        float elapsed = isBossBattleActive ? Mathf.Max(0f, Time.time - battleStartTime) : 0f;
+        string elapsedStr = elapsed.ToString("F3");
         string safeDetail = (detail ?? string.Empty).Replace(",", ";").Replace("\n", " ").Replace("\r", " ");
-        csvRows.Add($"{timeStr},{EscapeCsv(category)},{EscapeCsv(eventName)},{EscapeCsv(safeDetail)}");
+        csvRows.Add($"{elapsedStr},{EscapeCsv(category)},{EscapeCsv(eventName)},{EscapeCsv(safeDetail)}");
     }
 
     public string ExportCsvLog()
     {
         string folder = Application.persistentDataPath;
         string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        string fullPath = Path.Combine(folder, $"{csvFileNamePrefix}_{stamp}.csv");
+        string safeBossId = SanitizeFileNamePart(currentBossId);
+        string fullPath = Path.Combine(folder, $"{csvFileNamePrefix}_{safeBossId}_{stamp}.csv");
 
         File.WriteAllLines(fullPath, csvRows, Encoding.UTF8);
-        LogInput($"Exported CSV -> {csvFileNamePrefix}_{stamp}.csv");
-        Debug.Log($"<color=green>[CSV Log] 已匯出記錄至：{fullPath}</color>");
+        LogInput($"Exported CSV -> {csvFileNamePrefix}_{safeBossId}_{stamp}.csv");
+        Debug.Log($"<color=green>[CSV Log] 已匯出本場 Boss 戰記錄至：{fullPath}</color>");
         return fullPath;
     }
 
     private void OnGUI()
     {
         if (!showGmPanel) return;
-        gmPanelRect = GUI.Window(9527, gmPanelRect, DrawGmWindow, "GM 測試面板 (` / ~ 開關)");
+        gmPanelRect = GUI.Window(9527, gmPanelRect, DrawGmWindow, $"GM 測試面板 (` / ~ 開關) | Boss:{currentBossId}");
     }
 
     private void DrawGmWindow(int windowId)
@@ -254,7 +305,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             LogEvent("GM", "ToggleRestPoint", $"IsAtRestPoint={nextRest}");
             LogInput($"Toggle RestPoint -> {nextRest}");
         }
-        if (GUILayout.Button("匯出 CSV (F9)"))
+        if (GUILayout.Button("匯出目前場次 CSV (F9)"))
         {
             ExportCsvLog();
         }
@@ -298,12 +349,36 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         }
         return value;
     }
+
+    private string SanitizeFileNamePart(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "UnknownBoss";
+        char[] invalid = Path.GetInvalidFileNameChars();
+        StringBuilder sb = new StringBuilder(raw.Length);
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            bool isInvalid = false;
+            for (int j = 0; j < invalid.Length; j++)
+            {
+                if (c == invalid[j])
+                {
+                    isInvalid = true;
+                    break;
+                }
+            }
+            sb.Append(isInvalid ? '_' : c);
+        }
+        return sb.ToString().Trim();
+    }
 #else
     private void Awake()
     {
         gameObject.SetActive(false);
     }
 
+    public void BeginBossBattle(string bossId) { }
+    public string EndBossBattle(string reason, bool autoExport = true) => string.Empty;
     public void LogInput(string message) { }
     public void LogEvent(string category, string eventName, string detail) { }
     public string ExportCsvLog() => string.Empty;

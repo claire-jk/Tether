@@ -30,6 +30,7 @@ namespace Tether.Boss
 
         [Header("06 首領身分與擊敗解鎖")]
         [SerializeField] private BossEncounterType encounterType = BossEncounterType.OldCarl;
+        [SerializeField] private string bossId = "";
         [SerializeField] private string bossDisplayName = "OldCarl";
 
         [Header("血量與破防 (PBR) 機制")]
@@ -138,6 +139,11 @@ namespace Tether.Boss
             {
                 OnHealthChanged -= healthBar.UpdateHealth;
             }
+
+            if (battleStartedLogged && !battleEndedLogged)
+            {
+                NotifyBossBattleEnded("DestroyedOrUnloaded");
+            }
         }
 
         private void Update()
@@ -184,6 +190,14 @@ namespace Tether.Boss
                 StateMachine.CurrentState.PhysicsUpdate();
         }
 
+        private string GetEffectiveBossId()
+        {
+            if (!string.IsNullOrWhiteSpace(bossId)) return bossId.Trim();
+            if (!string.IsNullOrWhiteSpace(bossDisplayName)) return bossDisplayName.Trim();
+            if (encounterType != BossEncounterType.Other) return encounterType.ToString();
+            return gameObject.name;
+        }
+
         private string GetEffectiveBossName()
         {
             if (!string.IsNullOrWhiteSpace(bossDisplayName)) return bossDisplayName;
@@ -194,8 +208,12 @@ namespace Tether.Boss
         {
             if (battleStartedLogged) return;
             battleStartedLogged = true;
+            battleEndedLogged = false;
 
-            string detail = $"Boss={GetEffectiveBossName()},Type={encounterType},MaxHp={maxHealth}";
+            string effectiveId = GetEffectiveBossId();
+            DevToolsGMAndCsvLogger.Instance?.BeginBossBattle(effectiveId);
+
+            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},MaxHp={maxHealth}";
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleStart", detail);
             Debug.Log($"<color=orange>[06_Boss][BossBattleStart] {detail}</color>");
         }
@@ -205,8 +223,10 @@ namespace Tether.Boss
             if (battleEndedLogged) return;
             battleEndedLogged = true;
 
-            string detail = $"Boss={GetEffectiveBossName()},Type={encounterType},Result={reason},Hp={currentHealth}/{maxHealth}";
+            string effectiveId = GetEffectiveBossId();
+            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},Result={reason},Hp={currentHealth}/{maxHealth}";
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleEnd", detail);
+            DevToolsGMAndCsvLogger.Instance?.EndBossBattle(reason, autoExport: true);
             Debug.Log($"<color=orange>[06_Boss][BossBattleEnd] {detail}</color>");
         }
 

@@ -444,6 +444,7 @@ namespace Tether.Player
 
         private void Shoot(bool isFromBuffer = false)
         {
+            DevToolsGMAndCsvLogger.Instance?.LogInput($"Shoot Normal (combo:{comboCount}, fromBuffer:{isFromBuffer})");
             if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
                 return;
