@@ -13,13 +13,13 @@ namespace Tether.Player
 
     public enum FunctionalBulletType
     {
-        None,        // 無（走一般普攻連段）
-        Suppression, // 1. 抑制彈
-        Mark,        // 2. 標記彈
-        Pursuit,     // 3. 追擊彈
-        Homing,      // 4. 追蹤彈
-        Mourning,    // 5. 報喪彈
-        Explosive    // 6. 炸藥彈
+        None,        // 無
+        Suppression, // 1. 抑制彈（命中直接削 170 韌性，冷卻 30s）
+        Mark,        // 2. 標記彈（10s 內 +5 傷，限佩妮洛普普攻／諾拉普攻／追擊，冷卻 15s）
+        Pursuit,     // 3. 追擊彈（命中立即觸發一次追擊，冷卻 20s）
+        Homing,      // 4. 追蹤彈（命中後 5s 內讓普攻彈追蹤指定目標，冷卻 15s）
+        Mourning,    // 5. 報喪彈（功能彈命中觸發報喪狀態，冷卻 15s）
+        Explosive    // 6. 炸藥彈（直線飛行，破壞可被炸藥彈破壞的機制物件，無 AOE，冷卻 20s）
     }
 
     public enum FormationState
@@ -37,6 +37,9 @@ namespace Tether.Player
 
     public class PlayerShooting : MonoBehaviour
     {
+        private const float BaseShotInterval = 0.3f;
+        private const float BaseComboCooldownDuration = 0.7f;
+
         [Header("射擊點位與核心引用")]
         [SerializeField] private Transform muzzlePoint; // 槍口位置
         [SerializeField] private SwitchManager switchManager;
@@ -50,37 +53,38 @@ namespace Tether.Player
         [SerializeField] private WeaponConfig fbToolConfig;            // FB_ 屍鍛工具
         [SerializeField] private RemembranceConfig equippedRemembrance; // 目前裝備的單一追憶
 
-        [Header("普攻連段狀態機設定 (03 規格)")]
+        [Header("普攻連段狀態機設定 (03 / 3.3 規格)")]
         [SerializeField] private int maxComboHits = 3;                 // 完整普攻連段段數
-        [SerializeField] private float shotInterval = 0.16f;           // 射擊間隔（秒）
+        [SerializeField] private float shotInterval = BaseShotInterval; // 基準射擊間隔（0.3s）
         [SerializeField] private float comboRetentionDuration = 0.5f;  // 連段保留時間（0.5s）
-        [SerializeField] private float comboCooldownDuration = 0.6f;   // 連段冷卻時間（秒）
+        [SerializeField] private float comboCooldownDuration = BaseComboCooldownDuration; // 基準連段冷卻時間（0.7s）
 
         [Header("射擊參數與區間隨機整數傷害 (1.2 規格)")]
         [SerializeField] private float fireRange = 50f;          // 射程
         [SerializeField] private float normalDamage = 15f;       // 普攻基準傷害（未設定區間時備用）
         [SerializeField] private float normalPoiseDamage = 8f;   // 普攻削韌
         [SerializeField] private bool useIntegerDamageRange = true;
-        [SerializeField] private int damageRangeMin = 12;        // 傷害隨機區間下限（含）
-        [SerializeField] private int damageRangeMax = 18;        // 傷害隨機區間上限（含）
-        [SerializeField] private int markBulletAdditiveBonus = 5; // 標記彈固定加算加成（+5）
+        [SerializeField] private int damageRangeMin = 25;        // 傷害隨機區間下限（含）
+        [SerializeField] private int damageRangeMax = 35;        // 傷害隨機區間上限（含）
         [SerializeField] private LayerMask hitLayers;            // 檢測圖層
 
-        [Header("6 種功能彈設定與冷卻 (1.5 規格)")]
-        [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.None;
-        [SerializeField] private GameObject projectileBulletPrefab; // 可選：若指定則生成實體 Bullet 物件
-        [SerializeField] private float explosiveRadius = 2.5f;
-        [SerializeField] private float explosiveDamageMultiplier = 1.4f;
+        [Header("3.4 功能彈設定與冷卻")]
+        [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.Suppression;
+        [SerializeField] private GameObject projectileBulletPrefab; // 普攻實體 Bullet 物件 Prefab
+        [SerializeField] private GameObject functionalBulletPrefab; // 功能彈實體 Bullet Prefab（未指定時 fallback 用 projectileBulletPrefab）
+        [SerializeField] private float markDuration = 10f;          // 標記持續時間 10s
+        [SerializeField] private float markDamageBonus = 5f;        // 標記固定加傷 +5
+        [SerializeField] private float homingFollowDuration = 5f;   // 追蹤彈命中後普攻追蹤持續 5s
         [SerializeField] private float homingTurnSpeedDegPerSec = 360f;
         [SerializeField]
         private List<FunctionalBulletCooldownEntry> functionalBulletCooldowns = new List<FunctionalBulletCooldownEntry>
         {
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Suppression, cooldownDuration = 0f },
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Mark, cooldownDuration = 0f },
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Pursuit, cooldownDuration = 0f },
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Homing, cooldownDuration = 0f },
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Mourning, cooldownDuration = 0f },
-            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Explosive, cooldownDuration = 0f }
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Suppression, cooldownDuration = 30f },
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Mark, cooldownDuration = 15f },
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Pursuit, cooldownDuration = 20f },
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Homing, cooldownDuration = 15f },
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Mourning, cooldownDuration = 15f },
+            new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Explosive, cooldownDuration = 20f }
         };
 
         [Header("陣勢彈 (Ground Formation) 設定")]
@@ -105,7 +109,15 @@ namespace Tether.Player
         private int shotSequenceCounter = 0;
         private float nextShotAllowedTime = 0f;
         private float lastComboHitTime = -999f;
-        private readonly HashSet<GameObject> markedTargets = new HashSet<GameObject>();
+        private float lastBlockedLogTime = -999f;
+
+        // 標記彈：目標 -> 標記到期時間
+        private readonly Dictionary<GameObject, float> markedTargetExpireTimes = new Dictionary<GameObject, float>();
+        private readonly List<GameObject> expiredMarkKeys = new List<GameObject>();
+
+        // 追蹤彈：命中後 5 秒內讓普攻彈追蹤的指定目標
+        private Transform activeHomingTarget;
+        private float activeHomingExpireTime = -999f;
 
         private Camera mainCamera;
         private Collider2D playerCollider;
@@ -130,6 +142,7 @@ namespace Tether.Player
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
         public BulletType CurrentBulletType => currentBulletType;
         public int ComboCount => comboCount;
+        public bool IsComboActiveOrInRetention => comboCount > 0 && (Time.time - lastComboHitTime) <= comboRetentionDuration;
         public LoadoutConfig CurrentLoadout => currentLoadout;
         public WeaponConfig NbToolConfig => nbToolConfig;
         public WeaponConfig AbToolConfig => abToolConfig;
@@ -178,16 +191,34 @@ namespace Tether.Player
 
         public float GetFunctionalBulletCooldownDuration(FunctionalBulletType type)
         {
-            if (type == FunctionalBulletType.None || functionalBulletCooldowns == null) return 0f;
+            if (type == FunctionalBulletType.None) return 0f;
 
-            for (int i = 0; i < functionalBulletCooldowns.Count; i++)
+            if (abToolConfig != null && abToolConfig.functionalBulletType == type && abToolConfig.functionalCooldown > 0f)
             {
-                if (functionalBulletCooldowns[i].bulletType == type)
+                return abToolConfig.functionalCooldown;
+            }
+
+            if (functionalBulletCooldowns != null)
+            {
+                for (int i = 0; i < functionalBulletCooldowns.Count; i++)
                 {
-                    return Mathf.Max(0f, functionalBulletCooldowns[i].cooldownDuration);
+                    if (functionalBulletCooldowns[i].bulletType == type)
+                    {
+                        return Mathf.Max(0f, functionalBulletCooldowns[i].cooldownDuration);
+                    }
                 }
             }
-            return 0f;
+
+            switch (type)
+            {
+                case FunctionalBulletType.Suppression: return 30f;
+                case FunctionalBulletType.Mark: return 15f;
+                case FunctionalBulletType.Pursuit: return 20f;
+                case FunctionalBulletType.Homing: return 15f;
+                case FunctionalBulletType.Mourning: return 15f;
+                case FunctionalBulletType.Explosive: return 20f;
+                default: return 0f;
+            }
         }
 
         public bool IsFunctionalBulletOnCooldown(FunctionalBulletType type)
@@ -214,6 +245,89 @@ namespace Tether.Player
             }
         }
 
+        private float GetActiveFunctionalParam(FunctionalBulletType type)
+        {
+            if (abToolConfig != null && abToolConfig.functionalBulletType == type && abToolConfig.functionalParam > 0f)
+            {
+                return abToolConfig.functionalParam;
+            }
+
+            switch (type)
+            {
+                case FunctionalBulletType.Suppression: return 170f;
+                case FunctionalBulletType.Mark: return markDuration;
+                case FunctionalBulletType.Homing: return homingFollowDuration;
+                default: return 0f;
+            }
+        }
+
+        /// <summary>
+        /// 標記加傷查詢（10 秒內 +5 傷害）：
+        /// 僅對佩妮洛普普攻（PlayerBullet）、諾拉普攻與追擊（PartnerAttack）生效，不含持續傷害
+        /// </summary>
+        public float GetMarkDamageBonus(GameObject target, DamageSourceType sourceType, bool isContinuousDamage = false)
+        {
+            if (isContinuousDamage || target == null) return 0f;
+            if (sourceType == DamageSourceType.StatusEffect) return 0f;
+            if (sourceType != DamageSourceType.PlayerBullet && sourceType != DamageSourceType.PartnerAttack) return 0f;
+
+            CleanupExpiredMarks();
+            if (markedTargetExpireTimes.TryGetValue(target, out float expireTime) && Time.time <= expireTime)
+            {
+                float bonus = (abToolConfig != null && abToolConfig.functionalBulletType == FunctionalBulletType.Mark && abToolConfig.functionalParam > 0f)
+                    ? abToolConfig.functionalParam
+                    : markDamageBonus;
+                return bonus;
+            }
+
+            return 0f;
+        }
+
+        private void ApplyMarkToTarget(GameObject target, float duration)
+        {
+            if (target == null) return;
+            float validDuration = duration > 0f ? duration : markDuration;
+            markedTargetExpireTimes[target] = Time.time + validDuration;
+        }
+
+        private void CleanupExpiredMarks()
+        {
+            if (markedTargetExpireTimes.Count == 0) return;
+            expiredMarkKeys.Clear();
+            foreach (var kv in markedTargetExpireTimes)
+            {
+                if (kv.Key == null || Time.time > kv.Value)
+                {
+                    expiredMarkKeys.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < expiredMarkKeys.Count; i++)
+            {
+                markedTargetExpireTimes.Remove(expiredMarkKeys[i]);
+            }
+        }
+
+        private void SetHomingTargetForDuration(Transform target, float duration)
+        {
+            if (target == null || !target.gameObject.activeInHierarchy) return;
+            float validDuration = duration > 0f ? duration : homingFollowDuration;
+            activeHomingTarget = target;
+            activeHomingExpireTime = Time.time + validDuration;
+        }
+
+        private bool TryGetActiveHomingTarget(out Transform target)
+        {
+            if (activeHomingTarget != null && activeHomingTarget.gameObject.activeInHierarchy && Time.time <= activeHomingExpireTime)
+            {
+                target = activeHomingTarget;
+                return true;
+            }
+
+            activeHomingTarget = null;
+            target = null;
+            return false;
+        }
+
         /// <summary>
         /// 06 配置系統：僅在休息點套用屍鍛工具三欄（NB_/AB_/FB_）與單一追憶
         /// </summary>
@@ -233,17 +347,7 @@ namespace Tether.Player
             fbToolConfig = loadout.fbTool;
             equippedRemembrance = loadout.GetEquippedRemembrance();
 
-            if (nbToolConfig != null)
-            {
-                if (nbToolConfig.bulletPrefab != null)
-                {
-                    projectileBulletPrefab = nbToolConfig.bulletPrefab;
-                }
-                if (nbToolConfig.fireRate > 0f)
-                {
-                    shotInterval = nbToolConfig.fireRate;
-                }
-            }
+            ApplyNormalBulletConfig(nbToolConfig);
 
             if (abToolConfig != null)
             {
@@ -262,37 +366,46 @@ namespace Tether.Player
             return true;
         }
 
+        private void ApplyNormalBulletConfig(WeaponConfig nbConfig)
+        {
+            if (nbConfig == null)
+            {
+                shotInterval = BaseShotInterval;
+                comboCooldownDuration = BaseComboCooldownDuration;
+                return;
+            }
+
+            if (nbConfig.bulletPrefab != null)
+            {
+                projectileBulletPrefab = nbConfig.bulletPrefab;
+            }
+
+            float fireRateMult = Mathf.Max(0.01f, nbConfig.fireRateMultiplier);
+            shotInterval = BaseShotInterval / fireRateMult;
+
+            maxComboHits = Mathf.Max(1, nbConfig.comboHits);
+
+            float comboCdMult = Mathf.Max(0f, nbConfig.comboCooldownMultiplier);
+            comboCooldownDuration = BaseComboCooldownDuration * comboCdMult;
+
+            if (nbConfig.maxDamage >= nbConfig.minDamage && nbConfig.maxDamage > 0)
+            {
+                damageRangeMin = nbConfig.minDamage;
+                damageRangeMax = nbConfig.maxDamage;
+            }
+        }
+
+        /// <summary>
+        /// 3.4 規格：優先使用 WeaponConfig 的 functionalBulletType 欄位，避免靠字串猜測誤判 AB_Tranq
+        /// </summary>
         private void SyncFunctionalBulletFromConfig(WeaponConfig abConfig)
         {
-            string idOrName = $"{abConfig.weaponId}_{abConfig.displayName}_{abConfig.name}".ToLowerInvariant();
+            if (abConfig == null) return;
 
-            if (idOrName.Contains("suppression") || idOrName.Contains("抑制"))
+            activeFunctionalBullet = abConfig.functionalBulletType;
+            if (abConfig.bulletPrefab != null)
             {
-                activeFunctionalBullet = FunctionalBulletType.Suppression;
-            }
-            else if (idOrName.Contains("mark") || idOrName.Contains("標記"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.Mark;
-            }
-            else if (idOrName.Contains("pursuit") || idOrName.Contains("追擊"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.Pursuit;
-            }
-            else if (idOrName.Contains("homing") || idOrName.Contains("追蹤"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.Homing;
-            }
-            else if (idOrName.Contains("mourning") || idOrName.Contains("報喪"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.Mourning;
-            }
-            else if (idOrName.Contains("explosive") || idOrName.Contains("炸藥"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.Explosive;
-            }
-            else if (idOrName.Contains("tranq"))
-            {
-                activeFunctionalBullet = FunctionalBulletType.None;
+                functionalBulletPrefab = abConfig.bulletPrefab;
             }
         }
 
@@ -307,6 +420,15 @@ namespace Tether.Player
             return partnerController != null && (partnerController.IsBallFlying || partnerController.IsExpandingDeploy);
         }
 
+        private void LogBlockedReasonOncePerSecond(string reason)
+        {
+            if (Time.time - lastBlockedLogTime >= 1f)
+            {
+                lastBlockedLogTime = Time.time;
+                Debug.Log($"<color=yellow>[PlayerShooting Debug] 無法生出子彈：{reason}</color>");
+            }
+        }
+
         private void Update()
         {
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
@@ -314,10 +436,12 @@ namespace Tether.Player
                 return;
             }
 
-            // 連段保留 0.5s 檢查：超過 0.5s 未繼續連段則重置並進入連段冷卻
+            CleanupExpiredMarks();
+
+            // 連段保留 0.5s 檢查：超過 0.5s 未繼續連段僅歸零回待機，不啟動連段冷卻
             if (comboCount > 0 && (Time.time - lastComboHitTime) > comboRetentionDuration)
             {
-                ExpireComboAndStartCooldown();
+                ResetCombo();
             }
 
             if (!IsInDeployedMode())
@@ -340,7 +464,7 @@ namespace Tether.Player
             // 2. 不可用模式下直接忽略 R 鍵；僅在可用模式下處理 R 鍵（不在冷卻中保留）
             HandleFormationToggleInput();
 
-            // 3. 統一由 PlayerShooting 處理 Deployed 下的左鍵射擊與右鍵操作
+            // 3. 統一由 PlayerShooting 處理 Deployed 下的左鍵長按／點擊射擊與右鍵獨立功能彈
             HandleDeployedShootingInputs();
         }
 
@@ -357,18 +481,92 @@ namespace Tether.Player
             }
         }
 
+        /// <summary>
+        /// 3.4 規格：右鍵獨立射出功能彈，冷卻從射出時開始，並中斷連段
+        /// </summary>
         private void HandleDeployedRightClick()
         {
-            // 僅在 Deployed 模式可用；Recalled 模式已在 CombatInputBuffer / Update 忽略
+            Debug.Log("RightClick triggered");
             if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
                 return;
             }
 
             CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.RightClick);
+            ResetCombo();
+
             if (formationState == FormationState.Ready)
             {
                 formationState = FormationState.Normal;
+                return;
+            }
+
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (muzzlePoint == null) muzzlePoint = transform;
+            if (mainCamera == null) return;
+
+            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            mouseWorldPos.z = 0f;
+            Vector2 shootDirection = ((Vector2)mouseWorldPos - (Vector2)muzzlePoint.position).normalized;
+            if (shootDirection.sqrMagnitude < 0.0001f)
+            {
+                shootDirection = Vector2.right;
+            }
+
+            ShootFunctionalBullet(shootDirection);
+        }
+
+        private void ShootFunctionalBullet(Vector2 shootDirection)
+        {
+            if (activeFunctionalBullet == FunctionalBulletType.None)
+            {
+                Debug.LogWarning("<color=yellow>[功能彈] 目前未設定功能彈類型（ActiveFunctionalBullet = None）！</color>");
+                return;
+            }
+
+            if (IsFunctionalBulletOnCooldown(activeFunctionalBullet))
+            {
+                float remain = GetFunctionalBulletCooldownRemaining(activeFunctionalBullet);
+                Debug.Log($"<color=yellow>[功能彈冷卻] {activeFunctionalBullet} 正在冷卻中，剩餘 {remain:F1} 秒！</color>");
+                return;
+            }
+
+            GameObject prefabToSpawn = functionalBulletPrefab != null ? functionalBulletPrefab : projectileBulletPrefab;
+            if (prefabToSpawn == null && nbToolConfig != null && nbToolConfig.bulletPrefab != null)
+            {
+                prefabToSpawn = nbToolConfig.bulletPrefab;
+            }
+
+            if (prefabToSpawn == null)
+            {
+                LogBlockedReasonOncePerSecond("未指定功能彈 Prefab，無法射出功能彈");
+                return;
+            }
+
+            // 冷卻從射出時開始
+            StartFunctionalBulletCooldown(activeFunctionalBullet);
+
+            string attackId = NextAttackId($"FUNC_{activeFunctionalBullet}");
+            float param = GetActiveFunctionalParam(activeFunctionalBullet);
+
+            GameObject proj = Instantiate(prefabToSpawn, muzzlePoint.position, Quaternion.identity);
+            Bullet bullet = proj.GetComponent<Bullet>();
+            if (bullet != null)
+            {
+                bullet.Initialize(shootDirection, playerCollider);
+                bullet.SetAttackContext(attackId);
+                bullet.ConfigureFunctionalBullet(
+                    type: activeFunctionalBullet,
+                    baseDmg: 0f,
+                    basePoise: 0f,
+                    partner: partnerController,
+                    markWithDurationCallback: (markedObj, dur) => ApplyMarkToTarget(markedObj, dur),
+                    triggerPursuitOnFinalHit: false,
+                    shootingRef: this,
+                    isFunctionalShot: true,
+                    customParam: param,
+                    homingAcquiredCallback: (targetTr, dur) => SetHomingTargetForDuration(targetTr, dur)
+                );
             }
         }
 
@@ -446,7 +644,6 @@ namespace Tether.Player
         {
             if (!Input.GetKeyDown(KeyCode.R)) return;
 
-            // 不可用模式（Recalled 或夥伴放出/展開中）直接忽略，不存入緩衝
             if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
                 return;
@@ -454,7 +651,6 @@ namespace Tether.Player
 
             if (IsFormationOnCooldown)
             {
-                // 規格：R 不在冷卻中保留，冷卻中按下直接忽略或提示，不呼叫 StoreBuffer
                 Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {FormationCooldownTimer:F1} 秒（R 不保留冷卻緩衝）</color>");
                 return;
             }
@@ -490,9 +686,6 @@ namespace Tether.Player
             return $"{prefix}_{comboCount}_{shotSequenceCounter}_{Time.frameCount}";
         }
 
-        /// <summary>
-        /// 在區間 [min, max]（含上下限）內隨機取整數，再執行加算加成（例如標記彈 +5）
-        /// </summary>
         private int RollIntegerDamageInRange(int minInclusive, int maxInclusive, int additiveBonus = 0)
         {
             int low = Mathf.Min(minInclusive, maxInclusive);
@@ -501,31 +694,36 @@ namespace Tether.Player
             return rolled + additiveBonus;
         }
 
-        private int GetActiveFunctionalAdditiveBonus()
-        {
-            switch (activeFunctionalBullet)
-            {
-                case FunctionalBulletType.Mark:
-                    return markBulletAdditiveBonus;
-                default:
-                    return 0;
-            }
-        }
-
         private void Shoot(bool isFromBuffer = false)
         {
-            DevToolsGMAndCsvLogger.Instance?.LogInput($"Shoot Normal (combo:{comboCount}, fromBuffer:{isFromBuffer})");
-            if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
+            if (muzzlePoint == null) muzzlePoint = transform;
+            if (mainCamera == null) mainCamera = Camera.main;
+
+            if (!IsInDeployedMode())
             {
+                LogBlockedReasonOncePerSecond($"目前非 Deployed 模式（state={switchManager?.currentState}）");
                 return;
             }
 
-            if (mainCamera == null) mainCamera = Camera.main;
-            if (mainCamera == null) return;
+            if (IsPartnerDeployingOrExpanding())
+            {
+                LogBlockedReasonOncePerSecond("夥伴正在放出或展開中");
+                return;
+            }
+
+            if (mainCamera == null)
+            {
+                LogBlockedReasonOncePerSecond("找不到 Camera.main");
+                return;
+            }
 
             Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
             mouseWorldPos.z = 0f;
-            Vector2 shootDirection = (mouseWorldPos - muzzlePoint.position).normalized;
+            Vector2 shootDirection = ((Vector2)mouseWorldPos - (Vector2)muzzlePoint.position).normalized;
+            if (shootDirection.sqrMagnitude < 0.0001f)
+            {
+                shootDirection = Vector2.right;
+            }
 
             if (formationState == FormationState.Ready)
             {
@@ -535,10 +733,13 @@ namespace Tether.Player
                     ShootFormationBullet(shootDirection);
                     formationState = FormationState.Normal;
                 }
+                else
+                {
+                    LogBlockedReasonOncePerSecond("處於陣勢彈準備狀態（Ready），請點擊左鍵發射或按 R 取消");
+                }
                 return;
             }
 
-            // 射擊間隔或連段冷卻中：保留左鍵預輸入（非冷卻緩衝）
             if (!CanShootNow)
             {
                 if (!isFromBuffer && Input.GetMouseButtonDown(0))
@@ -548,9 +749,11 @@ namespace Tether.Player
                         isCooldownBuffer: false
                     );
                 }
+                LogBlockedReasonOncePerSecond($"冷卻或間隔未到（IsComboOnCooldown={IsComboOnCooldown}, nextShotAllowedTime={nextShotAllowedTime:F2}, Time.time={Time.time:F2}）");
                 return;
             }
 
+            DevToolsGMAndCsvLogger.Instance?.LogInput($"Shoot Normal (combo:{comboCount}, fromBuffer:{isFromBuffer})");
             CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
             nextShotAllowedTime = Time.time + shotInterval;
             ShootNormalBullet(shootDirection);
@@ -629,43 +832,32 @@ namespace Tether.Player
 
         private float ComputeRolledBaseDamage()
         {
-            int additive = GetActiveFunctionalAdditiveBonus();
             if (useIntegerDamageRange)
             {
-                int rolled = RollIntegerDamageInRange(damageRangeMin, damageRangeMax, additive);
+                int rolled = RollIntegerDamageInRange(damageRangeMin, damageRangeMax, 0);
                 return rolled * GetCombinedDamageMultiplier();
             }
 
             int fallbackBase = Mathf.RoundToInt(normalDamage);
-            return (fallbackBase + additive) * GetCombinedDamageMultiplier();
+            return fallbackBase * GetCombinedDamageMultiplier();
         }
 
         private void ShootNormalBullet(Vector2 shootDirection)
         {
-            FunctionalBulletType bulletFunctionalType = activeFunctionalBullet;
-            if (bulletFunctionalType != FunctionalBulletType.None && IsFunctionalBulletOnCooldown(bulletFunctionalType))
-            {
-                float remain = GetFunctionalBulletCooldownRemaining(bulletFunctionalType);
-                Debug.Log($"<color=yellow>[功能彈冷卻] {bulletFunctionalType} 正在冷卻中，剩餘 {remain:F1} 秒，本次改以一般普攻發射！</color>");
-                bulletFunctionalType = FunctionalBulletType.None;
-            }
-
             comboCount++;
             lastComboHitTime = Time.time;
-
-            playerController?.TriggerComboStepImpulse(shootDirection);
 
             bool isFinalComboHit = comboCount >= Mathf.Max(1, maxComboHits);
             float baseDmg = ComputeRolledBaseDamage();
             float basePoise = normalPoiseDamage * GetCombinedPoiseMultiplier();
-            string attackId = NextAttackId($"PLY_{bulletFunctionalType}");
+            string attackId = NextAttackId($"PLY_NORMAL");
 
-            if (bulletFunctionalType != FunctionalBulletType.None)
+            if (projectileBulletPrefab == null && nbToolConfig != null && nbToolConfig.bulletPrefab != null)
             {
-                StartFunctionalBulletCooldown(bulletFunctionalType);
+                projectileBulletPrefab = nbToolConfig.bulletPrefab;
             }
 
-            if (currentBulletType == BulletType.Normal && projectileBulletPrefab != null)
+            if (projectileBulletPrefab != null)
             {
                 GameObject proj = Instantiate(projectileBulletPrefab, muzzlePoint.position, Quaternion.identity);
                 Bullet bullet = proj.GetComponent<Bullet>();
@@ -674,51 +866,25 @@ namespace Tether.Player
                     bullet.Initialize(shootDirection, playerCollider);
                     bullet.SetAttackContext(attackId);
                     bullet.ConfigureFunctionalBullet(
-                        bulletFunctionalType,
-                        baseDmg,
-                        basePoise,
-                        partnerController,
-                        markedObj => markedTargets.Add(markedObj),
-                        explosiveRadius,
-                        explosiveDamageMultiplier,
+                        type: FunctionalBulletType.None,
+                        baseDmg: baseDmg,
+                        basePoise: basePoise,
+                        partner: partnerController,
+                        markWithDurationCallback: null,
                         triggerPursuitOnFinalHit: isFinalComboHit,
-                        shootingRef: this
+                        shootingRef: this,
+                        isFunctionalShot: false
                     );
-                    if (bulletFunctionalType == FunctionalBulletType.Homing)
+
+                    if (TryGetActiveHomingTarget(out Transform homingTarget))
                     {
-                        bullet.EnableHoming(homingTurnSpeedDegPerSec, hitLayers);
+                        bullet.EnableHoming(homingTurnSpeedDegPerSec, hitLayers, forcedTarget: homingTarget);
                     }
                 }
             }
             else
             {
-                RaycastHit2D hit = Physics2D.Raycast(muzzlePoint.position, shootDirection, fireRange, hitLayers);
-                Debug.DrawLine(muzzlePoint.position, muzzlePoint.position + (Vector3)shootDirection * fireRange, Color.red, 0.1f);
-
-                if (hit.collider != null)
-                {
-                    Vector2 hitPoint = hit.point;
-                    GameObject hitObj = hit.collider.gameObject;
-
-                    switch (currentBulletType)
-                    {
-                        case BulletType.Normal:
-                            ProcessNormalAndFunctionalBullet(
-                                hitObj,
-                                hitPoint,
-                                shootDirection,
-                                baseDmg,
-                                basePoise,
-                                attackId,
-                                bulletFunctionalType,
-                                isFinalComboHit
-                            );
-                            break;
-                        case BulletType.Ground:
-                            ProcessGroundBullet(hitObj, hitPoint);
-                            break;
-                    }
-                }
+                LogBlockedReasonOncePerSecond("未指定子彈 Prefab，略過即時射線命中以符合子彈規則");
             }
 
             if (isFinalComboHit)
@@ -733,17 +899,18 @@ namespace Tether.Player
         }
 
         /// <summary>
-        /// 僅在實際命中有效目標時評估並觸發追擊（支援收回後命中的最後一發與追擊彈）
+        /// 僅在實際命中有效目標且夥伴未處於收回狀態時，帶被命中目標觸發追擊
         /// </summary>
         public void TryTriggerPursuitOnTargetHit(GameObject hitTarget, FunctionalBulletType bulletFunctionalType, bool isFinalComboHit)
         {
             if (partnerController == null || hitTarget == null) return;
+            if (partnerController.IsRecalledOrRecalling) return;
             if (!IsValidPursuitTarget(hitTarget)) return;
 
             bool shouldPursuit = isFinalComboHit || bulletFunctionalType == FunctionalBulletType.Pursuit;
             if (shouldPursuit)
             {
-                partnerController.TriggerCoopAttack();
+                partnerController.TriggerCoopAttack(hitTarget);
             }
         }
 
@@ -752,113 +919,6 @@ namespace Tether.Player
             if (obj == null) return false;
             if (obj.CompareTag("Enemy") || obj.CompareTag("Boss")) return true;
             return obj.GetComponentInParent<BossController>() != null;
-        }
-
-        private void ProcessNormalAndFunctionalBullet(
-            GameObject target,
-            Vector2 hitPoint,
-            Vector2 shootDirection,
-            float baseDmg,
-            float basePoise,
-            string attackId,
-            FunctionalBulletType bulletFunctionalType,
-            bool isFinalComboHit)
-        {
-            float dmg = baseDmg;
-            float poise = basePoise;
-
-            switch (bulletFunctionalType)
-            {
-                case FunctionalBulletType.Suppression:
-                    poise *= 1.8f;
-                    dmg *= 0.9f;
-                    break;
-
-                case FunctionalBulletType.Mark:
-                    markedTargets.Add(target);
-                    dmg *= 1.1f;
-                    break;
-
-                case FunctionalBulletType.Pursuit:
-                    dmg *= 1.15f;
-                    break;
-
-                case FunctionalBulletType.Homing:
-                    dmg *= 1.05f;
-                    break;
-
-                case FunctionalBulletType.Mourning:
-                    StatusEffectSystem statusSys = target.GetComponent<StatusEffectSystem>();
-                    if (statusSys == null) statusSys = target.GetComponentInParent<StatusEffectSystem>();
-                    statusSys?.ApplyMourningMark("MourningBullet");
-                    break;
-
-                case FunctionalBulletType.Explosive:
-                    ApplyExplosiveSplash(hitPoint, shootDirection, baseDmg, basePoise, attackId);
-                    TryTriggerPursuitOnTargetHit(target, bulletFunctionalType, isFinalComboHit);
-                    return;
-
-                case FunctionalBulletType.None:
-                default:
-                    break;
-            }
-
-            if (markedTargets.Contains(target) && bulletFunctionalType != FunctionalBulletType.Mark)
-            {
-                dmg *= 1.25f;
-            }
-
-            CombatHitInfo hitInfo = new CombatHitInfo(
-                damage: dmg,
-                poiseDamage: poise,
-                hitStunDuration: 0.15f,
-                sourceType: DamageSourceType.PlayerBullet,
-                attacker: gameObject,
-                hitDirection: shootDirection,
-                canBeParried: false,
-                attackId: attackId,
-                hitPosition: hitPoint
-            );
-
-            CombatHitUtility.SendHit(target, hitInfo);
-            TryTriggerPursuitOnTargetHit(target, bulletFunctionalType, isFinalComboHit);
-        }
-
-        private void ApplyExplosiveSplash(Vector2 center, Vector2 direction, float baseDmg, float basePoise, string attackId)
-        {
-            Collider2D[] splashHits = Physics2D.OverlapCircleAll(center, explosiveRadius, hitLayers);
-            foreach (var col in splashHits)
-            {
-                if (col == null) continue;
-                Vector2 splashHitPos = col.ClosestPoint(center);
-                CombatHitInfo splashInfo = new CombatHitInfo(
-                    damage: baseDmg * explosiveDamageMultiplier,
-                    poiseDamage: basePoise * 1.5f,
-                    hitStunDuration: 0.2f,
-                    sourceType: DamageSourceType.PlayerBullet,
-                    attacker: gameObject,
-                    hitDirection: direction,
-                    canBeParried: false,
-                    attackId: $"{attackId}_SPLASH",
-                    hitPosition: splashHitPos
-                );
-                CombatHitUtility.SendHit(col.gameObject, splashInfo);
-            }
-        }
-
-        private void ProcessGroundBullet(GameObject target, Vector2 hitPoint)
-        {
-            if (target.CompareTag("Ground"))
-            {
-                ClearExistingFormationImmediate();
-                if (formationPrefab != null)
-                {
-                    currentFormationInstance = Instantiate(formationPrefab, hitPoint, Quaternion.identity);
-                    FormationArea area = currentFormationInstance.GetComponent<FormationArea>();
-                    if (area != null) area.EffectType = selectedFormationEffect;
-                }
-                isFormationActive = true;
-            }
         }
 
         public void RecallFormation()

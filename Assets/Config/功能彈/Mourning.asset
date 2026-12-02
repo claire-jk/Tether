@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fe43515cc6d31c44abb41691036f462, type: 3}
+  m_Name: Mourning
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
+  weaponId: AB_Tranq
+  displayName: "\u5C4D\u935B\u5DE5\u5177"
+  slotType: 1
+  description: 
+  acquisitionMethod: "\u521D\u59CB\u6301\u6709"
+  functionalBulletType: 0
+  functionalCooldown: 15
+  functionalParam: 0
+  functionalTarget: Enemy / Boss
+  bulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
+  fireRate: 0.2
+  damageMultiplier: 1
+  poiseMultiplier: 1
+  minDamage: 25
+  maxDamage: 35
+  fireRateMultiplier: 1
+  comboHits: 3
+  comboCooldownMultiplier: 1

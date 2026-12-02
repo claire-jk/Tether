@@ -10,9 +10,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c1f0c3e93b66cfe478ced7f026acd180, type: 3}
-  m_Name: Test_LoadoutConfig
+  m_Name: Loadout_NB_Normal
   m_EditorClassIdentifier: Assembly-CSharp::LoadoutConfig
-  nbTool: {fileID: 11400000, guid: 2f4532b97ab74cd46a1f4db48227a817, type: 2}
+  nbTool: {fileID: 11400000, guid: 36ba83d3a809bf449996be52a088c7cd, type: 2}
   abTool: {fileID: 11400000, guid: c3eb4ff254303494090f12db1f76368f, type: 2}
   fbTool: {fileID: 11400000, guid: 4314fbb36f8a27a48a5442dec1e12cfa, type: 2}
   equippedRemembrance: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}

@@ -16,6 +16,8 @@ MonoBehaviour:
   - NB_Normal
   - AB_Tranq
   - FB_Normal
+  - NB_Heavy
+  - NB_Light
   defaultUnlockedRemembranceIds:
   - NM_Normal
   upwardSlashUnlocked: 0

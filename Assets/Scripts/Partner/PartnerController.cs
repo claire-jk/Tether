@@ -133,6 +133,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     private float rushTimer = 0f;
     private bool isRushing = false;
     private bool isRecalling = false;
+    private bool isMarkedRecalled = false;
 
     [Header("Parry 招架機制 (0.3s 視窗)")]
     [SerializeField] private float parryWindowDuration = 0.3f;
@@ -156,6 +157,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsExpandingDeploy => isExpandingDeploy;
     public bool IsControllingPartner => isControllingPartner;
     public bool IsPursuitDashing => isPursuitDashing;
+    public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
     public RemembranceConfig ActiveRemembrance => activeRemembrance;
 
     public bool IsButcherOnCooldown
@@ -205,6 +207,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
         {
+            isMarkedRecalled = false;
             SetPartnerActive(true);
             SetIndependentHitboxesEnabled(true);
             TriggerRushToBoss();
@@ -448,6 +451,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void BeginDeployedBallFlight(float flySpeed = -1f, float flyDuration = -1f)
     {
+        isMarkedRecalled = false;
         isControllingPartner = false;
         isRecalling = false;
 
@@ -589,6 +593,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     public void EnterRecalledState(bool immediate = false)
     {
         // 2.2 規格：收回時瞬間回到佩妮洛普身邊，不經由飛行速度慢慢拉回
+        isMarkedRecalled = true;
         isBallFlying = false;
         isExpandingDeploy = false;
         isRushing = false;
@@ -838,6 +843,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (switchManager.currentState == GameControlState.Deployed)
         {
+            isMarkedRecalled = false;
             isRecalling = false;
             isControllingPartner = false;
             SetPartnerActive(true);
@@ -1265,10 +1271,15 @@ public class PartnerController : MonoBehaviour, IDamageable
         CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
     }
 
-    public void TriggerCoopAttack()
+    public void TriggerCoopAttack(GameObject hitTarget = null)
     {
-        if (switchManager == null || switchManager.currentState != GameControlState.Deployed)
+        if (IsRecalledOrRecalling)
             return;
+
+        if (hitTarget != null && hitTarget.activeInHierarchy)
+        {
+            pursuitDashTarget = hitTarget.transform;
+        }
 
         if (isBallFlying || isExpandingDeploy || isPursuitDashing)
         {
@@ -1283,7 +1294,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (queuedPursuitCount > 0 && !isPursuitDashing && !isBallFlying && !isExpandingDeploy)
         {
-            if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
+            if (!IsRecalledOrRecalling && (switchManager == null || switchManager.currentState == GameControlState.Deployed))
             {
                 queuedPursuitCount = Mathf.Max(0, queuedPursuitCount - 1);
                 StartPursuitDash();
@@ -1293,7 +1304,11 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void StartPursuitDash()
     {
-        Transform target = currentTarget != null ? currentTarget : bossTransform;
+        if (IsRecalledOrRecalling) return;
+
+        Transform target = (pursuitDashTarget != null && pursuitDashTarget.gameObject.activeInHierarchy)
+            ? pursuitDashTarget
+            : (currentTarget != null ? currentTarget : bossTransform);
         pursuitDashTarget = target;
 
         Vector2 dir = target != null
@@ -1320,7 +1335,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         while (pursuitDashTimer > 0f)
         {
-            if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
+            if (IsRecalledOrRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled))
             {
                 yield break;
             }
@@ -1352,7 +1367,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             rb.linearVelocity = Vector2.zero;
         }
 
-        if (pursuitDashTarget != null)
+        if (!IsRecalledOrRecalling && pursuitDashTarget != null)
         {
             ApplyPursuitGuaranteedHit(pursuitDashTarget);
         }

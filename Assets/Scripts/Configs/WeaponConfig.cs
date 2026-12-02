@@ -1,4 +1,5 @@
 using UnityEngine;
+using Tether.Player;
 
 public enum CorpseToolSlotType
 {
@@ -16,10 +17,35 @@ public class WeaponConfig : ScriptableObject
     public CorpseToolSlotType slotType = CorpseToolSlotType.NB_Normal;
     [TextArea(2, 4)]
     public string description;
+    [Tooltip("取得方式說明（例如：初始持有、探索取得、Boss 掉落、休息點解鎖等）")]
+    public string acquisitionMethod = "初始持有";
+
+    [Header("3.4 功能彈 (AB_) 配置")]
+    [Tooltip("功能彈效果類型（取代字串比對；AB_Tranq 等也可明確指定）")]
+    public FunctionalBulletType functionalBulletType = FunctionalBulletType.None;
+    [Tooltip("功能彈冷卻時間（秒，從右鍵射出時開始計算）")]
+    public float functionalCooldown = 15f;
+    [Tooltip("功能彈效果參數（例如：抑制削韌 170、標記加傷 5、追蹤持續 5s 等；設 <= 0 時使用預設值）")]
+    public float functionalParam = 0f;
+    [Tooltip("功能彈作用目標說明或標籤（例如：Enemy / Boss / DestructibleProp）")]
+    public string functionalTarget = "Enemy / Boss";
 
     [Header("彈藥與射擊設定")]
     public GameObject bulletPrefab;
+    [Tooltip("相容舊欄位（若未設定傷害區間時可作參考；實際射擊間隔以 0.3s 基準搭配 fireRateMultiplier）")]
     public float fireRate = 0.2f;
     public float damageMultiplier = 1f;
     public float poiseMultiplier = 1f;
+
+    [Header("3.3 普攻彈連段與傷害區間設定")]
+    [Tooltip("單發傷害下限（含）")]
+    public int minDamage = 25;
+    [Tooltip("單發傷害上限（含）")]
+    public int maxDamage = 35;
+    [Tooltip("射速倍率（作用於 0.3s 基準射擊間隔；例如 2 表示射速 ×2、間隔減半）")]
+    public float fireRateMultiplier = 1f;
+    [Tooltip("連段發數（例如 3、1、8）")]
+    public int comboHits = 3;
+    [Tooltip("連段冷卻倍率（作用於 0.7s 基準連段冷卻；例如 1.5 表示冷卻 ×1.5）")]
+    public float comboCooldownMultiplier = 1f;
 }

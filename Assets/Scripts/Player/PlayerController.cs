@@ -41,8 +41,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     public event Action<LoadoutConfig> OnLoadoutChanged;
 
     [Header("基礎移動手感參數 (企劃第 1 項)")]
-    [SerializeField] private MovementData playerGroundMove = new MovementData(10f, 60f, 80f, 120f);
-    [SerializeField] private MovementData playerAirMove = new MovementData(10f, 30f, 10f, 60f);
+    [SerializeField] private MovementData playerGroundMove = new MovementData(5f, 60f, 80f, 120f);
+    [SerializeField] private MovementData playerAirMove = new MovementData(5f, 30f, 10f, 60f);
 
     [Header("跳躍手感參數 (固定跳高 = 畫面高 1/5)")]
     [SerializeField] private bool useScreenHeightJump = true;
@@ -139,8 +139,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     private bool isChargingDash;
     private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
 
-    // 攻擊內部狀態
+    // 攻擊與連段位移內部狀態
     private float attackMoveTimer;
+    private float comboStepSpeed;
     private int comboStep = 0;
     private float lastComboTime;
     private float comboResetDelay = 1.0f;
@@ -560,6 +561,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             jumpBufferCounter -= Time.deltaTime;
         }
 
+        HandleComboStepInputDuringActiveOrRetention();
         ProcessFrameCommands();
         TryExecuteBufferedCommand();
         HandleJumping();
@@ -611,6 +613,10 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (attackMoveTimer > 0f)
         {
+            if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.linearVelocity = new Vector2(comboStepSpeed, rb.linearVelocity.y);
+            }
             attackMoveTimer -= Time.fixedDeltaTime;
             return;
         }
@@ -984,17 +990,41 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
-    public void TriggerComboStepImpulse(Vector2 aimDirection)
+    private void HandleComboStepInputDuringActiveOrRetention()
     {
         if (isDashing || isHealing || IsHitStunned || IsSwitchStunned) return;
+        if (attackMoveTimer > 0f) return;
+        if (playerShooting == null || !playerShooting.IsComboActiveOrInRetention) return;
 
-        float dirX = Mathf.Abs(aimDirection.x) > 0.05f
-            ? Mathf.Sign(aimDirection.x)
+        bool pressLeft = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow);
+        bool pressRight = Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow);
+        if (!pressLeft && !pressRight) return;
+
+        float dirX = pressRight ? 1f : -1f;
+        TriggerComboStepImpulse(new Vector2(dirX, 0f));
+    }
+
+    /// <summary>
+    /// 3.1 連段位移：朝指定水平方向位移 0.5 unit，期間阻斷一般移動且不中斷連段
+    /// </summary>
+    public void TriggerComboStepImpulse(Vector2 moveDirection)
+    {
+        Debug.Log($"[ComboStep] dir={moveDirection.x}, frame={Time.frameCount}");
+        if (isDashing || isHealing || IsHitStunned || IsSwitchStunned || rb == null) return;
+
+        float dirX = Mathf.Abs(moveDirection.x) > 0.01f
+            ? Mathf.Sign(moveDirection.x)
             : (isFacingRight ? 1f : -1f);
 
-        float stepSpeed = comboStepDistance / Mathf.Max(0.01f, comboStepDuration);
-        rb.linearVelocity = new Vector2(dirX * stepSpeed, rb.linearVelocity.y);
-        attackMoveTimer = comboStepDuration;
+        float duration = Mathf.Max(0.01f, comboStepDuration);
+        comboStepSpeed = dirX * (comboStepDistance / duration);
+        attackMoveTimer = duration;
+        lastMoveDirection = dirX > 0f ? 1 : -1;
+
+        if (rb.bodyType == RigidbodyType2D.Dynamic)
+        {
+            rb.linearVelocity = new Vector2(comboStepSpeed, rb.linearVelocity.y);
+        }
     }
 
     #endregion

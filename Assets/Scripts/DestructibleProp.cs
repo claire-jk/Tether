@@ -15,6 +15,7 @@ public enum DestructionSourceFlags
     PlayerMelee = 1 << 3,         // 佩妮洛普近戰棺槨攻擊
     PlayerBullet = 1 << 4,        // 佩妮洛普遠程子彈/爆炸
     FormationPulse = 1 << 5,      // 陣地脈衝
+    ExplosiveBullet = 1 << 6,     // 3.4 炸藥彈直接破壞
     All = ~0
 }
 
@@ -30,7 +31,8 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     private DestructionSourceFlags allowedSources =
         DestructionSourceFlags.DefenseDash |
         DestructionSourceFlags.DefenseChargeDash |
-        DestructionSourceFlags.PartnerBallFlight;
+        DestructionSourceFlags.PartnerBallFlight |
+        DestructionSourceFlags.ExplosiveBullet;
 
     [Header("破壞表現與狀態")]
     [SerializeField] private bool destroyOnBreak = true;
@@ -50,12 +52,6 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     public bool IsBroken => isBroken;
     public DestructionSourceFlags AllowedSources => allowedSources;
 
-    /// <summary>
-    /// 嘗試以指定來源破壞機制物件：
-    /// 1. 檢查是否符合複選旗標
-    /// 2. 同幀只破一次（防多段碰撞重複觸發）
-    /// 3. 不削韌，觸發破壞事件
-    /// </summary>
     public bool TryBreak(DestructionSourceFlags source, GameObject instigator, Vector2 hitPoint)
     {
         if (isBroken) return false;

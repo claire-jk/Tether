@@ -589,6 +589,7 @@ MonoBehaviour:
   playerController: {fileID: 1763313299}
   playerShooting: {fileID: 1763313304}
   partnerController: {fileID: 570418478}
+  switchManager: {fileID: 0}
   healthSystem: {fileID: 0}
   gmTestLoadout: {fileID: 0}
   toggleGmPanelKey: 96
@@ -2833,7 +2834,7 @@ MonoBehaviour:
   defaultBallFlySpeed: 25
   defaultBallFlyDuration: 0.5
   defaultExpandDelay: 0.5
-  terrainGrazeSpeedMultiplier: 0.75
+  terrainCheckRadiusMultiplier: 0.5
   butcherTriggerKey: 103
   butcherChunkCount: 5
   butcherChunkDamage: 60
@@ -7024,7 +7025,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 256
   activeFunctionalBullet: 0
-  projectileBulletPrefab: {fileID: 0}
+  projectileBulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
   explosiveRadius: 2.5
   explosiveDamageMultiplier: 1.4
   homingTurnSpeedDegPerSec: 360
