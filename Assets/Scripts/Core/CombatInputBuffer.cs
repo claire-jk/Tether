@@ -148,6 +148,14 @@ public class CombatInputBuffer : MonoBehaviour
     }
 
     /// <summary>
+    /// 規格：僅滑步/衝刺（Dash）與 E 切換（SwitchE）允許在冷卻中保留
+    /// </summary>
+    public static bool CanRetainDuringCooldown(CombatCommandType type)
+    {
+        return type == CombatCommandType.Dash || type == CombatCommandType.SwitchE;
+    }
+
+    /// <summary>
     /// 同一幀收到多個指令時的處理：
     /// 依優先級排序，回傳最高優先級指令供立即執行；其餘中優先級最高者保留為預輸入。
     /// </summary>
@@ -199,6 +207,23 @@ public class CombatInputBuffer : MonoBehaviour
     {
         if (IsGamePaused() || cmd.Type == CombatCommandType.None) return;
 
+        GameControlState currentState = GameControlState.Recalled;
+        SwitchManager sw = FindAnyObjectByType<SwitchManager>();
+        if (sw != null)
+        {
+            currentState = sw.currentState;
+        }
+
+        if (!IsCommandAvailableInMode(cmd.Type, currentState))
+        {
+            return;
+        }
+
+        if (isCooldownBuffer && !CanRetainDuringCooldown(cmd.Type))
+        {
+            return;
+        }
+
         float duration = isCooldownBuffer ? cooldownBufferDuration : preInputDuration;
         currentBuffer = cmd;
         bufferExpireTime = Time.time + duration;
@@ -235,7 +260,7 @@ public class CombatInputBuffer : MonoBehaviour
     }
 
     /// <summary>
-    /// 記錄滑步/衝刺期間受擊的硬直，等位移結束後再觸發
+    /// 記錄滑步/衝刺期間受擊的硬直，等位移結束再觸發
     /// </summary>
     public void RegisterHitDuringDash(float hitStunDuration)
     {

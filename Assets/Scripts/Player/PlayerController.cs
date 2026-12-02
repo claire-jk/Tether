@@ -1,8 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using UnityEngine;
 using Tether.Boss;
+using UnityEditor.Search;
+using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IDamageable
 {
@@ -27,6 +28,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     public LoadoutConfig ActiveLoadout => activeLoadout;
     public InventoryData Inventory => inventoryData;
     public bool IsRecallInvincibleActive => recallInvincibleTimer > 0f;
+    public bool HasUpwardSlashUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.UpwardSlashUnlocked);
+    public bool HasDownwardDiveUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.DownwardDiveUnlocked);
 
     public event Action<LoadoutConfig> OnLoadoutChanged;
 
@@ -70,15 +73,6 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float baseMeleePoiseDamage = 12f;
     [SerializeField] private LayerMask enemyLayer;
     [SerializeField] private float comboForwardImpulse = 2.5f;
-
-    [Header("遠程彈藥系統")]
-    [SerializeField] private GameObject primaryBulletPrefab;
-    [SerializeField] private GameObject utilityBulletPrefab;
-    [SerializeField] private Transform firePoint;
-    [SerializeField] private float primaryFireRate = 0.15f;
-    [SerializeField] private float utilityFireRate = 2.0f;
-    private float nextPrimaryFireTime = 0f;
-    private float nextUtilityFireTime = 0f;
 
     [Header("機體資源與血量（已由 HealthSystem 統籌）")]
     [SerializeField] private float defaultHitStunDuration = 0.2f; // 01 預設受擊硬直 0.2s
@@ -142,6 +136,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private bool IsDashOnCooldown => CooldownManager.Instance != null && CooldownManager.Instance.IsOnCooldown(DashCooldownKey);
     private bool IsSwitchStunned => switchManager != null && switchManager.IsSwitchStunned;
+    private bool IsSwitchOnCooldown => switchManager != null && switchManager.IsSwitchOnCooldown;
 
     private void Awake()
     {
@@ -434,6 +429,10 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (isDashing)
         {
+            if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
+            }
             EvaluateDashImpacts();
             dashTimer -= Time.deltaTime;
             if (dashTimer <= 0f)
@@ -444,6 +443,20 @@ public class PlayerController : MonoBehaviour, IDamageable
                 CombatInputBuffer.Instance?.NotifyDashFinished();
             }
             return;
+        }
+
+        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+        {
+            shiftHoldTimer += Time.deltaTime;
+            if (shiftHoldTimer >= chargeThreshold && !isChargingDash)
+            {
+                isChargingDash = true;
+            }
+        }
+        else if (shiftHoldTimer > 0f || isChargingDash)
+        {
+            shiftHoldTimer = 0f;
+            isChargingDash = false;
         }
 
         HandleFacing();
@@ -489,17 +502,6 @@ public class PlayerController : MonoBehaviour, IDamageable
                 trajectoryLine.HideLine();
             }
             isAimingThrow = false;
-
-            bool isPartnerDeploying = partnerController != null && (partnerController.IsBallFlying || partnerController.IsExpandingDeploy);
-            if (!isPartnerDeploying)
-            {
-                HandleDeployedRangedInputs();
-            }
-        }
-
-        if (isAimingThrow)
-        {
-            UpdateThrowTrajectory();
         }
     }
 
@@ -520,7 +522,10 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (isDashing)
         {
-            rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, 0f);
+            if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
+            }
             EvaluateDashImpacts();
             return;
         }
@@ -556,13 +561,22 @@ public class PlayerController : MonoBehaviour, IDamageable
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Jump, now, new Vector2(moveX, 0f)));
         }
 
-        if (Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift))
+        bool isShiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        bool shiftJustPressed = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
+        bool dirJustPressed = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)
+                              || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow);
+        bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
+
+        if (isShiftHeld && hasHorizontalInput && (shiftJustPressed || dirJustPressed))
         {
-            bool chargedRelease = shiftHoldTimer > chargeThreshold || isChargingDash;
-            float dirX = Mathf.Abs(moveX) > 0.1f ? moveX : (isFacingRight ? 1f : -1f);
-            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedRelease));
-            shiftHoldTimer = 0f;
-            isChargingDash = false;
+            float dirX = Mathf.Sign(moveX);
+            bool chargedDash = isChargingDash || shiftHoldTimer > chargeThreshold;
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedDash));
+        }
+
+        if (Input.GetKeyDown(KeyCode.E))
+        {
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.SwitchE, now));
         }
 
         if (Input.GetKeyDown(KeyCode.R))
@@ -593,7 +607,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         bool executedNow = TryExecuteSingleCommand(topCmd, currentState);
         if (!executedNow)
         {
-            bool isCooldownCmd = topCmd.Type == CombatCommandType.Dash;
+            bool isCooldownCmd = topCmd.Type == CombatCommandType.Dash || topCmd.Type == CombatCommandType.SwitchE;
             CombatInputBuffer.Instance.StoreBuffer(topCmd, isCooldownCmd);
         }
     }
@@ -619,11 +633,25 @@ public class PlayerController : MonoBehaviour, IDamageable
                 TriggerDash(buffered.MoveInput.x, buffered.IsChargedDash);
             }
         }
+        else if (buffered.Type == CombatCommandType.SwitchE && !IsSwitchOnCooldown)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            {
+                switchManager?.ExecuteSwitchCommand();
+            }
+        }
         else if (buffered.Type == CombatCommandType.HealQ && !isHealing)
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
                 TryStartHeal();
+            }
+        }
+        else if (buffered.Type == CombatCommandType.LeftClick && playerShooting != null)
+        {
+            if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
+            {
+                playerShooting.TryTriggerBufferedLeftClickNow();
             }
         }
     }
@@ -641,6 +669,10 @@ public class PlayerController : MonoBehaviour, IDamageable
                 if (IsDashOnCooldown) return false;
                 TriggerDash(cmd.MoveInput.x, cmd.IsChargedDash);
                 return true;
+
+            case CombatCommandType.SwitchE:
+                if (switchManager == null) return false;
+                return switchManager.ExecuteSwitchCommand();
 
             case CombatCommandType.HealQ:
                 if (isHealing) return false;
@@ -763,6 +795,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void TriggerDash(float moveInput, bool isCharged)
     {
         if (IsDashOnCooldown) return;
+        if (Mathf.Abs(moveInput) <= 0.01f) return;
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
 
@@ -772,8 +805,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         CooldownManager.Instance?.StartCooldown(DashCooldownKey, dashCooldown);
 
         float facingDir = isFacingRight ? 1f : -1f;
-        float inputDir = Mathf.Abs(moveInput) > 0.01f ? Mathf.Sign(moveInput) : facingDir;
-        float baseSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration);
+        float inputDir = Mathf.Sign(moveInput);
+        float fixedSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration);
 
         dashDirection = inputDir;
         if (isCharged)
@@ -783,13 +816,18 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
         else if (Mathf.Approximately(inputDir, facingDir))
         {
-            currentActiveDashSpeed = baseSlideSpeed;
+            currentActiveDashSpeed = fixedSlideSpeed;
             dashTimer = dashDuration;
         }
         else
         {
-            currentActiveDashSpeed = backstepSpeed;
+            currentActiveDashSpeed = fixedSlideSpeed;
             dashTimer = dashDuration;
+        }
+
+        if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+        {
+            rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
         }
     }
 
@@ -851,7 +889,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region 近戰招式組 (Recalled)
+    #region 防禦招式組 (Recalled)
 
     private void HandleRecalledCombatInputs()
     {
@@ -860,106 +898,16 @@ public class PlayerController : MonoBehaviour, IDamageable
             comboStep = 0;
         }
 
-        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+        // 依規格：防禦模式 (Recalled) 不提供左鍵普攻，右鍵完全無反應；F 鍵招架先保留待 04~06 確認
+        isAimingThrow = false;
+        if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
         {
-            shiftHoldTimer += Time.deltaTime;
-            if (shiftHoldTimer >= chargeThreshold && !isChargingDash)
-            {
-                isChargingDash = true;
-            }
-        }
-
-        if (Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift))
-        {
-            shiftHoldTimer = 0f;
-            isChargingDash = false;
-        }
-
-        if (Input.GetMouseButtonDown(0))
-        {
-            if (Input.GetKey(KeyCode.W))
-            {
-                PerformUpwardAttack();
-            }
-            else if (!isGrounded && Input.GetKey(KeyCode.S))
-            {
-                PerformDownwardAttack();
-            }
-            else
-            {
-                PerformNormalMeleeAttack();
-            }
+            trajectoryLine.HideLine();
         }
 
         if (Input.GetKeyDown(parryKey))
         {
             PerformParry();
-        }
-
-        if (Input.GetMouseButtonDown(1))
-        {
-            isAimingThrow = true;
-        }
-        else if (Input.GetMouseButtonUp(1))
-        {
-            if (isAimingThrow)
-            {
-                ThrowPartner();
-                isAimingThrow = false;
-                if (trajectoryLine != null) trajectoryLine.HideLine();
-            }
-        }
-    }
-
-    private void PerformUpwardAttack()
-    {
-        float facingDir = isFacingRight ? 1f : -1f;
-        float jumpVel = CalculateFixedJumpVelocity();
-        rb.linearVelocity = new Vector2(facingDir * 8f, jumpVel * 0.95f);
-        attackMoveTimer = 0.15f;
-        ExecuteHitDetection(1.2f, "上跳攻擊");
-    }
-
-    private void PerformDownwardAttack()
-    {
-        float jumpVel = CalculateFixedJumpVelocity();
-        rb.linearVelocity = new Vector2(rb.linearVelocity.x, -jumpVel * 1.4f);
-        attackMoveTimer = 0.2f;
-        ExecuteHitDetection(1.5f, "下壓攻擊");
-    }
-
-    private void PerformNormalMeleeAttack()
-    {
-        lastComboTime = Time.time;
-        comboStep++;
-
-        if (comboStep > 4) comboStep = 1;
-
-        float facingDir = isFacingRight ? 1f : -1f;
-        rb.linearVelocity = new Vector2(facingDir * comboForwardImpulse * comboStep, rb.linearVelocity.y);
-        ExecuteHitDetection(1.0f + (comboStep * 0.2f), $"棺槨第 {comboStep} 擊");
-    }
-
-    private void ExecuteHitDetection(float damageMultiplier, string attackName)
-    {
-        if (attackPoint == null) return;
-        Collider2D[] hitEnemies = Physics2D.OverlapCircleAll(attackPoint.position, attackRange, enemyLayer);
-        Vector2 hitDir = isFacingRight ? Vector2.right : Vector2.left;
-
-        foreach (Collider2D enemy in hitEnemies)
-        {
-            CombatHitInfo hitInfo = new CombatHitInfo(
-                damage: baseMeleeDamage * damageMultiplier,
-                poiseDamage: baseMeleePoiseDamage * damageMultiplier,
-                hitStunDuration: 0.2f,
-                sourceType: DamageSourceType.PlayerMelee,
-                attacker: gameObject,
-                hitDirection: hitDir,
-                canBeParried: false
-            );
-
-            CombatHitUtility.SendHit(enemy.gameObject, hitInfo);
-            Debug.Log($"<color=yellow>[Hit!] {attackName} 命中目標：{enemy.name}</color>");
         }
     }
 
@@ -976,101 +924,6 @@ public class PlayerController : MonoBehaviour, IDamageable
 
             Debug.Log("<color=cyan>[Player] 發動招架 (Parry)！</color>");
         }
-    }
-
-    private void UpdateThrowTrajectory()
-    {
-        if (trajectoryLine == null) return;
-
-        Vector3 mouseWorldPos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-
-        Vector3 startPos = transform.position;
-        Vector2 throwDirection = (mouseWorldPos - startPos).normalized;
-        Vector2 startingVelocity = throwDirection * throwForce;
-
-        trajectoryLine.RenderLine(startPos, startingVelocity, partnerGravityScale);
-    }
-
-    private void ThrowPartner()
-    {
-        if (switchManager == null || partnerController == null || partnerController.IsDisabled) return;
-
-        Vector3 mouseWorldPos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        mouseWorldPos.z = 0f;
-
-        Vector2 throwDirection = (mouseWorldPos - transform.position).normalized;
-        Vector2 throwVelocity = throwDirection * throwForce;
-
-        switchManager.ToggleState();
-
-        if (partnerTransform != null)
-        {
-            partnerTransform.position = transform.position;
-            Rigidbody2D partnerRb = partnerTransform.GetComponent<Rigidbody2D>();
-            if (partnerRb != null)
-            {
-                partnerRb.gravityScale = partnerGravityScale;
-                partnerRb.linearVelocity = throwVelocity;
-            }
-        }
-
-        Debug.Log("<color=orange>[Player] 沿著拋物線投擲出夥伴！</color>");
-    }
-
-    #endregion
-
-    #region 遠程與資源 (Deployed)
-
-    private void HandleDeployedRangedInputs()
-    {
-        if (playerShooting != null && playerShooting.CurrentFormationState == Tether.Player.FormationState.Ready)
-        {
-            return;
-        }
-
-        if (Input.GetMouseButton(0))
-        {
-            if (Time.time >= nextPrimaryFireTime)
-            {
-                ShootPrimaryBullet();
-                nextPrimaryFireTime = Time.time + primaryFireRate;
-            }
-        }
-
-        if (Input.GetMouseButtonDown(1))
-        {
-            if (Time.time >= nextUtilityFireTime)
-            {
-                ShootUtilityBulletToPartner();
-                nextUtilityFireTime = Time.time + utilityFireRate;
-            }
-        }
-    }
-
-    private void ShootPrimaryBullet()
-    {
-        if (primaryBulletPrefab == null || firePoint == null) return;
-        Vector3 mousePos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        Vector2 fireDirection = (mousePos - firePoint.position).normalized;
-
-        GameObject bulletObj = Instantiate(primaryBulletPrefab, firePoint.position, Quaternion.identity);
-        Bullet bullet = bulletObj.GetComponent<Bullet>();
-        if (bullet != null) bullet.Initialize(fireDirection, GetComponent<Collider2D>());
-
-        if (partnerController != null) partnerController.TriggerCoopAttack();
-    }
-
-    private void ShootUtilityBulletToPartner()
-    {
-        if (utilityBulletPrefab == null || firePoint == null || partnerTransform == null) return;
-        Vector2 directionToPartner = (partnerTransform.position - firePoint.position).normalized;
-
-        GameObject bulletObj = Instantiate(utilityBulletPrefab, firePoint.position, Quaternion.identity);
-        Bullet bullet = bulletObj.GetComponent<Bullet>();
-        if (bullet != null) bullet.Initialize(directionToPartner, GetComponent<Collider2D>());
-
-        if (partnerController != null) partnerController.TriggerCoopAttack();
     }
 
     #endregion

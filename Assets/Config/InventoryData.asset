@@ -18,6 +18,8 @@ MonoBehaviour:
   - FB_Normal
   defaultUnlockedRemembranceIds:
   - NM_Normal
+  upwardSlashUnlocked: 0
+  downwardDiveUnlocked: 0
   oldCarlUnlockedRemembranceIds:
   - NM_Attack
   oldCarlUnlockedAmmoIds: []
@@ -42,5 +44,3 @@ MonoBehaviour:
   - FB_Normal
   unlockedRemembranceIds:
   - NM_Normal
-  - NM_Attack
-  - NM_Parry

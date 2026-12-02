@@ -44,12 +44,11 @@ public class SwitchManager : MonoBehaviour
     // 外部程式存取
     public bool IsParryActive => parryWindowTimer > 0f;
     public bool IsSwitchStunned => switchStunTimer > 0f;
+    public bool IsSwitchOnCooldown => CooldownManager.Instance != null
+        && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
     public float DeployFlySpeed => deployFlySpeed;
     public float DeployFlyDuration => deployFlyDuration;
     public float DeployExpandDelay => deployExpandDelay;
-
-    private bool IsSwitchOnCooldown => CooldownManager.Instance != null
-        && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
 
     private void Awake()
     {
@@ -88,52 +87,36 @@ public class SwitchManager : MonoBehaviour
         {
             switchStunTimer -= Time.deltaTime;
         }
-
-        // 偵測玩家按下 E 鍵進行機體狀態切換
-        if (Input.GetKeyDown(KeyCode.E))
-        {
-            TrySwitchState(fromBuffer: false);
-        }
-
-        // 檢查是否有冷卻中保留的 E 切換指令，冷卻結束後自動執行
-        TryConsumeBufferedSwitch();
-    }
-
-    private void TryConsumeBufferedSwitch()
-    {
-        if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
-        if (IsSwitchOnCooldown) return;
-
-        BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
-        if (buffered.Type == CombatCommandType.SwitchE)
-        {
-            if (CombatInputBuffer.Instance.TryConsumeBuffer(out _))
-            {
-                TrySwitchState(fromBuffer: true);
-            }
-        }
     }
 
     /// <summary>
-    /// 嘗試執行狀態切換與冷卻檢查
+    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在冷卻中回傳 false 交由緩衝區處理
     /// </summary>
-    private void TrySwitchState(bool fromBuffer = false)
+    public bool ExecuteSwitchCommand()
     {
-        // 檢查共用切換冷卻（1.5s）
         if (IsSwitchOnCooldown)
         {
             float remainingCD = CooldownManager.Instance != null
                 ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
                 : 0f;
+            Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
+            return false;
+        }
 
-            if (!fromBuffer)
-            {
-                CombatInputBuffer.Instance?.StoreBuffer(
-                    new BufferedCommand(CombatCommandType.SwitchE, Time.time),
-                    isCooldownBuffer: true
-                );
-            }
+        TrySwitchState();
+        return true;
+    }
 
+    /// <summary>
+    /// 嘗試執行狀態切換與冷卻檢查
+    /// </summary>
+    private void TrySwitchState()
+    {
+        if (IsSwitchOnCooldown)
+        {
+            float remainingCD = CooldownManager.Instance != null
+                ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
+                : 0f;
             Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
             return;
         }
@@ -239,6 +222,6 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     public void ToggleState()
     {
-        TrySwitchState(fromBuffer: false);
+        TrySwitchState();
     }
 }

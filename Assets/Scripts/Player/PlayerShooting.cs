@@ -32,6 +32,7 @@ namespace Tether.Player
     {
         [Header("射擊點位與核心引用")]
         [SerializeField] private Transform muzzlePoint; // 槍口位置
+        [SerializeField] private SwitchManager switchManager;
         [SerializeField] private PartnerController partnerController;
         [SerializeField] private PlayerController playerController;
 
@@ -101,6 +102,8 @@ namespace Tether.Player
         private bool IsComboOnCooldown => CooldownManager.Instance != null
             && CooldownManager.Instance.IsOnCooldown(ComboCooldownKey);
 
+        private bool CanShootNow => Time.time >= nextShotAllowedTime && !IsComboOnCooldown;
+
         public bool IsFormationActive => isFormationActive;
         public FormationState CurrentFormationState => formationState;
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
@@ -117,6 +120,10 @@ namespace Tether.Player
             mainCamera = Camera.main;
             if (muzzlePoint == null) muzzlePoint = transform;
             playerCollider = GetComponent<Collider2D>();
+            if (switchManager == null)
+            {
+                switchManager = FindAnyObjectByType<SwitchManager>();
+            }
             if (playerController == null)
             {
                 playerController = GetComponent<PlayerController>();
@@ -225,6 +232,17 @@ namespace Tether.Player
             }
         }
 
+        private bool IsInDeployedMode()
+        {
+            if (switchManager == null) return true;
+            return switchManager.currentState != GameControlState.Recalled;
+        }
+
+        private bool IsPartnerDeployingOrExpanding()
+        {
+            return partnerController != null && (partnerController.IsBallFlying || partnerController.IsExpandingDeploy);
+        }
+
         private void Update()
         {
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
@@ -238,20 +256,59 @@ namespace Tether.Player
                 ExpireComboAndStartCooldown();
             }
 
+            if (!IsInDeployedMode())
+            {
+                if (formationState == FormationState.Ready)
+                {
+                    formationState = FormationState.Normal;
+                }
+                return;
+            }
+
+            if (IsPartnerDeployingOrExpanding())
+            {
+                return;
+            }
+
             // 0. 測試用快捷鍵：切換治療彈 (Heal) / 普攻彈 (Normal)
             HandleHealTestToggleInput();
 
-            // 1. 按下 R 鍵切換「普通狀態」<->「陣勢彈準備狀態」或收回場上唯一陣勢
+            // 1. 檢查是否有預輸入的左鍵射擊指令，在射擊間隔與連段冷卻結束後消耗
+            TryConsumeBufferedLeftClick();
+
+            // 2. 不可用模式下直接忽略 R 鍵；僅在可用模式下處理 R 鍵（不在冷卻中保留）
             HandleFormationToggleInput();
 
-            // 2. 按下滑鼠左鍵發射
-            if (Input.GetMouseButtonDown(0))
+            // 3. 統一由 PlayerShooting 處理 Deployed 下的左鍵射擊與右鍵操作
+            HandleDeployedShootingInputs();
+        }
+
+        private void HandleDeployedShootingInputs()
+        {
+            if (Input.GetMouseButton(0))
             {
-                Shoot();
+                Shoot(isFromBuffer: false);
             }
 
-            // 3. 檢查是否有冷卻結束後可消耗的緩衝指令
-            TryConsumeBufferedShootingCommand();
+            if (Input.GetMouseButtonDown(1))
+            {
+                HandleDeployedRightClick();
+            }
+        }
+
+        private void HandleDeployedRightClick()
+        {
+            // 僅在 Deployed 模式可用；Recalled 模式已在 CombatInputBuffer / Update 忽略
+            if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
+            {
+                return;
+            }
+
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.RightClick);
+            if (formationState == FormationState.Ready)
+            {
+                formationState = FormationState.Normal;
+            }
         }
 
         private void HandleHealTestToggleInput()
@@ -317,39 +374,51 @@ namespace Tether.Player
             comboCount = 0;
         }
 
-        private void TryConsumeBufferedShootingCommand()
+        private void TryConsumeBufferedLeftClick()
         {
             if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
+            if (!CanShootNow) return;
 
             BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
-            if (buffered.Type == CombatCommandType.FormationR && !IsFormationOnCooldown)
+            if (buffered.Type == CombatCommandType.LeftClick)
             {
                 if (CombatInputBuffer.Instance.TryConsumeBuffer(out _))
                 {
-                    ToggleFormationState();
+                    Shoot(isFromBuffer: true);
                 }
             }
         }
 
+        public bool TryTriggerBufferedLeftClickNow()
+        {
+            if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding() || !CanShootNow)
+            {
+                return false;
+            }
+
+            Shoot(isFromBuffer: true);
+            return true;
+        }
+
         private void HandleFormationToggleInput()
         {
-            if (Input.GetKeyDown(KeyCode.R))
+            if (!Input.GetKeyDown(KeyCode.R)) return;
+
+            // 不可用模式（Recalled 或夥伴放出/展開中）直接忽略，不存入緩衝
+            if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
-                CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
-
-                if (IsFormationOnCooldown)
-                {
-                    float remaining = FormationCooldownTimer;
-                    CombatInputBuffer.Instance?.StoreBuffer(
-                        new BufferedCommand(CombatCommandType.FormationR, Time.time),
-                        isCooldownBuffer: true
-                    );
-                    Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {remaining:F1} 秒，已保留指令！</color>");
-                    return;
-                }
-
-                ToggleFormationState();
+                return;
             }
+
+            if (IsFormationOnCooldown)
+            {
+                // 規格：R 不在冷卻中保留，冷卻中按下直接忽略或提示，不呼叫 StoreBuffer
+                Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {FormationCooldownTimer:F1} 秒（R 不保留冷卻緩衝）</color>");
+                return;
+            }
+
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
+            ToggleFormationState();
         }
 
         private void ToggleFormationState()
@@ -373,9 +442,12 @@ namespace Tether.Player
             }
         }
 
-        private void Shoot()
+        private void Shoot(bool isFromBuffer = false)
         {
-            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
+            if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
+            {
+                return;
+            }
 
             if (mainCamera == null) mainCamera = Camera.main;
             if (mainCamera == null) return;
@@ -386,16 +458,29 @@ namespace Tether.Player
 
             if (formationState == FormationState.Ready)
             {
-                ShootFormationBullet(shootDirection);
-                formationState = FormationState.Normal;
+                if (isFromBuffer || Input.GetMouseButtonDown(0))
+                {
+                    CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
+                    ShootFormationBullet(shootDirection);
+                    formationState = FormationState.Normal;
+                }
                 return;
             }
 
-            if (Time.time < nextShotAllowedTime || IsComboOnCooldown)
+            // 射擊間隔或連段冷卻中：保留左鍵預輸入（非冷卻緩衝）
+            if (!CanShootNow)
             {
+                if (!isFromBuffer && Input.GetMouseButtonDown(0))
+                {
+                    CombatInputBuffer.Instance?.StoreBuffer(
+                        new BufferedCommand(CombatCommandType.LeftClick, Time.time),
+                        isCooldownBuffer: false
+                    );
+                }
                 return;
             }
 
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
             nextShotAllowedTime = Time.time + shotInterval;
             ShootNormalBullet(shootDirection);
         }

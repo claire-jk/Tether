@@ -22,6 +22,12 @@ public class InventoryData : ScriptableObject
         "NM_Normal"
     };
 
+    [Header("後期解鎖能力旗標（上挑 / 下壓）")]
+    [Tooltip("後期解鎖：上挑（W + 左鍵）")]
+    [SerializeField] private bool upwardSlashUnlocked = false;
+    [Tooltip("後期解鎖：下壓（空中 S + 左鍵）")]
+    [SerializeField] private bool downwardDiveUnlocked = false;
+
     [Header("主線首領解鎖設定")]
     [Tooltip("擊敗老卡爾時解鎖的追憶或彈藥 ID（可留空或填寫多個）")]
     [SerializeField]
@@ -68,10 +74,13 @@ public class InventoryData : ScriptableObject
 
     public event Action<string> OnAmmoUnlocked;
     public event Action<string> OnRemembranceUnlocked;
+    public event Action OnAbilityUnlocksChanged;
     public event Action OnInventoryChanged;
 
     public IReadOnlyCollection<string> UnlockedAmmoIds => ammoSet;
     public IReadOnlyCollection<string> UnlockedRemembranceIds => remembranceSet;
+    public bool UpwardSlashUnlocked => upwardSlashUnlocked;
+    public bool DownwardDiveUnlocked => downwardDiveUnlocked;
 
     private void OnEnable()
     {
@@ -113,6 +122,9 @@ public class InventoryData : ScriptableObject
             if (AddAmmoInternal(ammoId, notify: true)) changed = true;
         }
 
+        if (UnlockUpwardSlash(notify: true)) changed = true;
+        if (UnlockDownwardDive(notify: true)) changed = true;
+
         if (changed)
         {
             SyncInspectorLists();
@@ -129,6 +141,8 @@ public class InventoryData : ScriptableObject
         remembranceSet.Clear();
         unlockedAmmoIds.Clear();
         unlockedRemembranceIds.Clear();
+        upwardSlashUnlocked = false;
+        downwardDiveUnlocked = false;
 
         foreach (string id in defaultUnlockedAmmoIds)
         {
@@ -141,6 +155,7 @@ public class InventoryData : ScriptableObject
         }
 
         SyncInspectorLists();
+        OnAbilityUnlocksChanged?.Invoke();
         OnInventoryChanged?.Invoke();
     }
 
@@ -199,6 +214,32 @@ public class InventoryData : ScriptableObject
         if (config == null) return false;
         string id = !string.IsNullOrWhiteSpace(config.remembranceId) ? config.remembranceId : config.name;
         return HasRemembrance(id);
+    }
+
+    public bool UnlockUpwardSlash(bool notify = true)
+    {
+        if (upwardSlashUnlocked) return false;
+        upwardSlashUnlocked = true;
+        if (notify)
+        {
+            Debug.Log("<color=green>[Inventory] 已解鎖後期招式：上挑（W + 左鍵）</color>");
+            OnAbilityUnlocksChanged?.Invoke();
+            OnInventoryChanged?.Invoke();
+        }
+        return true;
+    }
+
+    public bool UnlockDownwardDive(bool notify = true)
+    {
+        if (downwardDiveUnlocked) return false;
+        downwardDiveUnlocked = true;
+        if (notify)
+        {
+            Debug.Log("<color=green>[Inventory] 已解鎖後期招式：下壓（空中 S + 左鍵）</color>");
+            OnAbilityUnlocksChanged?.Invoke();
+            OnInventoryChanged?.Invoke();
+        }
+        return true;
     }
 
     public bool UnlockAmmo(string ammoId)
@@ -304,6 +345,13 @@ public class InventoryData : ScriptableObject
 
         unlockedRemembranceIds.Clear();
         unlockedRemembranceIds.AddRange(remembranceSet);
+    }
+
+    [ContextMenu("測試：解鎖上挑與下壓")]
+    private void ContextTestUnlockUpDownMoves()
+    {
+        UnlockUpwardSlash(notify: true);
+        UnlockDownwardDive(notify: true);
     }
 
     [ContextMenu("測試：擊敗老卡爾解鎖")]
