@@ -2,13 +2,17 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using Tether.Player;
 
 public class GameUIManager : MonoBehaviour
 {
+    public static GameUIManager Instance { get; private set; }
+
     private const string SwitchCooldownKey = "Switch_E";
+    private const float DpsWindowSeconds = 10f;
 
     [Serializable]
     public struct StatusEffectSpriteEntry
@@ -16,6 +20,21 @@ public class GameUIManager : MonoBehaviour
         public StatusEffectType effectType;
         public Sprite icon;
         public float maxDurationHint; // 可選：用於計算剩餘時間遮罩比例（若為 0 則預設 25s）
+    }
+
+    [Serializable]
+    public struct DamageSourceShare
+    {
+        public string sourceName;
+        public float damage;
+        public float percentage;
+    }
+
+    private struct DamageRecordEntry
+    {
+        public float timestamp;
+        public float amount;
+        public string source;
     }
 
     private sealed class StatusIconSlotView
@@ -98,10 +117,22 @@ public class GameUIManager : MonoBehaviour
     [SerializeField] private GameObject statusIconPrefab;
     [SerializeField] private List<StatusEffectSpriteEntry> statusEffectSprites = new List<StatusEffectSpriteEntry>();
 
+    [Header("傷害數字與 10s DPS 統計 UI")]
+    [Tooltip("放置浮動傷害數字的 Canvas 或容器（若留空會自動尋找或建立）")]
+    [SerializeField] private RectTransform damageNumberContainer;
+    [Tooltip("可選：自訂傷害數字 Prefab（含 Text 或 TextMeshProUGUI）")]
+    [SerializeField] private GameObject damageNumberPrefab;
+    [SerializeField] private float damageNumberFloatSpeed = 55f;
+    [SerializeField] private float damageNumberLifetime = 0.75f;
+    [SerializeField] private Text legacyDpsText;
+    [SerializeField] private Text legacyBreakdownText;
+
     [Header("顏色設定")]
     [SerializeField] private Color playerHPColor = Color.green;   // 共用血條顏色
     [SerializeField] private Color activeSlotHighlightColor = Color.white;
     [SerializeField] private Color inactiveSlotColor = new Color(0.75f, 0.75f, 0.75f, 0.85f);
+    [SerializeField] private Color normalDamageColor = new Color(1f, 0.95f, 0.3f, 1f);
+    [SerializeField] private Color statusDamageColor = new Color(0.85f, 0.45f, 1f, 1f);
 
     private bool hasCachedPortraitState = false;
     private bool lastDeployedState = false;
@@ -118,8 +149,25 @@ public class GameUIManager : MonoBehaviour
     private readonly Dictionary<StatusEffectType, StatusIconSlotView> activeStatusViews = new Dictionary<StatusEffectType, StatusIconSlotView>();
     private readonly List<StatusEffectType> statusKeysToRemove = new List<StatusEffectType>();
 
+    // 10 秒 DPS 與傷害來源佔比統計
+    private readonly Queue<DamageRecordEntry> recentDamageRecords = new Queue<DamageRecordEntry>();
+    private readonly Dictionary<string, float> sourceDamageTotals = new Dictionary<string, float>();
+    private readonly List<DamageSourceShare> cachedBreakdownList = new List<DamageSourceShare>();
+    private float totalDamage10Sec = 0f;
+
+    public float TotalDamage10Sec => totalDamage10Sec;
+    public float Dps10Sec => totalDamage10Sec / DpsWindowSeconds;
+    public IReadOnlyList<DamageSourceShare> DamageBreakdown10Sec => cachedBreakdownList;
+
     private void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+
         if (switchManager == null)
         {
             switchManager = FindAnyObjectByType<SwitchManager>();
@@ -137,9 +185,25 @@ public class GameUIManager : MonoBehaviour
             playerShooting = FindAnyObjectByType<PlayerShooting>();
         }
         ResolveStatusEffectSystem();
+        EnsureDamageNumberContainer();
 
         CacheQBarBasePosition();
         ResetQBarImmediate();
+    }
+
+    private void EnsureDamageNumberContainer()
+    {
+        if (damageNumberContainer != null) return;
+
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null)
+        {
+            canvas = FindAnyObjectByType<Canvas>();
+        }
+        if (canvas != null)
+        {
+            damageNumberContainer = canvas.GetComponent<RectTransform>();
+        }
     }
 
     private void ResolveStatusEffectSystem()
@@ -170,6 +234,11 @@ public class GameUIManager : MonoBehaviour
             CombatInputBuffer.Instance.OnActionInterrupted += HandleActionInterrupted;
         }
 
+        if (statusEffectSystem != null)
+        {
+            statusEffectSystem.OnStatusDamageTick += HandleStatusDamageTick;
+        }
+
         ResetQBarImmediate();
     }
 
@@ -178,6 +247,11 @@ public class GameUIManager : MonoBehaviour
         if (CombatInputBuffer.Instance != null)
         {
             CombatInputBuffer.Instance.OnActionInterrupted -= HandleActionInterrupted;
+        }
+
+        if (statusEffectSystem != null)
+        {
+            statusEffectSystem.OnStatusDamageTick -= HandleStatusDamageTick;
         }
 
         if (interruptRoutine != null)
@@ -189,6 +263,203 @@ public class GameUIManager : MonoBehaviour
         ClearAllStatusIconViews();
     }
 
+    private void HandleStatusDamageTick(float damage, StatusEffectType type, string source)
+    {
+        string label = string.IsNullOrWhiteSpace(source) ? type.ToString() : $"{type}({source})";
+        Vector3 worldPos = statusEffectSystem != null ? statusEffectSystem.transform.position : transform.position;
+        RecordDamageAndShowNumber(damage, label, worldPos, isStatusEffect: true);
+    }
+
+    /// <summary>
+    /// 記錄傷害到 10 秒視窗並顯示浮動傷害數字
+    /// </summary>
+    public void RecordDamageAndShowNumber(float damage, string source, Vector3 worldPosition, bool isStatusEffect = false)
+    {
+        if (damage <= 0f) return;
+
+        string cleanSource = string.IsNullOrWhiteSpace(source) ? "Unknown" : source;
+        recentDamageRecords.Enqueue(new DamageRecordEntry
+        {
+            timestamp = Time.time,
+            amount = damage,
+            source = cleanSource
+        });
+
+        Recalculate10SecDpsAndBreakdown();
+        SpawnDamageNumber(damage, worldPosition, isStatusEffect ? statusDamageColor : normalDamageColor);
+    }
+
+    public void ClearDpsStats()
+    {
+        recentDamageRecords.Clear();
+        sourceDamageTotals.Clear();
+        cachedBreakdownList.Clear();
+        totalDamage10Sec = 0f;
+        UpdateDpsTextsUI();
+    }
+
+    private void Recalculate10SecDpsAndBreakdown()
+    {
+        float cutoff = Time.time - DpsWindowSeconds;
+        while (recentDamageRecords.Count > 0 && recentDamageRecords.Peek().timestamp < cutoff)
+        {
+            recentDamageRecords.Dequeue();
+        }
+
+        sourceDamageTotals.Clear();
+        totalDamage10Sec = 0f;
+
+        foreach (DamageRecordEntry entry in recentDamageRecords)
+        {
+            totalDamage10Sec += entry.amount;
+            if (sourceDamageTotals.TryGetValue(entry.source, out float prev))
+            {
+                sourceDamageTotals[entry.source] = prev + entry.amount;
+            }
+            else
+            {
+                sourceDamageTotals[entry.source] = entry.amount;
+            }
+        }
+
+        cachedBreakdownList.Clear();
+        foreach (var kv in sourceDamageTotals)
+        {
+            float pct = totalDamage10Sec > 0.0001f ? (kv.Value / totalDamage10Sec) * 100f : 0f;
+            cachedBreakdownList.Add(new DamageSourceShare
+            {
+                sourceName = kv.Key,
+                damage = kv.Value,
+                percentage = pct
+            });
+        }
+
+        cachedBreakdownList.Sort((a, b) => b.damage.CompareTo(a.damage));
+        UpdateDpsTextsUI();
+    }
+
+    private void UpdateDpsTextsUI()
+    {
+        if (legacyDpsText != null)
+        {
+            legacyDpsText.text = $"10s DPS: {Dps10Sec:F1} (Total: {totalDamage10Sec:F0})";
+        }
+        if (legacyBreakdownText != null)
+        {
+            legacyBreakdownText.text = GetDamageBreakdownSummary();
+        }
+    }
+
+    public string GetDamageBreakdownSummary()
+    {
+        if (cachedBreakdownList.Count == 0 || totalDamage10Sec <= 0.0001f)
+        {
+            return "無傷害紀錄";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < cachedBreakdownList.Count; i++)
+        {
+            if (i > 0) sb.Append(" | ");
+            DamageSourceShare item = cachedBreakdownList[i];
+            sb.Append($"{item.sourceName}:{item.damage:F0}({item.percentage:F0}%)");
+        }
+        return sb.ToString();
+    }
+
+    public void SpawnDamageNumber(float amount, Vector3 worldPosition, Color color)
+    {
+        if (amount <= 0f) return;
+        EnsureDamageNumberContainer();
+        if (damageNumberContainer == null) return;
+
+        Camera cam = Camera.main;
+        Vector2 anchoredPos;
+        if (cam != null)
+        {
+            Vector3 screenPos = cam.WorldToScreenPoint(worldPosition + new Vector3(
+                UnityEngine.Random.Range(-0.25f, 0.25f),
+                0.8f,
+                0f
+            ));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                damageNumberContainer,
+                screenPos,
+                damageNumberContainer.GetComponentInParent<Canvas>()?.renderMode == RenderMode.ScreenSpaceOverlay ? null : cam,
+                out anchoredPos
+            );
+        }
+        else
+        {
+            anchoredPos = Vector2.zero;
+        }
+
+        GameObject go;
+        Text txt;
+        if (damageNumberPrefab != null)
+        {
+            go = Instantiate(damageNumberPrefab, damageNumberContainer);
+            txt = go.GetComponentInChildren<Text>(true);
+        }
+        else
+        {
+            go = new GameObject("DamageNumberPopup", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(damageNumberContainer, false);
+            txt = go.GetComponent<Text>();
+            Font defaultFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (defaultFont != null) txt.font = defaultFont;
+            txt.fontSize = 22;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.raycastTarget = false;
+        }
+
+        RectTransform rt = go.GetComponent<RectTransform>();
+        if (rt != null)
+        {
+            rt.anchoredPosition = anchoredPos;
+        }
+
+        if (txt != null)
+        {
+            txt.text = Mathf.RoundToInt(amount).ToString();
+            txt.color = color;
+        }
+
+        StartCoroutine(AnimateDamageNumberRoutine(go, rt, txt, color));
+    }
+
+    private IEnumerator AnimateDamageNumberRoutine(GameObject go, RectTransform rt, Text txt, Color baseColor)
+    {
+        float elapsed = 0f;
+        float duration = Mathf.Max(0.15f, damageNumberLifetime);
+        Vector2 startPos = rt != null ? rt.anchoredPosition : Vector2.zero;
+
+        while (elapsed < duration)
+        {
+            if (go == null) yield break;
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+
+            if (rt != null)
+            {
+                rt.anchoredPosition = startPos + new Vector2(0f, damageNumberFloatSpeed * elapsed);
+            }
+            if (txt != null)
+            {
+                Color c = baseColor;
+                c.a = Mathf.Lerp(1f, 0f, t);
+                txt.color = c;
+            }
+            yield return null;
+        }
+
+        if (go != null)
+        {
+            Destroy(go);
+        }
+    }
+
     private void Update()
     {
         UpdateDynamicHealthUI();
@@ -197,6 +468,11 @@ public class GameUIManager : MonoBehaviour
         UpdateAmmoSlotsUI();
         UpdateQCastAndInterruptUI();
         UpdateStatusEffectsUI();
+
+        if (recentDamageRecords.Count > 0)
+        {
+            Recalculate10SecDpsAndBreakdown();
+        }
     }
 
     /// <summary>

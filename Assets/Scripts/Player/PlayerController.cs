@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Tether.Boss;
-using UnityEditor.Search;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IDamageable
@@ -945,7 +944,8 @@ public class PlayerController : MonoBehaviour, IDamageable
                         sourceType: DamageSourceType.PlayerMelee,
                         attacker: gameObject,
                         hitDirection: hitDir,
-                        canBeParried: false
+                        canBeParried: false,
+                        hitPosition: col.ClosestPoint(transform.position)
                     );
                     CombatHitUtility.SendHit(targetRoot, hitInfo);
                 }
@@ -1020,10 +1020,12 @@ public class PlayerController : MonoBehaviour, IDamageable
             if (IsRecallInvincibleActive)
             {
                 Debug.Log($"<color=cyan>[Invincible] 收回無敵生效（剩餘 {recallInvincibleTimer:F2}s），免疫本次傷害！</color>");
+                DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=RecallInvincible,Damage={hitInfo.Damage:F1}");
             }
             else
             {
                 Debug.Log($"<color=cyan>[Invincible] 受擊無敵生效（剩餘 {damageInvincibleTimer:F2}s），免疫本次傷害與硬直！</color>");
+                DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=DamageInvincible,Damage={hitInfo.Damage:F1}");
             }
             return;
         }
@@ -1031,6 +1033,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (hitInfo.CanBeParried && switchManager != null && switchManager.IsParryActive)
         {
             Debug.Log("<color=cyan>[Parry!] 成功格擋敵方攻擊，免疫本次傷害與硬直！</color>");
+            DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=Parry,Damage={hitInfo.Damage:F1}");
             return;
         }
 
@@ -1043,6 +1046,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (IsInvincible)
         {
+            DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=Invincible,Damage={damage:F1}");
             return;
         }
 
@@ -1062,6 +1066,12 @@ public class PlayerController : MonoBehaviour, IDamageable
             blinkDimmed = true;
             SetSpriteAlpha(Mathf.Clamp01(blinkMinAlpha));
         }
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "PlayerTakeDamage",
+            $"Damage={damage:F1},CurrentHP={CurrentHealth:F1}/{MaxHealth:F1},Stun={stunToApply:F2}"
+        );
 
         Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{CurrentHealth}，啟動受擊無敵 {damageInvincibleDuration:F1}s</color>");
 
@@ -1098,6 +1108,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         SetSpriteAlpha(1f);
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "PlayerDeath", $"Player={gameObject.name},RemainingCharges={healthSystem?.CurrentHealCharges ?? 0}");
         Debug.Log("<color=red>[Player] 主角血量歸零，觸發死亡！</color>");
     }
 
@@ -1119,6 +1130,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.HealQ);
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "UseHealStart",
+            $"CurrentHP={CurrentHealth:F1}/{MaxHealth:F1},Charges={healthSystem.CurrentHealCharges}/{healthSystem.MaxHealCharges}"
+        );
         healCoroutine = StartCoroutine(HealRoutine());
     }
 
@@ -1151,6 +1167,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
         healTimer = 0f;
         isHealing = false;
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "UseHealCancelled", $"CurrentHP={CurrentHealth:F1}/{MaxHealth:F1}");
         Debug.Log("<color=yellow>[Player] 喝水動作被中斷！</color>");
     }
 

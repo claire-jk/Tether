@@ -80,8 +80,32 @@ public static class CombatHitUtility
         Debug.Log($"<color=orange>[CombatHit][{resultTag}] {detail}</color>");
     }
 
+    private static void LogDealDamage(GameObject target, CombatHitInfo hitInfo, string receiverMode)
+    {
+        if (hitInfo.Damage <= 0f) return;
+
+        string targetName = target != null ? target.name : "None";
+        string attackerName = hitInfo.Attacker != null ? hitInfo.Attacker.name : "None";
+        string detail =
+            $"AttackId={hitInfo.AttackId},Source={hitInfo.SourceType},Receiver={receiverMode}," +
+            $"Attacker={attackerName},Target={targetName},Damage={hitInfo.Damage:F1}," +
+            $"HitPos=({hitInfo.HitPosition.x:F2},{hitInfo.HitPosition.y:F2})";
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "DealDamage", detail);
+
+        if (hitInfo.SourceType != DamageSourceType.StatusEffect && GameUIManager.Instance != null)
+        {
+            GameUIManager.Instance.RecordDamageAndShowNumber(
+                hitInfo.Damage,
+                hitInfo.SourceType.ToString(),
+                hitInfo.HitPosition,
+                isStatusEffect: false
+            );
+        }
+    }
+
     /// <summary>
-    /// 統一命中發送入口：優先尋找 IDamageable，若尚未實作則安全退回舊版受擊方法，並記錄命中 Log
+    /// 統一命中發送入口：優先尋找 IDamageable，若尚未實作則安全退回舊版受擊方法，並記錄命中與造成傷害 Log
     /// </summary>
     public static bool SendHit(GameObject target, CombatHitInfo hitInfo)
     {
@@ -108,6 +132,7 @@ public static class CombatHitUtility
             }
             damageable.ApplyHit(hitInfo);
             LogHitSent(target, hitInfo, "IDamageable");
+            LogDealDamage(target, hitInfo, "IDamageable");
             return true;
         }
 
@@ -117,6 +142,7 @@ public static class CombatHitUtility
         {
             player.TakeDamageFromEnemy(hitInfo.Damage);
             LogHitSent(target, hitInfo, "LegacyPlayer");
+            LogDealDamage(target, hitInfo, "LegacyPlayer");
             return true;
         }
 
@@ -125,6 +151,7 @@ public static class CombatHitUtility
         {
             boss.TakeDamage(hitInfo.Damage);
             LogHitSent(target, hitInfo, "LegacyBoss");
+            LogDealDamage(target, hitInfo, "LegacyBoss");
             return true;
         }
 

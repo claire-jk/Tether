@@ -50,6 +50,7 @@ public class CooldownManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(key) || duration <= 0f) return;
         remainingCooldowns[key] = duration;
+        Debug.Log($"<color=cyan>[Cooldown] 啟動冷卻 Key={key}，時長={duration:F2}s</color>");
     }
 
     public bool IsOnCooldown(string key)

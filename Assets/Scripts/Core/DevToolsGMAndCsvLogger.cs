@@ -22,6 +22,12 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private KeyCode triggerButcherKey = KeyCode.F7;
     [SerializeField] private KeyCode triggerParryAndCounterKey = KeyCode.F8;
     [SerializeField] private KeyCode exportCsvKey = KeyCode.F9;
+    [SerializeField] private KeyCode resetCooldownsKey = KeyCode.F10;
+
+    [Header("01 GM 測試開關（無敵 / 無限回復 / 顯示判定框）")]
+    [SerializeField] private bool gmGodMode = false;
+    [SerializeField] private bool gmInfiniteHeal = false;
+    [SerializeField] private bool gmShowHitboxes = false;
 
     [Header("測試木樁設定")]
     [SerializeField] private GMTargetDummy activeDummy;
@@ -38,12 +44,16 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private float currentTimeScale = 1f;
     private float baseFixedDeltaTime = 0.02f;
     private Vector2 inputLogScrollPos = Vector2.zero;
-    private Rect gmPanelRect = new Rect(20f, 20f, 430f, 540f);
+    private Rect gmPanelRect = new Rect(20f, 20f, 460f, 650f);
 
     // 單場 Boss 戰紀錄狀態
     private bool isBossBattleActive = false;
     private string currentBossId = "FreeRoam";
     private float battleStartTime = 0f;
+
+    public bool IsGodModeEnabled => gmGodMode;
+    public bool IsInfiniteHealEnabled => gmInfiniteHeal;
+    public bool IsShowHitboxesEnabled => gmShowHitboxes;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private void Awake()
@@ -73,6 +83,12 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             CombatInputBuffer.Instance.OnActionInterrupted += HandleCombatInterrupted;
         }
+
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealChargesChanged += HandleHealChargesChangedForInfiniteHeal;
+            healthSystem.OnHealthChanged += HandleHealthChangedForInfiniteHeal;
+        }
     }
 
     private void OnDisable()
@@ -81,6 +97,12 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             CombatInputBuffer.Instance.OnActionInterrupted -= HandleCombatInterrupted;
         }
+
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealChargesChanged -= HandleHealChargesChangedForInfiniteHeal;
+            healthSystem.OnHealthChanged -= HandleHealthChangedForInfiniteHeal;
+        }
     }
 
     private void HandleCombatInterrupted(InterruptCause cause)
@@ -88,8 +110,31 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogInput($"Interrupt -> {cause}");
     }
 
+    private void HandleHealChargesChangedForInfiniteHeal(int current, int max)
+    {
+        if (!gmInfiniteHeal || healthSystem == null) return;
+        if (current < max)
+        {
+            healthSystem.ResetAtRestPoint();
+        }
+    }
+
+    private void HandleHealthChangedForInfiniteHeal(float current, float max)
+    {
+        if (!gmInfiniteHeal || healthSystem == null || healthSystem.IsDead) return;
+        if (current < max)
+        {
+            healthSystem.RequestHeal(new HealRequest(max - current, "GM_InfiniteHeal", gameObject));
+        }
+    }
+
     private void Update()
     {
+        if (gmGodMode && healthSystem != null && !healthSystem.IsDead && healthSystem.CurrentHealth < healthSystem.MaxHealth)
+        {
+            healthSystem.RequestHeal(new HealRequest(healthSystem.MaxHealth - healthSystem.CurrentHealth, "GM_GodMode", gameObject));
+        }
+
         if (Input.GetKeyDown(toggleGmPanelKey))
         {
             showGmPanel = !showGmPanel;
@@ -129,6 +174,65 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             ExportCsvLog();
         }
+
+        if (Input.GetKeyDown(resetCooldownsKey))
+        {
+            GM_ResetAllCooldowns();
+        }
+    }
+
+    public void GM_SetGodMode(bool enabled)
+    {
+        gmGodMode = enabled;
+        if (gmGodMode && healthSystem != null && !healthSystem.IsDead && healthSystem.CurrentHealth < healthSystem.MaxHealth)
+        {
+            healthSystem.RequestHeal(new HealRequest(healthSystem.MaxHealth - healthSystem.CurrentHealth, "GM_GodMode", gameObject));
+        }
+        LogEvent("GM", "SetGodMode", $"Enabled={gmGodMode}");
+        LogInput($"GM GodMode -> {(gmGodMode ? "ON" : "OFF")}");
+    }
+
+    public void GM_SetInfiniteHeal(bool enabled)
+    {
+        gmInfiniteHeal = enabled;
+        if (gmInfiniteHeal)
+        {
+            GM_RefillHealthAndCharges();
+        }
+        LogEvent("GM", "SetInfiniteHeal", $"Enabled={gmInfiniteHeal}");
+        LogInput($"GM InfiniteHeal -> {(gmInfiniteHeal ? "ON" : "OFF")}");
+    }
+
+    public void GM_RefillHealthAndCharges()
+    {
+        if (healthSystem != null)
+        {
+            healthSystem.ResetAtRestPoint();
+        }
+        LogEvent("GM", "RefillHealthAndCharges", "Refilled HP and heal charges");
+        LogInput("GM Refill HP & Charges");
+    }
+
+    public void GM_SetShowHitboxes(bool enabled)
+    {
+        gmShowHitboxes = enabled;
+        LogEvent("GM", "SetShowHitboxes", $"Enabled={gmShowHitboxes}");
+        LogInput($"GM Hitboxes -> {(gmShowHitboxes ? "ON" : "OFF")}");
+    }
+
+    public void GM_ResetAllCooldowns()
+    {
+        if (CooldownManager.Instance != null)
+        {
+            CooldownManager.Instance.ResetAllCooldowns();
+        }
+        if (playerShooting != null)
+        {
+            playerShooting.ResetCombo();
+        }
+        LogEvent("GM", "ResetAllCooldowns", "All cooldowns cleared");
+        LogInput("GM Reset All Cooldowns");
+        Debug.Log("<color=cyan>[GM] 所有冷卻已歸零！</color>");
     }
 
     /// <summary>
@@ -253,13 +357,123 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     private void OnGUI()
     {
+        if (gmShowHitboxes)
+        {
+            DrawRuntimeHitboxOverlays();
+        }
+
         if (!showGmPanel) return;
         gmPanelRect = GUI.Window(9527, gmPanelRect, DrawGmWindow, $"GM 測試面板 (` / ~ 開關) | Boss:{currentBossId}");
+    }
+
+    private void DrawRuntimeHitboxOverlays()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        Color prevColor = GUI.color;
+        GUI.color = new Color(0.2f, 1f, 0.4f, 0.9f);
+
+        if (playerController != null)
+        {
+            DrawWorldCircleOnScreen(cam, playerController.transform.position, 0.75f, "DashHit");
+            Collider2D pCol = playerController.GetComponent<Collider2D>();
+            if (pCol != null)
+            {
+                DrawWorldBoundsOnScreen(cam, pCol.bounds, "Player");
+            }
+        }
+
+        if (activeDummy != null)
+        {
+            Collider2D dCol = activeDummy.GetComponent<Collider2D>();
+            if (dCol != null)
+            {
+                GUI.color = new Color(1f, 0.45f, 0.2f, 0.9f);
+                DrawWorldBoundsOnScreen(cam, dCol.bounds, "Dummy");
+            }
+        }
+
+        GUI.color = prevColor;
+    }
+
+    private void DrawWorldBoundsOnScreen(Camera cam, Bounds bounds, string label)
+    {
+        Vector3 minScreen = cam.WorldToScreenPoint(bounds.min);
+        Vector3 maxScreen = cam.WorldToScreenPoint(bounds.max);
+        if (minScreen.z < 0f && maxScreen.z < 0f) return;
+
+        float x = Mathf.Min(minScreen.x, maxScreen.x);
+        float y = Screen.height - Mathf.Max(minScreen.y, maxScreen.y);
+        float w = Mathf.Abs(maxScreen.x - minScreen.x);
+        float h = Mathf.Abs(maxScreen.y - minScreen.y);
+
+        GUI.Box(new Rect(x, y, w, h), GUIContent.none);
+        GUI.Label(new Rect(x + 2f, y - 18f, 120f, 18f), label);
+    }
+
+    private void DrawWorldCircleOnScreen(Camera cam, Vector3 worldCenter, float radius, string label)
+    {
+        Vector3 centerScreen = cam.WorldToScreenPoint(worldCenter);
+        Vector3 edgeScreen = cam.WorldToScreenPoint(worldCenter + Vector3.right * radius);
+        if (centerScreen.z < 0f) return;
+
+        float r = Mathf.Abs(edgeScreen.x - centerScreen.x);
+        float y = Screen.height - centerScreen.y;
+        GUI.Box(new Rect(centerScreen.x - r, y - r, r * 2f, r * 2f), GUIContent.none);
+        GUI.Label(new Rect(centerScreen.x - r, y - r - 18f, 120f, 18f), $"{label} r={radius:F1}");
+    }
+
+    private void OnDrawGizmos()
+    {
+        if (!gmShowHitboxes) return;
+
+        if (playerController != null)
+        {
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(playerController.transform.position, 0.75f);
+        }
+
+        if (activeDummy != null)
+        {
+            Collider2D col = activeDummy.GetComponent<Collider2D>();
+            if (col != null)
+            {
+                Gizmos.color = new Color(1f, 0.45f, 0.2f, 0.9f);
+                Gizmos.DrawWireCube(col.bounds.center, col.bounds.size);
+            }
+        }
     }
 
     private void DrawGmWindow(int windowId)
     {
         GUILayout.BeginVertical();
+
+        // 0. 01 戰鬥測試開關（無敵 / 無限回復 / 顯示判定框 / 冷卻歸零）
+        GUILayout.Label("01 戰鬥測試開關");
+        GUILayout.BeginHorizontal();
+        bool nextGod = GUILayout.Toggle(gmGodMode, "無敵", "Button");
+        if (nextGod != gmGodMode) GM_SetGodMode(nextGod);
+
+        bool nextInfHeal = GUILayout.Toggle(gmInfiniteHeal, "無限回復", "Button");
+        if (nextInfHeal != gmInfiniteHeal) GM_SetInfiniteHeal(nextInfHeal);
+
+        bool nextHitbox = GUILayout.Toggle(gmShowHitboxes, "顯示判定框", "Button");
+        if (nextHitbox != gmShowHitboxes) GM_SetShowHitboxes(nextHitbox);
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("冷卻歸零 (F10)"))
+        {
+            GM_ResetAllCooldowns();
+        }
+        if (GUILayout.Button("一鍵補滿血＆次數"))
+        {
+            GM_RefillHealthAndCharges();
+        }
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6f);
 
         // 1. 時間倍率
         GUILayout.Label($"時間倍率（目前：{currentTimeScale:0.##}x）");
@@ -269,10 +483,10 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (GUILayout.Button("1x")) SetTimeScale(1f);
         GUILayout.EndHorizontal();
 
-        GUILayout.Space(8f);
+        GUILayout.Space(6f);
 
-        // 2. 測試木樁與 DPS
-        GUILayout.Label("測試木樁（傷害與 DPS）");
+        // 2. 測試木樁與 DPS（10 秒視窗 + 來源佔比）
+        GUILayout.Label("測試木樁與 10s DPS 統計");
         GUILayout.BeginHorizontal();
         if (GUILayout.Button(activeDummy == null ? "生成木樁" : "重設木樁"))
         {
@@ -281,20 +495,23 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (activeDummy != null && GUILayout.Button("歸零傷害統計"))
         {
             activeDummy.ResetStats();
-            LogInput("Dummy Stats Cleared");
+            GameUIManager.Instance?.ClearDpsStats();
+            LogInput("Dummy & DPS Stats Cleared");
         }
         GUILayout.EndHorizontal();
 
         if (activeDummy != null)
         {
-            GUILayout.Label($"累計傷害：{activeDummy.TotalDamage:F1}  |  命中次數：{activeDummy.HitCount}  |  DPS：{activeDummy.CurrentDps:F1}");
-        }
-        else
-        {
-            GUILayout.Label("尚未生成或綁定木樁");
+            GUILayout.Label($"累計傷害：{activeDummy.TotalDamage:F1}  |  命中：{activeDummy.HitCount}  |  木樁DPS：{activeDummy.CurrentDps:F1}");
         }
 
-        GUILayout.Space(8f);
+        if (GameUIManager.Instance != null)
+        {
+            GUILayout.Label($"10s DPS：{GameUIManager.Instance.Dps10Sec:F1}  |  10s 總傷：{GameUIManager.Instance.TotalDamage10Sec:F1}");
+            GUILayout.Label($"來源佔比：{GameUIManager.Instance.GetDamageBreakdownSummary()}");
+        }
+
+        GUILayout.Space(6f);
 
         // 3. 常用快捷操作與 CSV 匯出
         GUILayout.BeginHorizontal();
@@ -311,11 +528,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         }
         GUILayout.EndHorizontal();
 
-        GUILayout.Space(8f);
+        GUILayout.Space(6f);
 
         // 4. 輸入紀錄顯示
         GUILayout.Label($"輸入紀錄（最近 {recentInputLogs.Count}/{maxInputLogLines} 筆）");
-        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(210f));
+        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(180f));
         for (int i = 0; i < recentInputLogs.Count; i++)
         {
             GUILayout.Label(recentInputLogs[i]);
@@ -377,6 +594,14 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    public bool IsGodModeEnabled => false;
+    public bool IsInfiniteHealEnabled => false;
+    public bool IsShowHitboxesEnabled => false;
+    public void GM_SetGodMode(bool enabled) { }
+    public void GM_SetInfiniteHeal(bool enabled) { }
+    public void GM_RefillHealthAndCharges() { }
+    public void GM_SetShowHitboxes(bool enabled) { }
+    public void GM_ResetAllCooldowns() { }
     public void BeginBossBattle(string bossId) { }
     public string EndBossBattle(string reason, bool autoExport = true) => string.Empty;
     public void LogInput(string message) { }

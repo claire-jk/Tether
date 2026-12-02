@@ -1223,10 +1223,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4ca7c38f403c0d4e9982b7f82a4ac0f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StatusEffectSystem
-  mourningMaxStacks: 5
-  mourningDuration: 25
-  mourningTickInterval: 1
-  mourningDamagePerStackPerSecond: 20
+  mourningDefinition:
+    EffectId: MourningMark
+    Type: 0
+    Duration: 25
+    MaxStacks: 5
+    StackRule: 1
+    TickInterval: 1
+    DamagePerStackPerTick: 20
+    PoiseDamagePerStackPerTick: 2
+  customDefinitions: []
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -2861,9 +2867,6 @@ MonoBehaviour:
   rushDuration: 0.5
   recallSpeed: 30
   parryWindowDuration: 0.3
-  maxHealth: 100
-  currentHealth: 0
-  isDisabled: 0
 --- !u!1 &588982933
 GameObject:
   m_ObjectHideFlags: 0
@@ -4797,7 +4800,6 @@ MonoBehaviour:
   - {fileID: 1552389338}
   normalBulletIcon: {fileID: -646468516051272358, guid: 0a16eaf56f4e1844e9deef2da32c7b10, type: 3}
   formationBulletIcon: {fileID: 7558125913315494130, guid: 694e25e8958e707468d2e128705c50bc, type: 3}
-  healBulletIcon: {fileID: 5015662644104728362, guid: 3a45ceb8571e8624289d8dcb8713047d, type: 3}
   qCastBarRoot: {fileID: 521197813}
   qCastProgressSlider: {fileID: 1584955871}
   qCastFillImage: {fileID: 1844812702}
@@ -4813,8 +4815,6 @@ MonoBehaviour:
     icon: {fileID: -807642776015301664, guid: a8f5406b347cf8e4bb906effc86dbf37, type: 3}
     maxDurationHint: 25
   playerHPColor: {r: 0, g: 1, b: 0, a: 1}
-  partnerHPColor: {r: 0, g: 1, b: 1, a: 1}
-  disabledColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   activeSlotHighlightColor: {r: 1, g: 1, b: 1, a: 1}
   inactiveSlotColor: {r: 0.75, g: 0.75, b: 0.75, a: 0.85}
 --- !u!4 &1040324410
@@ -7004,17 +7004,31 @@ MonoBehaviour:
   fireRange: 50
   normalDamage: 15
   normalPoiseDamage: 8
-  healAmount: 20
+  useIntegerDamageRange: 1
+  damageRangeMin: 12
+  damageRangeMax: 18
+  markBulletAdditiveBonus: 5
   hitLayers:
     serializedVersion: 2
     m_Bits: 256
-  enableHealTestKey: 1
-  healTestKey: 104
   activeFunctionalBullet: 0
   projectileBulletPrefab: {fileID: 0}
   explosiveRadius: 2.5
   explosiveDamageMultiplier: 1.4
   homingTurnSpeedDegPerSec: 360
+  functionalBulletCooldowns:
+  - bulletType: 1
+    cooldownDuration: 1.5
+  - bulletType: 2
+    cooldownDuration: 1.5
+  - bulletType: 3
+    cooldownDuration: 1.5
+  - bulletType: 4
+    cooldownDuration: 1.5
+  - bulletType: 5
+    cooldownDuration: 1.5
+  - bulletType: 6
+    cooldownDuration: 1.5
   formationPrefab: {fileID: 5116040381919507593, guid: c28cdab0e347c8742a55c38eb92348a6, type: 3}
   formationBulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
   selectedFormationEffect: 0
@@ -7033,10 +7047,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d4ca7c38f403c0d4e9982b7f82a4ac0f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StatusEffectSystem
-  mourningMaxStacks: 5
-  mourningDuration: 25
-  mourningTickInterval: 1
-  mourningDamagePerStackPerSecond: 20
+  mourningDefinition:
+    EffectId: MourningMark
+    Type: 0
+    Duration: 25
+    MaxStacks: 5
+    StackRule: 1
+    TickInterval: 1
+    DamagePerStackPerTick: 20
+    PoiseDamagePerStackPerTick: 2
+  customDefinitions: []
 --- !u!114 &1763313306
 MonoBehaviour:
   m_ObjectHideFlags: 0

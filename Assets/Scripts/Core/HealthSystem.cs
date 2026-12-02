@@ -66,12 +66,26 @@ public class HealthSystem : MonoBehaviour, IHealReceiver
     {
         if (isDead || amount <= 0f) return;
 
+        float prevHealth = currentHealth;
         currentHealth = Mathf.Max(0f, currentHealth - amount);
+        float actualDamage = Mathf.Max(0f, prevHealth - currentHealth);
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "TakeDamage",
+            $"Target={gameObject.name},Damage={actualDamage:F1},CurrentHP={currentHealth:F1}/{maxHealth:F1}"
+        );
+
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
         if (currentHealth <= 0f)
         {
             isDead = true;
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "01_Log",
+                "Death",
+                $"Target={gameObject.name},FinalHP={currentHealth:F1}/{maxHealth:F1}"
+            );
             OnDied?.Invoke();
         }
     }
@@ -145,6 +159,14 @@ public class HealthSystem : MonoBehaviour, IHealReceiver
             MaxHealth = maxHealth,
             IsFullHealth = currentHealth >= maxHealth
         };
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "UseHeal",
+            $"Target={gameObject.name},Source={source},Requested={clampedRequest:F1}," +
+            $"ActualHealed={actualHealed:F1},Overflow={overflowAmount:F1}," +
+            $"CurrentHP={currentHealth:F1}/{maxHealth:F1},RemainingCharges={currentHealCharges}/{maxHealCharges}"
+        );
 
         OnHealApplied?.Invoke(result, source);
         return result;
