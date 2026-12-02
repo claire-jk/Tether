@@ -1,7 +1,38 @@
 using System;
 using UnityEngine;
 
-public class HealthSystem : MonoBehaviour
+public struct HealRequest
+{
+    public float Amount;
+    public string Source;
+    public GameObject RequestedBy;
+
+    public HealRequest(float amount, string source = "HealField", GameObject requestedBy = null)
+    {
+        Amount = amount;
+        Source = string.IsNullOrWhiteSpace(source) ? "UnknownHeal" : source;
+        RequestedBy = requestedBy;
+    }
+}
+
+public struct HealResult
+{
+    public bool Accepted;
+    public float RequestedAmount;
+    public float ActualHealed;
+    public float OverflowAmount;
+    public float CurrentHealth;
+    public float MaxHealth;
+    public bool IsFullHealth;
+}
+
+public interface IHealReceiver
+{
+    bool CanReceiveHeal { get; }
+    HealResult RequestHeal(HealRequest request);
+}
+
+public class HealthSystem : MonoBehaviour, IHealReceiver
 {
     [Header("01 戰鬥基礎規則：血量與 Q 回復")]
     [SerializeField] private float maxHealth = 100f;
@@ -17,9 +48,11 @@ public class HealthSystem : MonoBehaviour
     public int MaxHealCharges => maxHealCharges;
     public int CurrentHealCharges => currentHealCharges;
     public bool IsDead => isDead;
+    public bool CanReceiveHeal => !isDead;
 
     public event Action<float, float> OnHealthChanged;           // (current, max)
     public event Action<int, int> OnHealChargesChanged;          // (current, max)
+    public event Action<HealResult, string> OnHealApplied;       // (result, source)
     public event Action OnDied;
 
     private void Awake()
@@ -43,27 +76,78 @@ public class HealthSystem : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 1.3 Q 回復：只要未死亡且仍有回復次數即可執行（滿血時照常讀條、扣次數、溢出無效）
+    /// </summary>
     public bool CanHeal()
     {
-        return !isDead && currentHealCharges > 0 && currentHealth < maxHealth;
+        return !isDead && currentHealCharges > 0;
     }
 
     /// <summary>
-    /// Q 讀條順利完成時呼叫：扣除 1 次並恢復 40% 最大血量
+    /// Q 讀條順利完成時呼叫：扣除 1 次回復次數並嘗試恢復百分比最大血量（溢出無效）
     /// </summary>
     public float CompleteHealCharge()
     {
         if (!CanHeal()) return 0f;
 
         currentHealCharges = Mathf.Max(0, currentHealCharges - 1);
-        float healAmount = maxHealth * healPercentOfMax;
-        float prevHealth = currentHealth;
-        currentHealth = Mathf.Min(maxHealth, currentHealth + healAmount);
-
         OnHealChargesChanged?.Invoke(currentHealCharges, maxHealCharges);
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
-        return currentHealth - prevHealth;
+        float rawHealAmount = Mathf.Max(0f, maxHealth * healPercentOfMax);
+        HealResult result = ApplyHealInternal(rawHealAmount, "HealQ");
+        return result.ActualHealed;
+    }
+
+    /// <summary>
+    /// 供醫療陣等外部系統呼叫的「回復請求」介面（不扣除 Q 回復次數，溢出無效）
+    /// </summary>
+    public HealResult RequestHeal(HealRequest request)
+    {
+        if (isDead || request.Amount <= 0f)
+        {
+            return new HealResult
+            {
+                Accepted = false,
+                RequestedAmount = Mathf.Max(0f, request.Amount),
+                ActualHealed = 0f,
+                OverflowAmount = Mathf.Max(0f, request.Amount),
+                CurrentHealth = currentHealth,
+                MaxHealth = maxHealth,
+                IsFullHealth = currentHealth >= maxHealth
+            };
+        }
+
+        return ApplyHealInternal(request.Amount, request.Source);
+    }
+
+    private HealResult ApplyHealInternal(float amount, string source)
+    {
+        float clampedRequest = Mathf.Max(0f, amount);
+        float prevHealth = currentHealth;
+        float missingHealth = Mathf.Max(0f, maxHealth - prevHealth);
+        float actualHealed = Mathf.Min(missingHealth, clampedRequest);
+        float overflowAmount = Mathf.Max(0f, clampedRequest - actualHealed);
+
+        if (actualHealed > 0f)
+        {
+            currentHealth = Mathf.Min(maxHealth, prevHealth + actualHealed);
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        }
+
+        HealResult result = new HealResult
+        {
+            Accepted = true,
+            RequestedAmount = clampedRequest,
+            ActualHealed = actualHealed,
+            OverflowAmount = overflowAmount,
+            CurrentHealth = currentHealth,
+            MaxHealth = maxHealth,
+            IsFullHealth = currentHealth >= maxHealth
+        };
+
+        OnHealApplied?.Invoke(result, source);
+        return result;
     }
 
     /// <summary>

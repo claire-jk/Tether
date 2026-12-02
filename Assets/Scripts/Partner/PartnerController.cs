@@ -138,10 +138,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     private float parryTimer = 0f;
     private bool isParrying = false;
 
-    [Header("血量與停機規則")]
-    [SerializeField] private float maxHealth = 100f;
-    [SerializeField] private float currentHealth;
-    [SerializeField] private bool isDisabled = false;
     private bool isInvincible = false;
 
     private SpriteRenderer spriteRenderer;
@@ -150,10 +146,10 @@ public class PartnerController : MonoBehaviour, IDamageable
     private bool isFacingRight = true;
     private bool isAttacking = false;
 
-    public bool IsDisabled => isDisabled;
-    public bool IsAlive => !isDisabled && (playerController == null || playerController.IsAlive);
-    public float CurrentHealth => currentHealth;
-    public float MaxHealth => maxHealth;
+    public bool IsDisabled => false;
+    public bool IsAlive => playerController == null || playerController.IsAlive;
+    public float CurrentHealth => playerController != null ? playerController.CurrentHealth : 100f;
+    public float MaxHealth => playerController != null ? playerController.MaxHealth : 100f;
     public bool IsParrying => isParrying;
     public bool IsBallFlying => isBallFlying;
     public bool IsExpandingDeploy => isExpandingDeploy;
@@ -178,7 +174,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         spriteRenderer = GetComponent<SpriteRenderer>();
         partnerCollider = GetComponent<Collider2D>();
         rb = GetComponent<Rigidbody2D>();
-        currentHealth = maxHealth;
 
         if (playerTransform == null)
         {
@@ -286,8 +281,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     /// </summary>
     private void HandlePartnerRecalledEvent()
     {
-        if (isDisabled) return;
-
         pursuitTriggeredInCurrentRecall = false;
         Transform recallTarget = currentTarget;
 
@@ -343,8 +336,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private bool TryTriggerButcherChunksOnRecall(Transform targetBeforeRecall, RemembranceConfig remConfig)
     {
-        if (isDisabled) return false;
-
         int count = remConfig != null && remConfig.chunkCount > 0 ? remConfig.chunkCount : butcherChunkCount;
         float dmg = remConfig != null && remConfig.recallEffect == RemembranceRecallEffectType.FireChunks && remConfig.recallEffectParam > 0f
             ? remConfig.recallEffectParam
@@ -414,8 +405,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         for (int i = 0; i < total; i++)
         {
-            if (isDisabled) yield break;
-
             Transform activeTarget = ResolveChunkTarget(targetBeforeRecall);
             Vector2 spreadDir = Quaternion.Euler(0f, 0f, (i - (total - 1) * 0.5f) * 18f) * (isFacingRight ? Vector2.right : Vector2.left);
             Vector3 spawnPos = transform.position + (Vector3)(spreadDir * 0.6f);
@@ -458,8 +447,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void BeginDeployedBallFlight(float flySpeed = -1f, float flyDuration = -1f)
     {
-        if (isDisabled) return;
-
         isControllingPartner = false;
         isRecalling = false;
         isExpandingDeploy = false;
@@ -496,8 +483,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void CompleteDeployExpansion()
     {
-        if (isDisabled) return;
-
         isBallFlying = false;
         isExpandingDeploy = false;
 
@@ -595,7 +580,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void TriggerRushToBoss()
     {
-        if (bossTransform != null && !isDisabled && !IsTargetExcluded(bossTransform))
+        if (bossTransform != null && !IsTargetExcluded(bossTransform))
         {
             float dist = Vector2.Distance(transform.position, bossTransform.position);
             bool blocked = Physics2D.Linecast(transform.position, bossTransform.position, obstacleLayer);
@@ -612,7 +597,6 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void StartRecalling()
     {
-        if (isDisabled) return;
         EnterRecalledState(immediate: false);
     }
 
@@ -761,13 +745,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (isDisabled)
-        {
-            SetPartnerActive(false);
-            if (switchManager != null) lastControlState = switchManager.currentState;
-            return;
-        }
-
         if (butcherTriggerKey != KeyCode.None && Input.GetKeyDown(butcherTriggerKey))
         {
             TryTriggerButcherChunks();
@@ -840,7 +817,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             }
 
             isRushing = false;
-            HandleRecalledRegen();
 
             if (isRecalling)
             {
@@ -862,7 +838,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (switchManager != null && switchManager.currentState == GameControlState.Recalled && !isDisabled && !isRecalling)
+        if (switchManager != null && switchManager.currentState == GameControlState.Recalled && !isRecalling)
         {
             HandleDefenseMovementFixed();
         }
@@ -1221,7 +1197,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void TriggerCoopAttack()
     {
-        if (switchManager == null || switchManager.currentState != GameControlState.Deployed || isDisabled)
+        if (switchManager == null || switchManager.currentState != GameControlState.Deployed)
             return;
 
         if (isBallFlying || isExpandingDeploy || isPursuitDashing)
@@ -1235,7 +1211,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void ConsumeQueuedPursuitIfReady()
     {
-        if (queuedPursuitCount > 0 && !isPursuitDashing && !isBallFlying && !isExpandingDeploy && !isDisabled)
+        if (queuedPursuitCount > 0 && !isPursuitDashing && !isBallFlying && !isExpandingDeploy)
         {
             if (switchManager == null || switchManager.currentState == GameControlState.Deployed)
             {
@@ -1381,16 +1357,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region 收回狀態自然回血與召回移動
-
-    private void HandleRecalledRegen()
-    {
-        if (currentHealth < maxHealth && !isDisabled)
-        {
-            float regenAmount = maxHealth * 0.02f;
-            currentHealth = Mathf.Min(maxHealth, currentHealth + regenAmount);
-        }
-    }
+    #region 收回與召回移動
 
     private void HandleRecallMovement()
     {
@@ -1437,29 +1404,17 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region 血量管理、修復與停機機制
-
-    public void RepairHealth(float amount)
-    {
-        if (isDisabled)
-        {
-            currentHealth += amount;
-            if (currentHealth >= maxHealth)
-            {
-                currentHealth = maxHealth;
-                isDisabled = false;
-                if (spriteRenderer != null) spriteRenderer.color = Color.white;
-            }
-        }
-        else
-        {
-            currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
-        }
-    }
+    #region 單一血條受擊與招架處理
 
     public void ApplyHit(CombatHitInfo hitInfo)
     {
         if (!IsAlive) return;
+
+        // 攻擊模式（放出狀態）完全不受傷，也不轉嫁傷害給主角
+        if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
+        {
+            return;
+        }
 
         if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
         {
@@ -1487,6 +1442,12 @@ public class PartnerController : MonoBehaviour, IDamageable
     private void TakeDamage(float amount, float customStunDuration)
     {
         if (!IsAlive || isInvincible) return;
+
+        // 攻擊模式（放出狀態）完全不受傷，也不轉嫁傷害給主角
+        if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
+        {
+            return;
+        }
 
         if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
         {
@@ -1526,24 +1487,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         isInvincible = true;
         yield return new WaitForEndOfFrame();
         isInvincible = false;
-    }
-
-    private void DisablePartner()
-    {
-        isDisabled = true;
-        currentHealth = 0f;
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.color = Color.gray;
-        }
-
-        SetPartnerActive(false);
-
-        if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
-        {
-            switchManager.ToggleState();
-        }
     }
 
     #endregion

@@ -12,6 +12,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private PartnerController partnerController;
     [SerializeField] private Transform partnerTransform;
     [SerializeField] private HealthSystem healthSystem;
+    [SerializeField] private SpriteRenderer playerSpriteRenderer;
 
     [Header("06 配置系統與休息點限制")]
     [SerializeField] private LoadoutConfig activeLoadout;
@@ -21,13 +22,20 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float defaultRecallInvincibleTime = 0.2f; // 06 收回無敵預設秒數（由追憶配置覆寫）
     [SerializeField] private bool gmBypassRestPointAndUnlock = false; // 開發版 GM 測試用：允許隨處換裝與忽略未解鎖限制
 
+    [Header("1.1 受擊無敵與閃爍表現")]
+    [SerializeField] private float damageInvincibleDuration = 1.0f;   // 受擊無敵時間（預設 1 秒）
+    [SerializeField] private float invincibleBlinkInterval = 0.08f;   // 無敵閃爍間隔（秒）
+    [SerializeField] private float blinkMinAlpha = 0.25f;             // 閃爍時的最低透明度
+
     public bool IsAtRestPoint => gmBypassRestPointAndUnlock || (restPointProviderBehaviour is IRestPointProvider provider
         ? provider.IsAtRestPoint
         : isAtRestPoint);
 
     public LoadoutConfig ActiveLoadout => activeLoadout;
     public InventoryData Inventory => inventoryData;
+    public bool IsDamageInvincible => damageInvincibleTimer > 0f;
     public bool IsRecallInvincibleActive => recallInvincibleTimer > 0f;
+    public bool IsInvincible => IsDamageInvincible || IsRecallInvincibleActive;
     public bool HasUpwardSlashUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.UpwardSlashUnlocked);
     public bool HasDownwardDiveUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.DownwardDiveUnlocked);
 
@@ -84,13 +92,16 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private KeyCode parryKey = KeyCode.F;
     private bool isAimingThrow = false;
 
-    // 喝水、受擊硬直、收回無敵與操控交接狀態變數
+    // 喝水、受擊硬直、無敵計時與操控交接狀態變數
     [SerializeField] private float healDuration = 2.0f;
     private bool isHealing = false;
     private float healTimer = 0f;
     private bool isPartnerControlling = false;
     private float hitStunTimer = 0f;
     private float recallInvincibleTimer = 0f;
+    private float damageInvincibleTimer = 0f;
+    private float blinkTimer = 0f;
+    private bool blinkDimmed = false;
     private Coroutine healCoroutine;
 
     private const string DashCooldownKey = "Player_Dash";
@@ -150,6 +161,14 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             partnerController = partnerTransform.GetComponent<PartnerController>();
         }
+        if (playerSpriteRenderer == null)
+        {
+            playerSpriteRenderer = GetComponent<SpriteRenderer>();
+            if (playerSpriteRenderer == null)
+            {
+                playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+        }
     }
 
     private void Start()
@@ -198,6 +217,10 @@ public class PlayerController : MonoBehaviour, IDamageable
             switchManager.OnPartnerRecalled -= HandlePartnerRecalledControl;
             switchManager.OnPartnerDeployedStarted -= HandlePartnerDeployedControl;
         }
+
+        SetSpriteAlpha(1f);
+        blinkDimmed = false;
+        blinkTimer = 0f;
     }
 
     public bool IsToolUnlocked(WeaponConfig tool)
@@ -402,14 +425,57 @@ public class PlayerController : MonoBehaviour, IDamageable
         isPartnerControlling = false;
     }
 
-    private void Update()
+    private void UpdateInvincibleTimersAndBlink()
     {
-        if (IsDead) return;
-
         if (recallInvincibleTimer > 0f)
         {
             recallInvincibleTimer = Mathf.Max(0f, recallInvincibleTimer - Time.deltaTime);
         }
+
+        if (damageInvincibleTimer > 0f)
+        {
+            damageInvincibleTimer = Mathf.Max(0f, damageInvincibleTimer - Time.deltaTime);
+        }
+
+        if (IsInvincible)
+        {
+            float interval = Mathf.Max(0.02f, invincibleBlinkInterval);
+            blinkTimer += Time.deltaTime;
+            if (blinkTimer >= interval)
+            {
+                blinkTimer = 0f;
+                blinkDimmed = !blinkDimmed;
+                SetSpriteAlpha(blinkDimmed ? Mathf.Clamp01(blinkMinAlpha) : 1f);
+            }
+        }
+        else if (blinkDimmed || blinkTimer > 0f)
+        {
+            blinkDimmed = false;
+            blinkTimer = 0f;
+            SetSpriteAlpha(1f);
+        }
+    }
+
+    private void SetSpriteAlpha(float alpha)
+    {
+        if (playerSpriteRenderer == null) return;
+        Color c = playerSpriteRenderer.color;
+        if (!Mathf.Approximately(c.a, alpha))
+        {
+            c.a = alpha;
+            playerSpriteRenderer.color = c;
+        }
+    }
+
+    private void Update()
+    {
+        if (IsDead)
+        {
+            SetSpriteAlpha(1f);
+            return;
+        }
+
+        UpdateInvincibleTimersAndBlink();
 
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
@@ -419,6 +485,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (hitStunTimer > 0f)
         {
             hitStunTimer -= Time.deltaTime;
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                Debug.Log("<color=yellow>[Player] 受擊硬直中，無法執行 E 切換！</color>");
+                DevToolsGMAndCsvLogger.Instance?.LogInput("Blocked SwitchE (HitStunned)");
+            }
             return;
         }
 
@@ -637,7 +708,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                 TriggerDash(buffered.MoveInput.x, buffered.IsChargedDash);
             }
         }
-        else if (buffered.Type == CombatCommandType.SwitchE && !IsSwitchOnCooldown)
+        else if (buffered.Type == CombatCommandType.SwitchE && !IsSwitchOnCooldown && !IsHitStunned)
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
@@ -722,6 +793,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandlePendingHitStunReady(float stunDuration)
     {
+        if (IsDamageInvincible) return;
         hitStunTimer = Mathf.Max(hitStunTimer, stunDuration);
     }
 
@@ -943,10 +1015,16 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        // 06 收回無敵：僅在收回無敵計時時間內免疫傷害
-        if (IsRecallInvincibleActive)
+        if (IsInvincible)
         {
-            Debug.Log($"<color=cyan>[Recalled Invincible] 收回無敵生效（剩餘 {recallInvincibleTimer:F2}s），免疫本次傷害！</color>");
+            if (IsRecallInvincibleActive)
+            {
+                Debug.Log($"<color=cyan>[Invincible] 收回無敵生效（剩餘 {recallInvincibleTimer:F2}s），免疫本次傷害！</color>");
+            }
+            else
+            {
+                Debug.Log($"<color=cyan>[Invincible] 受擊無敵生效（剩餘 {damageInvincibleTimer:F2}s），免疫本次傷害與硬直！</color>");
+            }
             return;
         }
 
@@ -963,7 +1041,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
 
-        if (IsRecallInvincibleActive)
+        if (IsInvincible)
         {
             return;
         }
@@ -977,7 +1055,15 @@ public class PlayerController : MonoBehaviour, IDamageable
             healthSystem.TakeDamage(damage);
         }
 
-        Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{CurrentHealth}</color>");
+        if (damageInvincibleDuration > 0f)
+        {
+            damageInvincibleTimer = Mathf.Max(damageInvincibleTimer, damageInvincibleDuration);
+            blinkTimer = 0f;
+            blinkDimmed = true;
+            SetSpriteAlpha(Mathf.Clamp01(blinkMinAlpha));
+        }
+
+        Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{CurrentHealth}，啟動受擊無敵 {damageInvincibleDuration:F1}s</color>");
 
         if (IsDead) return;
 
@@ -988,6 +1074,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         else if (stunToApply > 0f)
         {
             hitStunTimer = Mathf.Max(hitStunTimer, stunToApply);
+            CombatInputBuffer.Instance?.ClearBuffer();
         }
     }
 
@@ -1010,6 +1097,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             activeBoss.NotifyBossBattleEnded("PlayerDefeated");
         }
 
+        SetSpriteAlpha(1f);
         Debug.Log("<color=red>[Player] 主角血量歸零，觸發死亡！</color>");
     }
 
@@ -1023,13 +1111,12 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
+        if (isHealing) return;
+
         if (healthSystem.CurrentHealth >= healthSystem.MaxHealth)
         {
-            Debug.Log("[Player] 血量已滿，無需治療！");
-            return;
+            Debug.Log("[Player] 血量已滿，仍按 1.3 規格照常進入 Q 回復讀條並扣次數（溢出無效）。");
         }
-
-        if (isHealing) return;
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.HealQ);
         healCoroutine = StartCoroutine(HealRoutine());
@@ -1048,7 +1135,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         float actualHealAmount = healthSystem != null ? healthSystem.CompleteHealCharge() : 0f;
-        Debug.Log($"<color=green>[Player] 喝水完成！恢復 {actualHealAmount} HP，當前血量：{CurrentHealth}，剩餘藥水：{healthSystem?.CurrentHealCharges}</color>");
+        Debug.Log($"<color=green>[Player] 喝水完成！實際恢復 {actualHealAmount} HP（溢出無效），當前血量：{CurrentHealth}，剩餘藥水：{healthSystem?.CurrentHealCharges}</color>");
 
         healTimer = 0f;
         isHealing = false;

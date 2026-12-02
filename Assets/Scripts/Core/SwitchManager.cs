@@ -14,6 +14,8 @@ public class SwitchManager : MonoBehaviour
     [Header("物件引用")]
     [Tooltip("請將 Hierarchy 中的 Partner 物件拖入此欄位")]
     [SerializeField] private GameObject partnerObject;
+    [Tooltip("可選：指定 PlayerController；若留空會自動尋找")]
+    [SerializeField] private PlayerController playerController;
 
     [Header("狀態設定")]
     [Tooltip("當前機體狀態，預設開局為 Recalled (收回狀態)")]
@@ -44,6 +46,7 @@ public class SwitchManager : MonoBehaviour
     // 外部程式存取
     public bool IsParryActive => parryWindowTimer > 0f;
     public bool IsSwitchStunned => switchStunTimer > 0f;
+    public bool IsPlayerHitStunned => playerController != null && playerController.IsHitStunned;
     public bool IsSwitchOnCooldown => CooldownManager.Instance != null
         && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
     public float DeployFlySpeed => deployFlySpeed;
@@ -53,6 +56,13 @@ public class SwitchManager : MonoBehaviour
     private void Awake()
     {
         currentState = GameControlState.Recalled;
+
+        if (playerController == null)
+        {
+            playerController = GetComponent<PlayerController>();
+            if (playerController == null) playerController = GetComponentInParent<PlayerController>();
+            if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
+        }
     }
 
     private void Start()
@@ -90,10 +100,16 @@ public class SwitchManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在冷卻中回傳 false 交由緩衝區處理
+    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在受擊硬直或冷卻中則不切換
     /// </summary>
     public bool ExecuteSwitchCommand()
     {
+        if (IsPlayerHitStunned)
+        {
+            Debug.Log("<color=yellow>[System] 受擊硬直中，無法執行 E 切換！</color>");
+            return false;
+        }
+
         if (IsSwitchOnCooldown)
         {
             float remainingCD = CooldownManager.Instance != null
@@ -112,6 +128,12 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     private void TrySwitchState()
     {
+        if (IsPlayerHitStunned)
+        {
+            Debug.Log("<color=yellow>[System] 受擊硬直中，無法執行狀態切換！</color>");
+            return;
+        }
+
         if (IsSwitchOnCooldown)
         {
             float remainingCD = CooldownManager.Instance != null

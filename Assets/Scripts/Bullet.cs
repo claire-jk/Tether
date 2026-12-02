@@ -26,11 +26,9 @@ public class Bullet : MonoBehaviour
     [SerializeField] private float spawnProtectionTime = 0.15f;
 
     [Header("彈藥類型與數值")]
-    [SerializeField] private bool isUtilityBullet = false;
     [SerializeField] private bool isFormationBullet = false; // 是否為陣勢彈子彈
     [SerializeField] private float damage = 10f;
     [SerializeField] private float poiseDamage = 5f;
-    [SerializeField] private float repairAmount = 25f;
 
     [Header("特效設定")]
     [SerializeField] private GameObject hitEffectPrefab;
@@ -44,11 +42,12 @@ public class Bullet : MonoBehaviour
     private float explosiveDamageMultiplier = 1.4f;
     private PartnerController partnerRef;
     private Action<GameObject> onTargetMarked;
+    private string attackId;
 
     public float Speed { get => speed; set => speed = value; }
     public float Damage { get => damage; set => damage = value; }
     public float PoiseDamage { get => poiseDamage; set => poiseDamage = value; }
-    public bool IsUtilityBullet { get => isUtilityBullet; set => isUtilityBullet = value; }
+    public string AttackId => attackId;
 
     private Vector2 moveDirection;
     private Rigidbody2D rb;
@@ -67,6 +66,11 @@ public class Bullet : MonoBehaviour
         Vector3 currentScale = transform.localScale;
         transform.localScale = new Vector3(currentScale.x * bulletSize.x, currentScale.y * bulletSize.y, currentScale.z);
         Destroy(gameObject, lifeTime);
+    }
+
+    public void SetAttackContext(string newAttackId)
+    {
+        attackId = newAttackId;
     }
 
     // 普通子彈初始化
@@ -286,27 +290,14 @@ public class Bullet : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        // 穿過投射物與陣地
+        // 穿過投射物、陣地、主角與夥伴
         if (collision.GetComponent<Bullet>() != null) return;
         if (collision.CompareTag("Player")) return;
         if (collision.GetComponent<FormationArea>() != null) return;
 
-        // 1. 處理夥伴碰撞
-        PartnerController partner = collision.GetComponentInParent<PartnerController>();
-        if (partner != null || collision.CompareTag("Partner"))
+        if (collision.GetComponentInParent<PartnerController>() != null || collision.CompareTag("Partner"))
         {
-            if (isUtilityBullet)
-            {
-                partner?.RepairHealth(repairAmount);
-                SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
-                Destroy(gameObject);
-                return;
-            }
-            else
-            {
-                // 普通彈與陣勢彈穿透夥伴
-                return;
-            }
+            return;
         }
 
         // 2. 陣勢彈或敵人命中
@@ -343,6 +334,9 @@ public class Bullet : MonoBehaviour
 
         GameObject hitTarget = collision.gameObject;
         Vector2 hitPos = collision.ClosestPoint(transform.position);
+        string effectiveAttackId = string.IsNullOrWhiteSpace(attackId)
+            ? $"ATK_BULLET_{Guid.NewGuid().ToString("N").Substring(0, 8)}"
+            : attackId;
 
         if (functionalType == FunctionalBulletType.Mark)
         {
@@ -373,7 +367,9 @@ public class Bullet : MonoBehaviour
                         sourceType: DamageSourceType.PlayerBullet,
                         attacker: ownerObject,
                         hitDirection: moveDirection,
-                        canBeParried: false
+                        canBeParried: false,
+                        attackId: $"{effectiveAttackId}_SPLASH",
+                        hitPosition: col.ClosestPoint(hitPos)
                     );
                     CombatHitUtility.SendHit(col.gameObject, splashInfo);
                 }
@@ -390,7 +386,9 @@ public class Bullet : MonoBehaviour
             sourceType: DamageSourceType.PlayerBullet,
             attacker: ownerObject,
             hitDirection: moveDirection,
-            canBeParried: false
+            canBeParried: false,
+            attackId: effectiveAttackId,
+            hitPosition: hitPos
         );
 
         CombatHitUtility.SendHit(hitTarget, hitInfo);

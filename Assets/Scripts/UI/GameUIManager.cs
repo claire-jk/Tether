@@ -27,7 +27,7 @@ public class GameUIManager : MonoBehaviour
         public Component tmpStackText;
         public Text legacyTimerText;
         public Component tmpTimerText;
-    }   
+    }
 
     [Header("核心引用")]
     [SerializeField] private SwitchManager switchManager;
@@ -36,8 +36,8 @@ public class GameUIManager : MonoBehaviour
     [SerializeField] private PlayerShooting playerShooting;
     [SerializeField] private StatusEffectSystem statusEffectSystem;
 
-    [Header("左上 HUD：雙頭像、血條與 3 菱形回復次數")]
-    [Tooltip("主要血條 Slider（放出的時候顯示夥伴血量，收回的時候顯示主角血量）")]
+    [Header("左上 HUD：雙頭像、單一血條與 3 菱形回復次數")]
+    [Tooltip("主要血條 Slider（固定顯示主角／雙模式共用血量）")]
     [SerializeField] private Slider mainHPSlider;
     [SerializeField] private Image mainFillImage;
 
@@ -73,10 +73,9 @@ public class GameUIManager : MonoBehaviour
     [SerializeField] private Image[] secondaryAmmoSlotIcons = new Image[2];
     [SerializeField] private Image[] secondaryAmmoSlotFrames = new Image[2];
 
-    [Header("三種子彈圖示（普攻彈 / 陣勢彈 / 治療彈）")]
+    [Header("子彈圖示（普攻彈 / 陣勢彈）")]
     [SerializeField] private Sprite normalBulletIcon;
     [SerializeField] private Sprite formationBulletIcon;
-    [SerializeField] private Sprite healBulletIcon;
 
     [Header("Q 技能讀條與中斷提示")]
     [Tooltip("Q 讀條根物件（可選，用來整體顯示/隱藏讀條區塊）")]
@@ -100,9 +99,7 @@ public class GameUIManager : MonoBehaviour
     [SerializeField] private List<StatusEffectSpriteEntry> statusEffectSprites = new List<StatusEffectSpriteEntry>();
 
     [Header("顏色設定")]
-    [SerializeField] private Color playerHPColor = Color.green;   // 主角血條顏色
-    [SerializeField] private Color partnerHPColor = Color.cyan;    // 夥伴正常血條顏色
-    [SerializeField] private Color disabledColor = Color.gray;     // 夥伴停機血條顏色
+    [SerializeField] private Color playerHPColor = Color.green;   // 共用血條顏色
     [SerializeField] private Color activeSlotHighlightColor = Color.white;
     [SerializeField] private Color inactiveSlotColor = new Color(0.75f, 0.75f, 0.75f, 0.85f);
 
@@ -710,37 +707,18 @@ public class GameUIManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 根據當前切換狀態（Deployed / Recalled）切換主要血條顯示
+    /// 固定顯示主角血條（雙模式共用單一血條）
     /// </summary>
     private void UpdateDynamicHealthUI()
     {
-        if (mainHPSlider == null || switchManager == null) return;
+        if (mainHPSlider == null || playerController == null) return;
 
-        if (switchManager.currentState == GameControlState.Deployed)
+        mainHPSlider.maxValue = playerController.MaxHealth;
+        mainHPSlider.value = playerController.CurrentHealth;
+
+        if (mainFillImage != null)
         {
-            if (partnerController != null)
-            {
-                mainHPSlider.maxValue = partnerController.MaxHealth;
-                mainHPSlider.value = partnerController.CurrentHealth;
-
-                if (mainFillImage != null)
-                {
-                    mainFillImage.color = partnerController.IsDisabled ? disabledColor : partnerHPColor;
-                }
-            }
-        }
-        else
-        {
-            if (playerController != null)
-            {
-                mainHPSlider.maxValue = playerController.MaxHealth;
-                mainHPSlider.value = playerController.CurrentHealth;
-
-                if (mainFillImage != null)
-                {
-                    mainFillImage.color = playerHPColor;
-                }
-            }
+            mainFillImage.color = playerHPColor;
         }
     }
 
@@ -828,7 +806,7 @@ public class GameUIManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 更新左下角子彈槽：當前彈種進大圈，其餘兩種進雙小圈
+    /// 更新左下角子彈槽：當前彈種進大圈，其餘子彈進小圈
     /// </summary>
     private void UpdateAmmoSlotsUI()
     {
@@ -849,7 +827,7 @@ public class GameUIManager : MonoBehaviour
             activeAmmoSlotFrame.color = activeSlotHighlightColor;
         }
 
-        BulletType[] allTypes = { BulletType.Normal, BulletType.Ground, BulletType.Heal };
+        BulletType[] allTypes = { BulletType.Normal, BulletType.Ground };
         int smallSlotIndex = 0;
 
         for (int i = 0; i < allTypes.Length; i++)
@@ -886,7 +864,7 @@ public class GameUIManager : MonoBehaviour
             rawType = (BulletType)f.GetValue(shooting);
         }
 
-        if (rawType == BulletType.Heal || rawType == BulletType.Ground)
+        if (rawType == BulletType.Ground)
         {
             return rawType;
         }
@@ -905,8 +883,6 @@ public class GameUIManager : MonoBehaviour
         {
             case BulletType.Ground:
                 return formationBulletIcon;
-            case BulletType.Heal:
-                return healBulletIcon;
             case BulletType.Normal:
             default:
                 return normalBulletIcon;

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 public enum DamageSourceType
@@ -12,12 +13,14 @@ public enum DamageSourceType
 
 public struct CombatHitInfo
 {
+    public string AttackId;
     public float Damage;
     public float PoiseDamage;        // 削韌值
     public float HitStunDuration;    // 預設受擊硬直時間（01 預設 0.2s）
     public DamageSourceType SourceType;
     public GameObject Attacker;
     public Vector2 HitDirection;
+    public Vector2 HitPosition;
     public bool CanBeParried;
 
     public CombatHitInfo(
@@ -27,15 +30,32 @@ public struct CombatHitInfo
         DamageSourceType sourceType = DamageSourceType.EnemyAttack,
         GameObject attacker = null,
         Vector2 hitDirection = default,
-        bool canBeParried = true)
+        bool canBeParried = true,
+        string attackId = null,
+        Vector2 hitPosition = default)
     {
+        AttackId = string.IsNullOrWhiteSpace(attackId)
+            ? $"ATK_{sourceType}_{Guid.NewGuid().ToString("N").Substring(0, 8)}"
+            : attackId;
         Damage = damage;
         PoiseDamage = poiseDamage;
         HitStunDuration = hitStunDuration;
         SourceType = sourceType;
         Attacker = attacker;
         HitDirection = hitDirection;
+        HitPosition = hitPosition;
         CanBeParried = canBeParried;
+    }
+
+    public CombatHitInfo WithHitPositionAndAttackId(Vector2 hitPosition, string attackId = null)
+    {
+        CombatHitInfo copy = this;
+        copy.HitPosition = hitPosition;
+        if (!string.IsNullOrWhiteSpace(attackId))
+        {
+            copy.AttackId = attackId;
+        }
+        return copy;
     }
 }
 
@@ -47,20 +67,47 @@ public interface IDamageable
 
 public static class CombatHitUtility
 {
+    private static void LogHitSent(GameObject target, CombatHitInfo hitInfo, string resultTag)
+    {
+        string targetName = target != null ? target.name : "None";
+        string attackerName = hitInfo.Attacker != null ? hitInfo.Attacker.name : "None";
+        string detail =
+            $"AttackId={hitInfo.AttackId},Result={resultTag},Source={hitInfo.SourceType}," +
+            $"Attacker={attackerName},Target={targetName},Damage={hitInfo.Damage:F1}," +
+            $"Poise={hitInfo.PoiseDamage:F1},HitPos=({hitInfo.HitPosition.x:F2},{hitInfo.HitPosition.y:F2})";
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("1.2_CombatHit", "HitSent", detail);
+        Debug.Log($"<color=orange>[CombatHit][{resultTag}] {detail}</color>");
+    }
+
     /// <summary>
-    /// 統一命中發送入口：優先尋找 IDamageable，若尚未實作則安全退回舊版受擊方法
+    /// 統一命中發送入口：優先尋找 IDamageable，若尚未實作則安全退回舊版受擊方法，並記錄命中 Log
     /// </summary>
     public static bool SendHit(GameObject target, CombatHitInfo hitInfo)
     {
         if (target == null) return false;
+
+        if (hitInfo.HitPosition == default)
+        {
+            hitInfo.HitPosition = target.transform.position;
+        }
+        if (string.IsNullOrWhiteSpace(hitInfo.AttackId))
+        {
+            hitInfo.AttackId = $"ATK_{hitInfo.SourceType}_{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+        }
 
         IDamageable damageable = target.GetComponent<IDamageable>();
         if (damageable == null) damageable = target.GetComponentInParent<IDamageable>();
 
         if (damageable != null)
         {
-            if (!damageable.IsAlive) return false;
+            if (!damageable.IsAlive)
+            {
+                LogHitSent(target, hitInfo, "TargetNotAlive");
+                return false;
+            }
             damageable.ApplyHit(hitInfo);
+            LogHitSent(target, hitInfo, "IDamageable");
             return true;
         }
 
@@ -69,6 +116,7 @@ public static class CombatHitUtility
         if (player != null)
         {
             player.TakeDamageFromEnemy(hitInfo.Damage);
+            LogHitSent(target, hitInfo, "LegacyPlayer");
             return true;
         }
 
@@ -76,9 +124,11 @@ public static class CombatHitUtility
         if (boss != null)
         {
             boss.TakeDamage(hitInfo.Damage);
+            LogHitSent(target, hitInfo, "LegacyBoss");
             return true;
         }
 
+        LogHitSent(target, hitInfo, "NoReceiver");
         return false;
     }
 }

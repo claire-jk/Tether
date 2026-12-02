@@ -7,8 +7,7 @@ namespace Tether.Player
     public enum BulletType
     {
         Normal,  // 普攻射彈
-        Ground,  // 陣勢射彈
-        Heal     // 治療射彈
+        Ground   // 陣勢射彈
     }
 
     public enum FunctionalBulletType
@@ -49,16 +48,15 @@ namespace Tether.Player
         [SerializeField] private float comboRetentionDuration = 0.5f;  // 連段保留時間（0.5s）
         [SerializeField] private float comboCooldownDuration = 0.6f;   // 連段冷卻時間（秒）
 
-        [Header("射擊參數")]
+        [Header("射擊參數與區間隨機整數傷害 (1.2 規格)")]
         [SerializeField] private float fireRange = 50f;          // 射程
-        [SerializeField] private float normalDamage = 15f;       // 普攻傷害
+        [SerializeField] private float normalDamage = 15f;       // 普攻基準傷害（未設定區間時備用）
         [SerializeField] private float normalPoiseDamage = 8f;   // 普攻削韌
-        [SerializeField] private float healAmount = 20f;         // 治療量
+        [SerializeField] private bool useIntegerDamageRange = true;
+        [SerializeField] private int damageRangeMin = 12;        // 傷害隨機區間下限（含）
+        [SerializeField] private int damageRangeMax = 18;        // 傷害隨機區間上限（含）
+        [SerializeField] private int markBulletAdditiveBonus = 5; // 標記彈固定加算加成（+5）
         [SerializeField] private LayerMask hitLayers;            // 檢測圖層
-
-        [Header("測試設定（治療彈快捷切換）")]
-        [SerializeField] private bool enableHealTestKey = true;
-        [SerializeField] private KeyCode healTestKey = KeyCode.H;
 
         [Header("6 種功能彈設定 (抑制/標記/追擊/追蹤/報喪/炸藥)")]
         [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.None;
@@ -85,6 +83,7 @@ namespace Tether.Player
 
         // 連段狀態機內部變數
         private int comboCount = 0;
+        private int shotSequenceCounter = 0;
         private float nextShotAllowedTime = 0f;
         private float lastComboHitTime = -999f;
         private readonly HashSet<GameObject> markedTargets = new HashSet<GameObject>();
@@ -270,9 +269,6 @@ namespace Tether.Player
                 return;
             }
 
-            // 0. 測試用快捷鍵：切換治療彈 (Heal) / 普攻彈 (Normal)
-            HandleHealTestToggleInput();
-
             // 1. 檢查是否有預輸入的左鍵射擊指令，在射擊間隔與連段冷卻結束後消耗
             TryConsumeBufferedLeftClick();
 
@@ -308,25 +304,6 @@ namespace Tether.Player
             if (formationState == FormationState.Ready)
             {
                 formationState = FormationState.Normal;
-            }
-        }
-
-        private void HandleHealTestToggleInput()
-        {
-            if (!enableHealTestKey) return;
-
-            if (Input.GetKeyDown(healTestKey))
-            {
-                if (formationState == FormationState.Ready)
-                {
-                    formationState = FormationState.Normal;
-                }
-
-                currentBulletType = (currentBulletType == BulletType.Heal)
-                    ? BulletType.Normal
-                    : BulletType.Heal;
-
-                Debug.Log($"<color=cyan>[射擊測試] 切換子彈模式為：{currentBulletType}</color>");
             }
         }
 
@@ -439,6 +416,34 @@ namespace Tether.Player
             {
                 formationState = FormationState.Normal;
                 Debug.Log("<color=gray>[射擊系統] 按下 R：取消準備，回到【普通狀態】</color>");
+            }
+        }
+
+        private string NextAttackId(string prefix)
+        {
+            shotSequenceCounter++;
+            return $"{prefix}_{comboCount}_{shotSequenceCounter}_{Time.frameCount}";
+        }
+
+        /// <summary>
+        /// 在區間 [min, max]（含上下限）內隨機取整數，再執行加算加成（例如標記彈 +5）
+        /// </summary>
+        private int RollIntegerDamageInRange(int minInclusive, int maxInclusive, int additiveBonus = 0)
+        {
+            int low = Mathf.Min(minInclusive, maxInclusive);
+            int high = Mathf.Max(minInclusive, maxInclusive);
+            int rolled = Random.Range(low, high + 1);
+            return rolled + additiveBonus;
+        }
+
+        private int GetActiveFunctionalAdditiveBonus()
+        {
+            switch (activeFunctionalBullet)
+            {
+                case FunctionalBulletType.Mark:
+                    return markBulletAdditiveBonus;
+                default:
+                    return 0;
             }
         }
 
@@ -557,6 +562,19 @@ namespace Tether.Player
             return mult;
         }
 
+        private float ComputeRolledBaseDamage()
+        {
+            int additive = GetActiveFunctionalAdditiveBonus();
+            if (useIntegerDamageRange)
+            {
+                int rolled = RollIntegerDamageInRange(damageRangeMin, damageRangeMax, additive);
+                return rolled * GetCombinedDamageMultiplier();
+            }
+
+            int fallbackBase = Mathf.RoundToInt(normalDamage);
+            return (fallbackBase + additive) * GetCombinedDamageMultiplier();
+        }
+
         private void ShootNormalBullet(Vector2 shootDirection)
         {
             comboCount++;
@@ -566,8 +584,9 @@ namespace Tether.Player
 
             bool isFinalComboHit = comboCount >= Mathf.Max(1, maxComboHits);
             bool hitAnyTarget = false;
-            float baseDmg = normalDamage * GetCombinedDamageMultiplier();
+            float baseDmg = ComputeRolledBaseDamage();
             float basePoise = normalPoiseDamage * GetCombinedPoiseMultiplier();
+            string attackId = NextAttackId($"PLY_{activeFunctionalBullet}");
 
             if (currentBulletType == BulletType.Normal && projectileBulletPrefab != null)
             {
@@ -606,13 +625,10 @@ namespace Tether.Player
                     switch (currentBulletType)
                     {
                         case BulletType.Normal:
-                            ProcessNormalAndFunctionalBullet(hitObj, hitPoint, shootDirection, baseDmg, basePoise);
+                            ProcessNormalAndFunctionalBullet(hitObj, hitPoint, shootDirection, baseDmg, basePoise, attackId);
                             break;
                         case BulletType.Ground:
                             ProcessGroundBullet(hitObj, hitPoint);
-                            break;
-                        case BulletType.Heal:
-                            ProcessHealBullet(hitObj, hitPoint);
                             break;
                     }
                 }
@@ -633,7 +649,7 @@ namespace Tether.Player
             }
         }
 
-        private void ProcessNormalAndFunctionalBullet(GameObject target, Vector2 hitPoint, Vector2 shootDirection, float baseDmg, float basePoise)
+        private void ProcessNormalAndFunctionalBullet(GameObject target, Vector2 hitPoint, Vector2 shootDirection, float baseDmg, float basePoise, string attackId)
         {
             float dmg = baseDmg;
             float poise = basePoise;
@@ -666,7 +682,7 @@ namespace Tether.Player
                     break;
 
                 case FunctionalBulletType.Explosive:
-                    ApplyExplosiveSplash(hitPoint, shootDirection, baseDmg, basePoise);
+                    ApplyExplosiveSplash(hitPoint, shootDirection, baseDmg, basePoise, attackId);
                     return;
 
                 case FunctionalBulletType.None:
@@ -686,18 +702,21 @@ namespace Tether.Player
                 sourceType: DamageSourceType.PlayerBullet,
                 attacker: gameObject,
                 hitDirection: shootDirection,
-                canBeParried: false
+                canBeParried: false,
+                attackId: attackId,
+                hitPosition: hitPoint
             );
 
             CombatHitUtility.SendHit(target, hitInfo);
         }
 
-        private void ApplyExplosiveSplash(Vector2 center, Vector2 direction, float baseDmg, float basePoise)
+        private void ApplyExplosiveSplash(Vector2 center, Vector2 direction, float baseDmg, float basePoise, string attackId)
         {
             Collider2D[] splashHits = Physics2D.OverlapCircleAll(center, explosiveRadius, hitLayers);
             foreach (var col in splashHits)
             {
                 if (col == null) continue;
+                Vector2 splashHitPos = col.ClosestPoint(center);
                 CombatHitInfo splashInfo = new CombatHitInfo(
                     damage: baseDmg * explosiveDamageMultiplier,
                     poiseDamage: basePoise * 1.5f,
@@ -705,7 +724,9 @@ namespace Tether.Player
                     sourceType: DamageSourceType.PlayerBullet,
                     attacker: gameObject,
                     hitDirection: direction,
-                    canBeParried: false
+                    canBeParried: false,
+                    attackId: $"{attackId}_SPLASH",
+                    hitPosition: splashHitPos
                 );
                 CombatHitUtility.SendHit(col.gameObject, splashInfo);
             }
@@ -723,16 +744,6 @@ namespace Tether.Player
                     if (area != null) area.EffectType = selectedFormationEffect;
                 }
                 isFormationActive = true;
-            }
-        }
-
-        private void ProcessHealBullet(GameObject target, Vector2 hitPoint)
-        {
-            if (target.CompareTag("Partner"))
-            {
-                var partner = target.GetComponent<PartnerController>();
-                if (partner == null) partner = target.GetComponentInParent<PartnerController>();
-                if (partner != null) partner.RepairHealth(healAmount);
             }
         }
 

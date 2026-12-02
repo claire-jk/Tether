@@ -22,7 +22,7 @@ public class FormationArea : MonoBehaviour
     [SerializeField] private float radius = 3f;           // 陣式影響半徑
     [SerializeField] private float damage = 15f;          // 每脈衝一次對敵人造成的傷害
     [SerializeField] private float poiseDamage = 8f;      // 每脈衝一次對敵人造成的削韌
-    [SerializeField] private float healAmount = 10f;      // 每脈衝一次對 Partner/玩家的治療量
+    [SerializeField] private float healAmount = 10f;      // 每脈衝一次的基礎治療量
 
     [Header("陣地特效設定 (企劃第 12 項)")]
     [SerializeField] private GameObject spawnVfxPrefab;   // 登場/落地方案特效
@@ -123,18 +123,11 @@ public class FormationArea : MonoBehaviour
                 Debug.Log($"<color=red>[Formation] 脈衝對 {col.name} 造成 {effectiveDamage} 傷害 / {effectivePoise} 削韌！</color>");
             }
 
-            // 情況 B：命中 Partner -> 進行治療
+            // 情況 B：命中 Partner -> 夥伴不再維護獨立血量與 RepairHealth
             PartnerController partner = col.GetComponentInParent<PartnerController>();
             if (partner != null || col.CompareTag("Partner"))
             {
-                if (partner != null)
-                {
-                    float partnerHeal = effectType == FormationEffectType.OverdriveSupport
-                        ? effectiveHeal * 1.25f
-                        : effectiveHeal;
-                    partner.RepairHealth(partnerHeal);
-                    Debug.Log($"<color=green>[Formation] 脈衝對 Partner {col.name} 進行治療 +{partnerHeal}！</color>");
-                }
+                _ = effectiveHeal;
             }
 
             // 情況 C：命中玩家本體 -> 若有 HealthSystem 且非滿血，補上陣地治療

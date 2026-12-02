@@ -1204,6 +1204,7 @@ MonoBehaviour:
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   encounterType: 0
+  bossId: 
   bossDisplayName: OldCarl
   maxHealth: 10000
   maxPoise: 100
@@ -1619,6 +1620,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SwitchManager
   partnerObject: {fileID: 570418473}
+  playerController: {fileID: 1763313299}
   currentState: 0
   switchCooldown: 1.5
   switchStunDuration: 0.1
@@ -6761,12 +6763,16 @@ MonoBehaviour:
   partnerController: {fileID: 570418478}
   partnerTransform: {fileID: 570418477}
   healthSystem: {fileID: 0}
+  playerSpriteRenderer: {fileID: 0}
   activeLoadout: {fileID: 11400000, guid: 71b0dee9fe7ee394a84a1ef5f965c1bc, type: 2}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   restPointProviderBehaviour: {fileID: 860175865}
   isAtRestPoint: 0
   defaultRecallInvincibleTime: 0.2
   gmBypassRestPointAndUnlock: 0
+  damageInvincibleDuration: 1
+  invincibleBlinkInterval: 0.08
+  blinkMinAlpha: 0.25
   playerGroundMove:
     maxSpeed: 10
     acceleration: 60
