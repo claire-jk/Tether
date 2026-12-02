@@ -135,9 +135,11 @@ public class PauseMenuController : MonoBehaviour
             playerController = FindAnyObjectByType<PlayerController>();
         }
 
-        Debug.Log($"[PauseMenu] OpenLoadoutPanel 被呼叫！playerController={(playerController != null ? playerController.name : "NULL")}, tmp={(loadoutStatusTmpText != null ? loadoutStatusTmpText.name : "NULL")}");
-
         lastActionNotice = string.Empty;
+        if (pauseMenuPanel != null)
+        {
+            pauseMenuPanel.SetActive(false);
+        }
         if (loadoutSubPanel != null)
         {
             loadoutSubPanel.SetActive(true);
@@ -151,6 +153,10 @@ public class PauseMenuController : MonoBehaviour
         if (loadoutSubPanel != null)
         {
             loadoutSubPanel.SetActive(false);
+        }
+        if (isPaused && pauseMenuPanel != null)
+        {
+            pauseMenuPanel.SetActive(true);
         }
     }
 
@@ -692,11 +698,11 @@ public class PauseMenuController : MonoBehaviour
 
     private void SetSingleTextPair(Text legacyText, Component tmpText, string message)
     {
-        if ((object)legacyText != null)
+        if (legacyText != null)
         {
             legacyText.text = message;
         }
-        if ((object)tmpText != null)
+        if (tmpText != null)
         {
             TMP_Text tmp = tmpText as TMP_Text
                 ?? tmpText.GetComponent<TMP_Text>()
