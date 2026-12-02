@@ -596,6 +596,10 @@ MonoBehaviour:
   triggerButcherKey: 288
   triggerParryAndCounterKey: 289
   exportCsvKey: 290
+  resetCooldownsKey: 291
+  gmGodMode: 0
+  gmInfiniteHeal: 0
+  gmShowHitboxes: 0
   activeDummy: {fileID: 0}
   dummySpawnOffset: {x: 4, y: 0, z: 0}
   maxInputLogLines: 25
@@ -4814,9 +4818,17 @@ MonoBehaviour:
   - effectType: 0
     icon: {fileID: -807642776015301664, guid: a8f5406b347cf8e4bb906effc86dbf37, type: 3}
     maxDurationHint: 25
+  damageNumberContainer: {fileID: 0}
+  damageNumberPrefab: {fileID: 0}
+  damageNumberFloatSpeed: 55
+  damageNumberLifetime: 0.75
+  legacyDpsText: {fileID: 0}
+  legacyBreakdownText: {fileID: 0}
   playerHPColor: {r: 0, g: 1, b: 0, a: 1}
   activeSlotHighlightColor: {r: 1, g: 1, b: 1, a: 1}
   inactiveSlotColor: {r: 0.75, g: 0.75, b: 0.75, a: 0.85}
+  normalDamageColor: {r: 1, g: 0.95, b: 0.3, a: 1}
+  statusDamageColor: {r: 0.85, g: 0.45, b: 1, a: 1}
 --- !u!4 &1040324410
 Transform:
   m_ObjectHideFlags: 0

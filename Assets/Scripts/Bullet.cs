@@ -41,6 +41,9 @@ public class Bullet : MonoBehaviour
     private float explosiveRadius = 2.5f;
     private float explosiveDamageMultiplier = 1.4f;
     private PartnerController partnerRef;
+    private PlayerShooting ownerShooting;
+    private bool triggerPursuitOnFinalHit = false;
+    private bool hasTriggeredPursuit = false;
     private Action<GameObject> onTargetMarked;
     private string attackId;
 
@@ -102,7 +105,9 @@ public class Bullet : MonoBehaviour
         PartnerController partner,
         Action<GameObject> markCallback = null,
         float expRadius = 2.5f,
-        float expDmgMult = 1.4f)
+        float expDmgMult = 1.4f,
+        bool triggerPursuitOnFinalHit = false,
+        PlayerShooting shootingRef = null)
     {
         functionalType = type;
         damage = baseDmg;
@@ -111,6 +116,17 @@ public class Bullet : MonoBehaviour
         onTargetMarked = markCallback;
         explosiveRadius = expRadius;
         explosiveDamageMultiplier = expDmgMult;
+        this.triggerPursuitOnFinalHit = triggerPursuitOnFinalHit;
+        ownerShooting = shootingRef;
+
+        if (ownerShooting == null && ownerObject != null)
+        {
+            ownerShooting = ownerObject.GetComponent<PlayerShooting>();
+        }
+        if (partnerRef == null && ownerShooting != null)
+        {
+            partnerRef = ownerShooting.GetComponent<PartnerController>();
+        }
 
         switch (type)
         {
@@ -192,6 +208,11 @@ public class Bullet : MonoBehaviour
         else if (playerObj != null)
         {
             ownerObject = playerObj;
+        }
+
+        if (ownerShooting == null && ownerObject != null)
+        {
+            ownerShooting = ownerObject.GetComponent<PlayerShooting>();
         }
 
         if (playerObj != null && bulletCollider != null)
@@ -314,6 +335,29 @@ public class Bullet : MonoBehaviour
         HandleTerrainHit(collision);
     }
 
+    private void TriggerPursuitIfEligibleOnHit(GameObject target)
+    {
+        if (hasTriggeredPursuit || target == null) return;
+
+        bool isEnemyOrBoss = target.CompareTag("Enemy")
+            || target.CompareTag("Boss")
+            || target.GetComponentInParent<BossController>() != null;
+        if (!isEnemyOrBoss) return;
+
+        if (ownerShooting != null)
+        {
+            hasTriggeredPursuit = true;
+            ownerShooting.TryTriggerPursuitOnTargetHit(target, functionalType, triggerPursuitOnFinalHit);
+            return;
+        }
+
+        if (partnerRef != null && (triggerPursuitOnFinalHit || functionalType == FunctionalBulletType.Pursuit))
+        {
+            hasTriggeredPursuit = true;
+            partnerRef.TriggerCoopAttack();
+        }
+    }
+
     private void HandleEnemyOrFormationHit(Collider2D collision)
     {
         if (isFormationBullet)
@@ -341,10 +385,6 @@ public class Bullet : MonoBehaviour
         if (functionalType == FunctionalBulletType.Mark)
         {
             onTargetMarked?.Invoke(hitTarget);
-        }
-        else if (functionalType == FunctionalBulletType.Pursuit)
-        {
-            partnerRef?.TriggerCoopAttack();
         }
         else if (functionalType == FunctionalBulletType.Mourning)
         {
@@ -374,6 +414,7 @@ public class Bullet : MonoBehaviour
                     CombatHitUtility.SendHit(col.gameObject, splashInfo);
                 }
             }
+            TriggerPursuitIfEligibleOnHit(hitTarget);
             SpawnHitEffect(hitPos, -moveDirection);
             Destroy(gameObject);
             return;
@@ -392,6 +433,7 @@ public class Bullet : MonoBehaviour
         );
 
         CombatHitUtility.SendHit(hitTarget, hitInfo);
+        TriggerPursuitIfEligibleOnHit(hitTarget);
 
         SpawnHitEffect(hitPos, -moveDirection);
         Destroy(gameObject);

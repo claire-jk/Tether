@@ -108,17 +108,21 @@ public class PlayerController : MonoBehaviour, IDamageable
     public float MaxHealth => healthSystem != null ? healthSystem.MaxHealth : 100f;
     public float CurrentHealth => healthSystem != null ? healthSystem.CurrentHealth : 100f;
     public bool IsDead => healthSystem != null && healthSystem.IsDead;
+    public bool IsGrounded => isGrounded;
     public bool IsHitStunned => hitStunTimer > 0f;
     public bool IsPartnerControlling => isPartnerControlling;
     public bool IsHealing => isHealing;
     public float HealCastProgress => isHealing && healDuration > 0.0001f
         ? Mathf.Clamp01(healTimer / healDuration)
         : 0f;
+    public bool IsFacingRight => isFacingRight;
+    public int LastMoveDirection => lastMoveDirection;
 
     // 內部物理與狀態變數
     private Rigidbody2D rb;
     private bool isGrounded;
     private bool isFacingRight = true;
+    private int lastMoveDirection = 1;
     private bool canDoubleJump;
 
     // 手感優化內部計時器
@@ -168,6 +172,8 @@ public class PlayerController : MonoBehaviour, IDamageable
                 playerSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
         }
+        lastMoveDirection = transform.localScale.x < 0f ? -1 : 1;
+        isFacingRight = lastMoveDirection > 0;
     }
 
     private void Start()
@@ -481,6 +487,8 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
+        UpdateLastMoveDirection();
+
         if (hitStunTimer > 0f)
         {
             hitStunTimer -= Time.deltaTime;
@@ -540,6 +548,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             coyoteTimeCounter = coyoteTime;
             canDoubleJump = true;
+            switchManager?.NotifyLandedOnGround();
         }
         else
         {
@@ -800,6 +809,27 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     #region 手感優化：平滑移動與跳躍處理
 
+    private void UpdateLastMoveDirection()
+    {
+        float inputX = Input.GetAxisRaw("Horizontal");
+        if (Mathf.Abs(inputX) > 0.01f)
+        {
+            lastMoveDirection = inputX > 0f ? 1 : -1;
+            return;
+        }
+
+        if (isDashing && Mathf.Abs(dashDirection) > 0.01f)
+        {
+            lastMoveDirection = dashDirection > 0f ? 1 : -1;
+            return;
+        }
+
+        if (rb != null && Mathf.Abs(rb.linearVelocity.x) > 0.05f)
+        {
+            lastMoveDirection = rb.linearVelocity.x > 0f ? 1 : -1;
+        }
+    }
+
     private void HandleMovement()
     {
         float targetInput = Input.GetAxisRaw("Horizontal");
@@ -884,6 +914,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         float facingDir = isFacingRight ? 1f : -1f;
         float inputDir = Mathf.Sign(moveInput);
+        lastMoveDirection = inputDir > 0f ? 1 : -1;
         float fixedSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration);
 
         dashDirection = inputDir;
@@ -1177,16 +1208,25 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleFacing()
     {
+        bool isRecalledMode = switchManager != null && switchManager.currentState == GameControlState.Recalled;
+        if (isRecalledMode)
+        {
+            SetFacingRight(lastMoveDirection >= 0);
+            return;
+        }
+
+        if (Camera.main == null) return;
         Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-        if (mousePosition.x > transform.position.x && !isFacingRight) Flip();
-        else if (mousePosition.x < transform.position.x && isFacingRight) Flip();
+        if (mousePosition.x > transform.position.x && !isFacingRight) SetFacingRight(true);
+        else if (mousePosition.x < transform.position.x && isFacingRight) SetFacingRight(false);
     }
 
-    private void Flip()
+    private void SetFacingRight(bool faceRight)
     {
-        isFacingRight = !isFacingRight;
+        if (isFacingRight == faceRight) return;
+        isFacingRight = faceRight;
         Vector3 scale = transform.localScale;
-        scale.x *= -1;
+        scale.x = Mathf.Abs(scale.x) * (isFacingRight ? 1f : -1f);
         transform.localScale = scale;
     }
 

@@ -1,8 +1,9 @@
 using System.Collections;
 using System.Collections.Generic;
-using UnityEngine;
-using Tether.Core;
 using Tether.Boss;
+using Tether.Core;
+using UnityEditor.Search;
+using UnityEngine;
 
 public enum PartnerAIState
 {
@@ -49,12 +50,12 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private LayerMask groundLayer;
     [SerializeField] private float groundCheckRadius = 0.2f;
 
-    [Header("放出夥伴球與地形擦邊設定 (02 模式切換 / 05 機制破壞)")]
+    [Header("放出夥伴球與地形判定設定 (2.1 模式切換 / 05 機制破壞)")]
     [SerializeField] private float defaultBallFlySpeed = 25f;
     [SerializeField] private float defaultBallFlyDuration = 0.5f;
     [SerializeField] private float defaultExpandDelay = 0.5f;
-    [Tooltip("擦邊地形時的速度倍率（同 3.2 擦邊倍率）")]
-    [SerializeField] private float terrainGrazeSpeedMultiplier = 0.75f;
+    [Tooltip("地形判定半徑相對於本體的倍率（2.1 / 3.2 規格：0.5 倍）")]
+    [SerializeField] private float terrainCheckRadiusMultiplier = 0.5f;
 
     [Header("06 屠夫：5 顆追蹤屍塊（各 60 傷 / 冷卻 10s）")]
     [SerializeField] private KeyCode butcherTriggerKey = KeyCode.None; // 改由收回事件驅動；需要手動測試時可改回 KeyCode.G
@@ -382,8 +383,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         Transform nearest = null;
         float minDist = Mathf.Infinity;
         Collider2D[] hits = enemyLayer.value != 0
-                    ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
-                    : FindObjectsByType<Collider2D>();
+            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
+            : FindObjectsByType<Collider2D>();
 
         foreach (var col in hits)
         {
@@ -449,7 +450,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         isControllingPartner = false;
         isRecalling = false;
-        isExpandingDeploy = false;
 
         if (!gameObject.activeSelf)
         {
@@ -464,12 +464,22 @@ public class PartnerController : MonoBehaviour, IDamageable
             transform.position = playerTransform.position + new Vector3(isFacingRight ? 0.6f : -0.6f, 0.5f, 0f);
         }
 
-        Vector3 aimTarget = GetDeployAimTarget();
-        Vector2 dir = aimTarget - transform.position;
-        ballFlyDirection = dir.sqrMagnitude > 0.0001f
-            ? dir.normalized
-            : (isFacingRight ? Vector2.right : Vector2.left);
+        // 2.1 規格：無有效目標時不飛出、不受滑鼠影響，直接在佩妮洛普身邊展開
+        if (!TryGetDeployAimTarget(out Vector3 aimTarget))
+        {
+            StartDeployExpansionAtPosition(transform.position);
+            return;
+        }
 
+        isExpandingDeploy = false;
+        Vector2 dir = aimTarget - transform.position;
+        if (dir.sqrMagnitude <= 0.0001f)
+        {
+            StartDeployExpansionAtPosition(transform.position);
+            return;
+        }
+
+        ballFlyDirection = dir.normalized;
         currentBallSpeed = flySpeed > 0f ? flySpeed : defaultBallFlySpeed;
         ballFlyTimer = flyDuration > 0f ? flyDuration : defaultBallFlyDuration;
         isBallFlying = true;
@@ -478,6 +488,20 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             rb.gravityScale = 0f;
             rb.linearVelocity = ballFlyDirection * currentBallSpeed;
+        }
+    }
+
+    private void StartDeployExpansionAtPosition(Vector3 stopPosition)
+    {
+        isBallFlying = false;
+        isExpandingDeploy = true;
+        ballFlyDirection = Vector2.zero;
+        transform.position = stopPosition;
+
+        if (rb != null)
+        {
+            rb.gravityScale = 0f;
+            rb.linearVelocity = Vector2.zero;
         }
     }
 
@@ -492,31 +516,83 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         SetIndependentHitboxesEnabled(true);
-        TriggerRushToBoss();
         ConsumeQueuedPursuitIfReady();
     }
 
-    private Vector3 GetDeployAimTarget()
+    /// <summary>
+    /// 2.1 / 4.1 邊界：僅在索敵範圍內且有視線的目標才視為可飛向的放出目標；無目標時不退回滑鼠座標
+    /// </summary>
+    private bool TryGetDeployAimTarget(out Vector3 targetPos)
     {
-        if (currentTarget != null) return currentTarget.position;
-        if (bossTransform != null) return bossTransform.position;
+        targetPos = transform.position;
 
-        if (Camera.main != null)
+        if (IsTargetValidForDetection(currentTarget))
         {
-            Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-            mouseWorld.z = transform.position.z;
-            return mouseWorld;
+            targetPos = currentTarget.position;
+            return true;
         }
 
-        return transform.position + (isFacingRight ? Vector3.right * 5f : Vector3.left * 5f);
+        Transform best = FindBestTargetInRangeAndLineOfSight();
+        if (best != null)
+        {
+            SetCurrentTarget(best);
+            targetPos = best.position;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsTargetValidForDetection(Transform candidate)
+    {
+        if (candidate == null || !candidate.gameObject.activeInHierarchy) return false;
+        if (IsTargetExcluded(candidate)) return false;
+
+        float dist = Vector2.Distance(transform.position, candidate.position);
+        if (dist > detectionRadius) return false;
+
+        bool blocked = Physics2D.Linecast(transform.position, candidate.position, obstacleLayer);
+        return !blocked;
+    }
+
+    private Transform FindBestTargetInRangeAndLineOfSight()
+    {
+        Transform bestTarget = null;
+        float closestDistance = Mathf.Infinity;
+
+        Collider2D[] candidates = enemyLayer.value != 0
+            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius, enemyLayer)
+            : Physics2D.OverlapCircleAll(transform.position, detectionRadius);
+
+        foreach (var col in candidates)
+        {
+            if (col == null) continue;
+            if (!IsEnemyOrBossCandidate(col.gameObject)) continue;
+            if (!IsTargetValidForDetection(col.transform)) continue;
+
+            float dist = Vector2.Distance(transform.position, col.transform.position);
+            if (dist < closestDistance)
+            {
+                closestDistance = dist;
+                bestTarget = col.transform;
+            }
+        }
+
+        if (bestTarget == null && IsTargetValidForDetection(bossTransform))
+        {
+            bestTarget = bossTransform;
+        }
+
+        return bestTarget;
     }
 
     public void EnterRecalledState(bool immediate = false)
     {
+        // 2.2 規格：收回時瞬間回到佩妮洛普身邊，不經由飛行速度慢慢拉回
         isBallFlying = false;
         isExpandingDeploy = false;
         isRushing = false;
-        isRecalling = !immediate;
+        isRecalling = false;
         isControllingPartner = true;
 
         airSingleJumpUsedCount = 0;
@@ -531,16 +607,16 @@ public class PartnerController : MonoBehaviour, IDamageable
         SetPartnerActive(true);
         SetIndependentHitboxesEnabled(false);
 
+        if (playerTransform != null)
+        {
+            transform.position = playerTransform.position;
+        }
+
         if (rb != null)
         {
             rb.gravityScale = 1f;
             rb.linearVelocity = Vector2.zero;
             rb.angularVelocity = 0f;
-        }
-
-        if (immediate && playerTransform != null)
-        {
-            transform.position = playerTransform.position;
         }
     }
 
@@ -580,24 +656,19 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void TriggerRushToBoss()
     {
-        if (bossTransform != null && !IsTargetExcluded(bossTransform))
+        if (IsTargetValidForDetection(bossTransform))
         {
-            float dist = Vector2.Distance(transform.position, bossTransform.position);
-            bool blocked = Physics2D.Linecast(transform.position, bossTransform.position, obstacleLayer);
-            if (!blocked && dist <= detectionRadius)
-            {
-                isRushing = true;
-                isRecalling = false;
-                rushTimer = rushDuration;
-                return;
-            }
+            isRushing = true;
+            isRecalling = false;
+            rushTimer = rushDuration;
+            return;
         }
         isRushing = false;
     }
 
     public void StartRecalling()
     {
-        EnterRecalledState(immediate: false);
+        EnterRecalledState(immediate: true);
     }
 
     public MovementData GetCurrentMovementData(bool isMechMode, bool isGrounded)
@@ -947,6 +1018,35 @@ public class PartnerController : MonoBehaviour, IDamageable
         excludedTargets[target] = Time.time + unreachableExcludeDuration;
     }
 
+    private float GetTerrainCheckRadius()
+    {
+        float baseRadius = 0.25f;
+        if (partnerCollider != null)
+        {
+            Vector2 ext = partnerCollider.bounds.extents;
+            float maxExtent = Mathf.Max(ext.x, ext.y);
+            if (maxExtent > 0.001f)
+            {
+                baseRadius = maxExtent;
+            }
+        }
+        return Mathf.Max(0.02f, baseRadius * Mathf.Max(0.05f, terrainCheckRadiusMultiplier));
+    }
+
+    private bool CheckReducedTerrainContact(Vector2 contactPoint, GameObject hitObj)
+    {
+        if (!IsTerrainObject(hitObj)) return false;
+
+        float checkRadius = GetTerrainCheckRadius();
+        LayerMask terrainMask = groundLayer | obstacleLayer;
+        if (terrainMask.value != 0)
+        {
+            return Physics2D.OverlapCircle(contactPoint, checkRadius, terrainMask) != null;
+        }
+
+        return Vector2.Distance(transform.position, contactPoint) <= checkRadius;
+    }
+
     private void HandleBallFlightUpdate()
     {
         ballFlyTimer -= Time.deltaTime;
@@ -962,9 +1062,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (ballFlyTimer <= 0f)
         {
-            isBallFlying = false;
-            isExpandingDeploy = true;
-            if (rb != null) rb.linearVelocity = Vector2.zero;
+            StartDeployExpansionAtPosition(transform.position);
         }
     }
 
@@ -972,20 +1070,13 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (!isBallFlying) return;
 
-        if (IsTerrainObject(collision.gameObject))
-        {
-            Vector2 normal = collision.contactCount > 0 ? collision.GetContact(0).normal : Vector2.up;
-            Vector2 slideDir = (ballFlyDirection - Vector2.Dot(ballFlyDirection, normal) * normal).normalized;
-            if (slideDir.sqrMagnitude > 0.001f)
-            {
-                ballFlyDirection = slideDir;
-            }
+        Vector2 contactPoint = collision.contactCount > 0
+            ? collision.GetContact(0).point
+            : (Vector2)transform.position;
 
-            float grazedSpeed = currentBallSpeed * terrainGrazeSpeedMultiplier;
-            if (rb != null)
-            {
-                rb.linearVelocity = ballFlyDirection * grazedSpeed;
-            }
+        if (CheckReducedTerrainContact(contactPoint, collision.gameObject))
+        {
+            StartDeployExpansionAtPosition(contactPoint);
         }
     }
 
@@ -999,6 +1090,11 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (IsWeakPointObject(other.gameObject))
         {
             switchManager?.NotifyWeakPointBroken(other.gameObject, hitPoint);
+        }
+
+        if (CheckReducedTerrainContact(hitPoint, other.gameObject))
+        {
+            StartDeployExpansionAtPosition(hitPoint);
         }
     }
 
@@ -1016,6 +1112,11 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             switchManager?.NotifyWeakPointBroken(collision.gameObject, hitPoint);
         }
+
+        if (CheckReducedTerrainContact(hitPoint, collision.gameObject))
+        {
+            StartDeployExpansionAtPosition(hitPoint);
+        }
     }
 
     private void TryBreakDestructibleOnBallFlight(GameObject hitObj, Vector2 hitPoint)
@@ -1029,7 +1130,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (obj == null) return false;
         if (obj.CompareTag("Ground")) return true;
-        return (obstacleLayer.value & (1 << obj.layer)) != 0;
+        int combinedTerrainMask = groundLayer.value | obstacleLayer.value;
+        return combinedTerrainMask != 0 && ((combinedTerrainMask & (1 << obj.layer)) != 0);
     }
 
     private bool IsWeakPointObject(GameObject obj)
@@ -1051,39 +1153,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void SearchAndSelectTarget()
     {
-        Transform bestTarget = null;
-        float closestDistance = Mathf.Infinity;
-
-        Collider2D[] candidates = enemyLayer.value != 0
-            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius, enemyLayer)
-            : Physics2D.OverlapCircleAll(transform.position, detectionRadius);
-
-        foreach (var col in candidates)
-        {
-            if (col == null) continue;
-            if (!IsEnemyOrBossCandidate(col.gameObject)) continue;
-            if (IsTargetExcluded(col.transform)) continue;
-
-            float dist = Vector2.Distance(transform.position, col.transform.position);
-            if (dist > detectionRadius) continue;
-
-            bool isBlocked = Physics2D.Linecast(transform.position, col.transform.position, obstacleLayer);
-            if (!isBlocked && dist < closestDistance)
-            {
-                closestDistance = dist;
-                bestTarget = col.transform;
-            }
-        }
-
-        if (bestTarget == null && bossTransform != null && !IsTargetExcluded(bossTransform))
-        {
-            float distToBoss = Vector2.Distance(transform.position, bossTransform.position);
-            bool isBlocked = Physics2D.Linecast(transform.position, bossTransform.position, obstacleLayer);
-            if (!isBlocked && distToBoss <= detectionRadius)
-            {
-                bestTarget = bossTransform;
-            }
-        }
+        Transform bestTarget = FindBestTargetInRangeAndLineOfSight();
 
         if (bestTarget != null)
         {
@@ -1361,30 +1431,15 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void HandleRecallMovement()
     {
-        if (playerTransform == null)
-        {
-            isRecalling = false;
-            return;
-        }
+        isRecalling = false;
+        if (playerTransform == null) return;
 
-        Vector3 targetPosition = playerTransform.position;
-
+        transform.position = playerTransform.position;
         if (rb != null)
         {
-            rb.gravityScale = 0f;
+            rb.gravityScale = 1f;
             rb.linearVelocity = Vector2.zero;
-        }
-
-        transform.position = Vector3.MoveTowards(transform.position, targetPosition, recallSpeed * Time.deltaTime);
-
-        if (Vector3.Distance(transform.position, targetPosition) <= 0.3f)
-        {
-            isRecalling = false;
-            transform.position = targetPosition;
-            if (rb != null)
-            {
-                rb.gravityScale = 1f;
-            }
+            rb.angularVelocity = 0f;
         }
     }
 
@@ -1495,18 +1550,33 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void HandleFacing()
     {
+        bool isRecalledMode = switchManager != null && switchManager.currentState == GameControlState.Recalled;
+        if (isRecalledMode)
+        {
+            if (playerController != null)
+            {
+                SetFacingRight(playerController.LastMoveDirection >= 0);
+            }
+            else if (playerTransform != null)
+            {
+                SetFacingRight(playerTransform.localScale.x >= 0f);
+            }
+            return;
+        }
+
         if (Camera.main == null) return;
         Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
 
-        if (mousePosition.x > transform.position.x && !isFacingRight) Flip();
-        else if (mousePosition.x < transform.position.x && isFacingRight) Flip();
+        if (mousePosition.x > transform.position.x && !isFacingRight) SetFacingRight(true);
+        else if (mousePosition.x < transform.position.x && isFacingRight) SetFacingRight(false);
     }
 
-    private void Flip()
+    private void SetFacingRight(bool faceRight)
     {
-        isFacingRight = !isFacingRight;
+        if (isFacingRight == faceRight) return;
+        isFacingRight = faceRight;
         Vector3 scale = transform.localScale;
-        scale.x *= -1;
+        scale.x = Mathf.Abs(scale.x) * (isFacingRight ? 1f : -1f);
         transform.localScale = scale;
     }
 
@@ -1553,6 +1623,9 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
+
+        Gizmos.color = new Color(0.2f, 0.8f, 1f, 0.8f);
+        Gizmos.DrawWireSphere(transform.position, GetTerrainCheckRadius());
 
         if (groundCheck != null)
         {

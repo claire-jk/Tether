@@ -656,7 +656,6 @@ namespace Tether.Player
             playerController?.TriggerComboStepImpulse(shootDirection);
 
             bool isFinalComboHit = comboCount >= Mathf.Max(1, maxComboHits);
-            bool hitAnyTarget = false;
             float baseDmg = ComputeRolledBaseDamage();
             float basePoise = normalPoiseDamage * GetCombinedPoiseMultiplier();
             string attackId = NextAttackId($"PLY_{bulletFunctionalType}");
@@ -681,13 +680,14 @@ namespace Tether.Player
                         partnerController,
                         markedObj => markedTargets.Add(markedObj),
                         explosiveRadius,
-                        explosiveDamageMultiplier
+                        explosiveDamageMultiplier,
+                        triggerPursuitOnFinalHit: isFinalComboHit,
+                        shootingRef: this
                     );
                     if (bulletFunctionalType == FunctionalBulletType.Homing)
                     {
                         bullet.EnableHoming(homingTurnSpeedDegPerSec, hitLayers);
                     }
-                    hitAnyTarget = true;
                 }
             }
             else
@@ -699,12 +699,20 @@ namespace Tether.Player
                 {
                     Vector2 hitPoint = hit.point;
                     GameObject hitObj = hit.collider.gameObject;
-                    hitAnyTarget = true;
 
                     switch (currentBulletType)
                     {
                         case BulletType.Normal:
-                            ProcessNormalAndFunctionalBullet(hitObj, hitPoint, shootDirection, baseDmg, basePoise, attackId, bulletFunctionalType);
+                            ProcessNormalAndFunctionalBullet(
+                                hitObj,
+                                hitPoint,
+                                shootDirection,
+                                baseDmg,
+                                basePoise,
+                                attackId,
+                                bulletFunctionalType,
+                                isFinalComboHit
+                            );
                             break;
                         case BulletType.Ground:
                             ProcessGroundBullet(hitObj, hitPoint);
@@ -715,10 +723,6 @@ namespace Tether.Player
 
             if (isFinalComboHit)
             {
-                if (hitAnyTarget && partnerController != null)
-                {
-                    partnerController.TriggerCoopAttack();
-                }
                 ExpireComboAndStartCooldown();
             }
 
@@ -728,6 +732,28 @@ namespace Tether.Player
             }
         }
 
+        /// <summary>
+        /// 僅在實際命中有效目標時評估並觸發追擊（支援收回後命中的最後一發與追擊彈）
+        /// </summary>
+        public void TryTriggerPursuitOnTargetHit(GameObject hitTarget, FunctionalBulletType bulletFunctionalType, bool isFinalComboHit)
+        {
+            if (partnerController == null || hitTarget == null) return;
+            if (!IsValidPursuitTarget(hitTarget)) return;
+
+            bool shouldPursuit = isFinalComboHit || bulletFunctionalType == FunctionalBulletType.Pursuit;
+            if (shouldPursuit)
+            {
+                partnerController.TriggerCoopAttack();
+            }
+        }
+
+        private bool IsValidPursuitTarget(GameObject obj)
+        {
+            if (obj == null) return false;
+            if (obj.CompareTag("Enemy") || obj.CompareTag("Boss")) return true;
+            return obj.GetComponentInParent<BossController>() != null;
+        }
+
         private void ProcessNormalAndFunctionalBullet(
             GameObject target,
             Vector2 hitPoint,
@@ -735,7 +761,8 @@ namespace Tether.Player
             float baseDmg,
             float basePoise,
             string attackId,
-            FunctionalBulletType bulletFunctionalType)
+            FunctionalBulletType bulletFunctionalType,
+            bool isFinalComboHit)
         {
             float dmg = baseDmg;
             float poise = basePoise;
@@ -754,7 +781,6 @@ namespace Tether.Player
 
                 case FunctionalBulletType.Pursuit:
                     dmg *= 1.15f;
-                    partnerController?.TriggerCoopAttack();
                     break;
 
                 case FunctionalBulletType.Homing:
@@ -769,6 +795,7 @@ namespace Tether.Player
 
                 case FunctionalBulletType.Explosive:
                     ApplyExplosiveSplash(hitPoint, shootDirection, baseDmg, basePoise, attackId);
+                    TryTriggerPursuitOnTargetHit(target, bulletFunctionalType, isFinalComboHit);
                     return;
 
                 case FunctionalBulletType.None:
@@ -794,6 +821,7 @@ namespace Tether.Player
             );
 
             CombatHitUtility.SendHit(target, hitInfo);
+            TryTriggerPursuitOnTargetHit(target, bulletFunctionalType, isFinalComboHit);
         }
 
         private void ApplyExplosiveSplash(Vector2 center, Vector2 direction, float baseDmg, float basePoise, string attackId)

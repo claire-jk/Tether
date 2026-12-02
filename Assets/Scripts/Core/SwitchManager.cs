@@ -35,6 +35,7 @@ public class SwitchManager : MonoBehaviour
 
     private float parryWindowTimer = 0f;
     private float switchStunTimer = 0f;
+    private bool hasDeployedInAir = false;
     private Coroutine switchSequenceCoroutine;
 
     // 模式切換事件
@@ -49,6 +50,10 @@ public class SwitchManager : MonoBehaviour
     public bool IsPlayerHitStunned => playerController != null && playerController.IsHitStunned;
     public bool IsSwitchOnCooldown => CooldownManager.Instance != null
         && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
+    public float SwitchCooldownRemaining => CooldownManager.Instance != null
+        ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
+        : 0f;
+    public bool HasDeployedInAir => hasDeployedInAir;
     public float DeployFlySpeed => deployFlySpeed;
     public float DeployFlyDuration => deployFlyDuration;
     public float DeployExpandDelay => deployExpandDelay;
@@ -56,6 +61,7 @@ public class SwitchManager : MonoBehaviour
     private void Awake()
     {
         currentState = GameControlState.Recalled;
+        hasDeployedInAir = false;
 
         if (playerController == null)
         {
@@ -100,7 +106,45 @@ public class SwitchManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在受擊硬直或冷卻中則不切換
+    /// 2.1 空中放出限一次：角色落地時重置空中已放出狀態
+    /// </summary>
+    public void NotifyLandedOnGround()
+    {
+        if (hasDeployedInAir)
+        {
+            hasDeployedInAir = false;
+        }
+    }
+
+    /// <summary>
+    /// GM 專用：立即將切換冷卻（Switch_E）歸零
+    /// </summary>
+    public void ResetSwitchCooldown()
+    {
+        CooldownManager.Instance?.StartCooldown(SwitchCooldownKey, 0f);
+    }
+
+    private bool CanDeployNow()
+    {
+        if (currentState == GameControlState.Deployed) return true;
+        if (playerController != null && !playerController.IsGrounded && hasDeployedInAir)
+        {
+            Debug.Log("<color=yellow>[Switch/2.1] 本次滯空已執行過放出，需落地後才能再次於空中放出！</color>");
+            return false;
+        }
+        return true;
+    }
+
+    private void LogSwitchBlockedOnCooldown(string source)
+    {
+        float remainingCD = SwitchCooldownRemaining;
+        string detail = $"Source={source},CurrentState={currentState},RemainingCooldown={remainingCD:F2}s";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("02_Switch", "SwitchBlockedOnCooldown", detail);
+        Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
+    }
+
+    /// <summary>
+    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在受擊硬直、冷卻中或空中已放出則不切換
     /// </summary>
     public bool ExecuteSwitchCommand()
     {
@@ -112,21 +156,23 @@ public class SwitchManager : MonoBehaviour
 
         if (IsSwitchOnCooldown)
         {
-            float remainingCD = CooldownManager.Instance != null
-                ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
-                : 0f;
-            Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
+            LogSwitchBlockedOnCooldown("ExecuteSwitchCommand_E");
             return false;
         }
 
-        TrySwitchState();
+        if (!CanDeployNow())
+        {
+            return false;
+        }
+
+        TrySwitchState("ExecuteSwitchCommand_E");
         return true;
     }
 
     /// <summary>
     /// 嘗試執行狀態切換與冷卻檢查
     /// </summary>
-    private void TrySwitchState()
+    private void TrySwitchState(string triggerSource = "ToggleState")
     {
         if (IsPlayerHitStunned)
         {
@@ -136,12 +182,16 @@ public class SwitchManager : MonoBehaviour
 
         if (IsSwitchOnCooldown)
         {
-            float remainingCD = CooldownManager.Instance != null
-                ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
-                : 0f;
-            Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
+            LogSwitchBlockedOnCooldown(triggerSource);
             return;
         }
+
+        if (!CanDeployNow())
+        {
+            return;
+        }
+
+        GameControlState previousState = currentState;
 
         // 發出 E 切換中斷通知（連段歸零、Q 讀條取消）
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.SwitchE);
@@ -169,12 +219,29 @@ public class SwitchManager : MonoBehaviour
                 partnerCtrl.StartRecalling();
             }
 
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "02_Switch",
+                "ModeSwitched",
+                $"From={previousState},To={currentState},Source={triggerSource},ParryWindow={parryWindowDuration:F2}s"
+            );
+
             OnPartnerRecalled?.Invoke();
             Debug.Log("<color=cyan>[Switch] 執行收回！立即結算追擊、關閉諾拉獨立 Hitbox（不消失）並切換操控至諾拉</color>");
         }
         else
         {
             currentState = GameControlState.Deployed;
+            if (playerController != null && !playerController.IsGrounded)
+            {
+                hasDeployedInAir = true;
+            }
+
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "02_Switch",
+                "ModeSwitched",
+                $"From={previousState},To={currentState},Source={triggerSource},AirDeployed={hasDeployedInAir}"
+            );
+
             switchSequenceCoroutine = StartCoroutine(DeploySequenceRoutine(partnerCtrl));
             Debug.Log("<color=green>[Switch] 執行放出！夥伴球以 25 unit/s 飛出 0.5s，隨後展開延遲 0.5s</color>");
         }
@@ -235,8 +302,15 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     public void NotifyWeakPointBroken(GameObject target, Vector2 hitPoint)
     {
+        string targetName = target != null ? target.name : "None";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "02_Switch",
+            "WeakPointBroken",
+            $"Target={targetName},HitPos=({hitPoint.x:F2};{hitPoint.y:F2}),State={currentState}"
+        );
+
         OnWeakPointBroken?.Invoke(target, hitPoint);
-        Debug.Log($"<color=magenta>[Switch/WeakPoint] 觸發弱點破壞事件！目標：{target?.name}</color>");
+        Debug.Log($"<color=magenta>[Switch/WeakPoint] 觸發弱點破壞事件！目標：{targetName}</color>");
     }
 
     /// <summary>
@@ -244,6 +318,6 @@ public class SwitchManager : MonoBehaviour
     /// </summary>
     public void ToggleState()
     {
-        TrySwitchState();
+        TrySwitchState("ToggleState");
     }
 }

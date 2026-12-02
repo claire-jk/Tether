@@ -13,6 +13,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private PlayerController playerController;
     [SerializeField] private PlayerShooting playerShooting;
     [SerializeField] private PartnerController partnerController;
+    [SerializeField] private SwitchManager switchManager;
     [SerializeField] private HealthSystem healthSystem;
     [SerializeField] private LoadoutConfig gmTestLoadout;
 
@@ -44,7 +45,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private float currentTimeScale = 1f;
     private float baseFixedDeltaTime = 0.02f;
     private Vector2 inputLogScrollPos = Vector2.zero;
-    private Rect gmPanelRect = new Rect(20f, 20f, 460f, 650f);
+    private Rect gmPanelRect = new Rect(20f, 20f, 460f, 680f);
 
     // 單場 Boss 戰紀錄狀態
     private bool isBossBattleActive = false;
@@ -70,6 +71,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
         if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
         if (partnerController == null) partnerController = FindAnyObjectByType<PartnerController>();
+        if (switchManager == null) switchManager = FindAnyObjectByType<SwitchManager>();
         if (healthSystem == null) healthSystem = FindAnyObjectByType<HealthSystem>();
         if (activeDummy == null) activeDummy = FindAnyObjectByType<GMTargetDummy>();
 
@@ -179,6 +181,43 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             GM_ResetAllCooldowns();
         }
+    }
+
+    public string GetCurrentModeSummary()
+    {
+        if (switchManager == null)
+        {
+            switchManager = FindAnyObjectByType<SwitchManager>();
+        }
+        if (switchManager == null) return "未知（無 SwitchManager）";
+
+        string modeLabel = switchManager.currentState == GameControlState.Deployed
+            ? "放出 / 攻擊模式 (Deployed)"
+            : "收回 / 防禦模式 (Recalled)";
+        string cdText = switchManager.IsSwitchOnCooldown
+            ? $"冷卻中 ({switchManager.SwitchCooldownRemaining:F1}s)"
+            : "可切換";
+        return $"{modeLabel} | 切換冷卻：{cdText}";
+    }
+
+    public void GM_PrintCurrentMode()
+    {
+        string summary = GetCurrentModeSummary();
+        LogEvent("GM", "ShowCurrentMode", summary);
+        LogInput($"Mode -> {summary}");
+        Debug.Log($"<color=cyan>[GM] 目前模式：{summary}</color>");
+    }
+
+    public void GM_ResetSwitchCooldown()
+    {
+        if (switchManager == null)
+        {
+            switchManager = FindAnyObjectByType<SwitchManager>();
+        }
+        switchManager?.ResetSwitchCooldown();
+        LogEvent("GM", "ResetSwitchCooldown", "Switch_E cooldown reset to 0");
+        LogInput("GM Reset Switch Cooldown");
+        Debug.Log("<color=cyan>[GM] 切換冷卻已歸零！</color>");
     }
 
     public void GM_SetGodMode(bool enabled)
@@ -449,6 +488,21 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     {
         GUILayout.BeginVertical();
 
+        // 02 模式與切換冷卻狀態顯示
+        GUILayout.Label($"目前模式：{GetCurrentModeSummary()}");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("切換冷卻歸零"))
+        {
+            GM_ResetSwitchCooldown();
+        }
+        if (GUILayout.Button("顯示目前模式"))
+        {
+            GM_PrintCurrentMode();
+        }
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6f);
+
         // 0. 01 戰鬥測試開關（無敵 / 無限回復 / 顯示判定框 / 冷卻歸零）
         GUILayout.Label("01 戰鬥測試開關");
         GUILayout.BeginHorizontal();
@@ -532,7 +586,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         // 4. 輸入紀錄顯示
         GUILayout.Label($"輸入紀錄（最近 {recentInputLogs.Count}/{maxInputLogLines} 筆）");
-        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(180f));
+        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(165f));
         for (int i = 0; i < recentInputLogs.Count; i++)
         {
             GUILayout.Label(recentInputLogs[i]);
@@ -597,6 +651,9 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public bool IsGodModeEnabled => false;
     public bool IsInfiniteHealEnabled => false;
     public bool IsShowHitboxesEnabled => false;
+    public string GetCurrentModeSummary() => string.Empty;
+    public void GM_PrintCurrentMode() { }
+    public void GM_ResetSwitchCooldown() { }
     public void GM_SetGodMode(bool enabled) { }
     public void GM_SetInfiniteHeal(bool enabled) { }
     public void GM_RefillHealthAndCharges() { }
