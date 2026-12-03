@@ -1,58 +1,201 @@
+using System.Reflection;
 using UnityEngine;
-using Tether.Boss; // 引入 Boss 命名空間
+using Tether.Boss;
+using Tether.Player;
 
 public enum FormationEffectType
 {
-    PulseDamageAndHeal, // 效果 1：脈衝傷害 + 友方治療
-    SuppressionField,   // 效果 2：抑制力場（敵方額外削韌/減益 + 友方穩固）
-    OverdriveSupport    // 效果 3：超載支援（強化治療與加速夥伴回復）
+    FB_Normal, // 降解陣：半徑 5、每秒 15 傷、持續 10s、冷卻 10s
+    FB_Haste,  // 增幅陣：半徑 2.5、射擊間隔與連段冷卻 ÷1.2、持續 10s、冷卻 30s
+    FB_Heal    // 醫療陣：半徑 2.5、每秒回 2% 最大血量、持續 10s、冷卻 60s
 }
 
 public class FormationArea : MonoBehaviour
 {
-    [Header("陣地效果類型 (3 種陣地效果)")]
-    [SerializeField] private FormationEffectType effectType = FormationEffectType.PulseDamageAndHeal;
+    [Header("陣地效果類型 (3.5 三種陣地效果)")]
+    [SerializeField] private FormationEffectType effectType = FormationEffectType.FB_Normal;
 
     [Header("基礎時序設定")]
-    [SerializeField] private float duration = 8f;      // 陣式存在時間
+    [SerializeField] private float duration = 10f;      // 陣式存在時間（3.5 預設 10s）
     [SerializeField] private float pulseInterval = 1f; // 脈衝觸發頻率（秒）
     private float pulseTimer;
 
-    [Header("陣式區域數值 (需在 Inspector 調整)")]
-    [SerializeField] private float radius = 3f;           // 陣式影響半徑
-    [SerializeField] private float damage = 15f;          // 每脈衝一次對敵人造成的傷害
-    [SerializeField] private float poiseDamage = 8f;      // 每脈衝一次對敵人造成的削韌
-    [SerializeField] private float healAmount = 10f;      // 每脈衝一次的基礎治療量
+    [Header("陣式區域數值")]
+    [SerializeField] private float radius = 5f;           // 陣式影響半徑
+    [SerializeField] private float damage = 15f;          // 每秒傷害（FB_Normal = 15）
+    [SerializeField] private float poiseDamage = 0f;      // 每脈衝削韌
+    [SerializeField] private float healPercentPerSec = 0.02f; // 每秒回血比例（FB_Heal = 2% 最大血量）
+    [SerializeField] private float hasteDivisor = 1.2f;   // 增幅陣射擊間隔與連段冷卻除數（÷1.2）
 
-    [Header("陣地特效設定 (企劃第 12 項)")]
-    [SerializeField] private GameObject spawnVfxPrefab;   // 登場/落地方案特效
-    [SerializeField] private GameObject pulseVfxPrefab;   // 每次脈衝發動特效
-    [SerializeField] private GameObject destroyVfxPrefab; // 回收/消散特效
-    [SerializeField] private float vfxDestroyTime = 1.0f;  // 特效自動銷毀時間
+    [Header("陣地特效設定")]
+    [SerializeField] private GameObject spawnVfxPrefab;
+    [SerializeField] private GameObject pulseVfxPrefab;
+    [SerializeField] private GameObject destroyVfxPrefab;
+    [SerializeField] private float vfxDestroyTime = 1.0f;
 
-    [Header("目標圖層檢測 (可選)")]
-    [SerializeField] private LayerMask targetLayers;   // 可在 Inspector 指定要影響的 Layer
+    [Header("目標圖層與操控角色引用")]
+    [SerializeField] private LayerMask targetLayers;
+    [SerializeField] private Transform controlledPlayerTransform;
 
     private bool hasRecalled = false;
+    private PlayerShooting ownerShooting;
 
-    // 提供外部腳本存取或動態修改的屬性
-    public FormationEffectType EffectType { get => effectType; set => effectType = value; }
+    public FormationEffectType EffectType
+    {
+        get => effectType;
+        set
+        {
+            effectType = value;
+            ApplyPresetForEffectType(effectType);
+        }
+    }
+
     public float Radius { get => radius; set => radius = value; }
     public float Damage { get => damage; set => damage = value; }
     public float PoiseDamage { get => poiseDamage; set => poiseDamage = value; }
-    public float HealAmount { get => healAmount; set => healAmount = value; }
+    public float HealPercentPerSec { get => healPercentPerSec; set => healPercentPerSec = value; }
+    public float HasteDivisor { get => hasteDivisor; set => hasteDivisor = Mathf.Max(0.01f, value); }
+
+    public void ConfigureFromWeaponConfig(WeaponConfig config, PlayerShooting shooting = null)
+    {
+        if (shooting != null)
+        {
+            ownerShooting = shooting;
+            if (controlledPlayerTransform == null)
+            {
+                controlledPlayerTransform = shooting.transform;
+            }
+        }
+
+        if (config != null)
+        {
+            effectType = config.formationEffectType;
+            ApplyPresetForEffectType(effectType);
+
+            if (config.formationDuration > 0f) duration = config.formationDuration;
+            if (config.formationRadius > 0f) radius = config.formationRadius;
+            if (config.formationDamagePerSec >= 0f && effectType == FormationEffectType.FB_Normal)
+            {
+                damage = config.formationDamagePerSec;
+            }
+            if (config.formationHealPercentPerSec > 0f && effectType == FormationEffectType.FB_Heal)
+            {
+                healPercentPerSec = config.formationHealPercentPerSec;
+            }
+            if (config.formationHasteMultiplier > 0f && effectType == FormationEffectType.FB_Haste)
+            {
+                hasteDivisor = config.formationHasteMultiplier;
+            }
+        }
+        else
+        {
+            ApplyPresetForEffectType(effectType);
+        }
+
+        ApplyVisualScale();
+    }
+
+    public void ApplyPresetForEffectType(FormationEffectType type)
+    {
+        duration = 10f;
+        pulseInterval = 1f;
+
+        switch (type)
+        {
+            case FormationEffectType.FB_Haste:
+                radius = 2.5f;
+                damage = 0f;
+                poiseDamage = 0f;
+                healPercentPerSec = 0f;
+                hasteDivisor = 1.2f;
+                break;
+
+            case FormationEffectType.FB_Heal:
+                radius = 2.5f;
+                damage = 0f;
+                poiseDamage = 0f;
+                healPercentPerSec = 0.02f;
+                hasteDivisor = 1f;
+                break;
+
+            case FormationEffectType.FB_Normal:
+            default:
+                radius = 5f;
+                damage = 15f;
+                poiseDamage = 0f;
+                healPercentPerSec = 0f;
+                hasteDivisor = 1f;
+                break;
+        }
+
+        ApplyVisualScale();
+    }
+
+    private void ApplyVisualScale()
+    {
+        transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
+    }
+
+    private Transform ResolveControlledPlayerTransform()
+    {
+        if (controlledPlayerTransform != null && controlledPlayerTransform.gameObject.activeInHierarchy)
+        {
+            return controlledPlayerTransform;
+        }
+
+        if (ownerShooting != null && ownerShooting.gameObject.activeInHierarchy)
+        {
+            controlledPlayerTransform = ownerShooting.transform;
+            return controlledPlayerTransform;
+        }
+
+        PlayerController pc = FindAnyObjectByType<PlayerController>();
+        if (pc != null && pc.gameObject.activeInHierarchy)
+        {
+            controlledPlayerTransform = pc.transform;
+            return controlledPlayerTransform;
+        }
+
+        GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+        if (playerObj != null && playerObj.activeInHierarchy)
+        {
+            controlledPlayerTransform = playerObj.transform;
+            return controlledPlayerTransform;
+        }
+
+        return transform;
+    }
+
+    public Vector2 GetEvaluationCenter()
+    {
+        Transform centerTr = ResolveControlledPlayerTransform();
+        return centerTr != null ? (Vector2)centerTr.position : (Vector2)transform.position;
+    }
+
+    public bool IsPlayerInRange(Transform playerTr)
+    {
+        if (playerTr == null) return false;
+        Vector2 center = GetEvaluationCenter();
+        return Vector2.Distance(center, playerTr.position) <= radius;
+    }
+
+    public float GetActiveHasteDivisorForPlayer(Transform playerTr)
+    {
+        if (hasRecalled || effectType != FormationEffectType.FB_Haste) return 1f;
+        return IsPlayerInRange(playerTr) ? Mathf.Max(0.01f, hasteDivisor) : 1f;
+    }
+
+    private void Awake()
+    {
+        ApplyPresetForEffectType(effectType);
+    }
 
     private void Start()
     {
-        // 1. 動態將陣式的視覺/物理範圍調整為指定的 radius 大小 (直徑 = 半徑 * 2)
-        transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
-
-        // 2. 觸發登場著陸特效
+        ApplyVisualScale();
         SpawnVFX(spawnVfxPrefab);
-
-        // 3. 指定時間後自動銷毀
         Destroy(gameObject, duration);
-        Debug.Log($"<color=purple>[Formation] 陣式已部署！類型: {effectType}，半徑: {radius}，傷害: {damage}，治療: {healAmount}</color>");
+        Debug.Log($"<color=purple>[Formation] 陣式已部署！類型: {effectType}，半徑: {radius}，持續: {duration}s</color>");
     }
 
     private void Update()
@@ -65,53 +208,34 @@ public class FormationArea : MonoBehaviour
         pulseTimer += Time.deltaTime;
         if (pulseTimer >= pulseInterval)
         {
-            pulseTimer = 0f;
+            pulseTimer -= pulseInterval;
             TriggerFormationPulse();
         }
     }
 
     private void TriggerFormationPulse()
     {
-        Debug.Log($"<color=purple>[Formation] 陣式發動脈衝（{effectType}）！</color>");
-
-        // 觸發脈衝波動特效
         SpawnVFX(pulseVfxPrefab);
 
-        float effectiveDamage = damage;
-        float effectivePoise = poiseDamage;
-        float effectiveHeal = healAmount;
-
-        switch (effectType)
-        {
-            case FormationEffectType.SuppressionField:
-                effectiveDamage *= 0.85f;
-                effectivePoise *= 1.6f;
-                break;
-            case FormationEffectType.OverdriveSupport:
-                effectiveHeal *= 1.5f;
-                effectiveDamage *= 1.1f;
-                break;
-            case FormationEffectType.PulseDamageAndHeal:
-            default:
-                break;
-        }
-
-        // 透過圓形範圍檢測找到區域內的所有碰撞體
+        Vector2 evalCenter = GetEvaluationCenter();
         Collider2D[] hitColliders = targetLayers.value != 0
-            ? Physics2D.OverlapCircleAll(transform.position, radius, targetLayers)
-            : Physics2D.OverlapCircleAll(transform.position, radius);
+            ? Physics2D.OverlapCircleAll(evalCenter, radius, targetLayers)
+            : Physics2D.OverlapCircleAll(evalCenter, radius);
+
+        bool healedPlayerThisPulse = false;
 
         foreach (var col in hitColliders)
         {
             if (col == null) continue;
 
-            // 情況 A：命中敵人或 Boss -> 統一走 CombatHitUtility 造成傷害與削韌
-            if (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            // 1. 敵人／Boss 分支：FB_Normal 造成每秒 15 傷
+            if (effectType == FormationEffectType.FB_Normal &&
+                (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null))
             {
-                Vector2 hitDir = (col.transform.position - transform.position).normalized;
+                Vector2 hitDir = ((Vector2)col.transform.position - evalCenter).normalized;
                 CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: effectiveDamage,
-                    poiseDamage: effectivePoise,
+                    damage: damage,
+                    poiseDamage: poiseDamage,
                     hitStunDuration: 0f,
                     sourceType: DamageSourceType.PlayerBullet,
                     attacker: gameObject,
@@ -120,43 +244,85 @@ public class FormationArea : MonoBehaviour
                 );
 
                 CombatHitUtility.SendHit(col.gameObject, hitInfo);
-                Debug.Log($"<color=red>[Formation] 脈衝對 {col.name} 造成 {effectiveDamage} 傷害 / {effectivePoise} 削韌！</color>");
+                Debug.Log($"<color=red>[Formation] 降解陣對 {col.name} 造成 {damage} 點持續傷害！</color>");
             }
 
-            // 情況 B：命中 Partner -> 夥伴不再維護獨立血量與 RepairHealth
-            PartnerController partner = col.GetComponentInParent<PartnerController>();
-            if (partner != null || col.CompareTag("Partner"))
+            // 2. 操控角色分支：FB_Heal 每秒回復 2% 最大血量
+            if (effectType == FormationEffectType.FB_Heal && !healedPlayerThisPulse && IsControlledPlayerCollider(col))
             {
-                _ = effectiveHeal;
+                if (TryHealPlayerByMaxHealthPercent(col.transform.root.gameObject, healPercentPerSec))
+                {
+                    healedPlayerThisPulse = true;
+                }
             }
-
-            // 情況 C：命中玩家本體 -> 若有 HealthSystem 且非滿血，補上陣地治療
         }
     }
 
-    // 由玩家主動回收陣式時呼叫
+    private bool IsControlledPlayerCollider(Collider2D col)
+    {
+        if (col == null) return false;
+        Transform playerTr = ResolveControlledPlayerTransform();
+        if (playerTr != null && (col.transform == playerTr || col.transform.IsChildOf(playerTr)))
+        {
+            return true;
+        }
+        return col.CompareTag("Player");
+    }
+
+    private bool TryHealPlayerByMaxHealthPercent(GameObject playerRoot, float percent)
+    {
+        if (playerRoot == null || percent <= 0f) return false;
+
+        MonoBehaviour[] behaviours = playerRoot.GetComponentsInChildren<MonoBehaviour>(true);
+        foreach (var mb in behaviours)
+        {
+            if (mb == null) continue;
+            var type = mb.GetType();
+            PropertyInfo maxHpProp = type.GetProperty("MaxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? type.GetProperty("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo maxHpField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+            float maxHp = 0f;
+            if (maxHpProp != null && maxHpProp.PropertyType == typeof(float)) maxHp = (float)maxHpProp.GetValue(mb);
+            else if (maxHpProp != null && maxHpProp.PropertyType == typeof(int)) maxHp = (int)maxHpProp.GetValue(mb);
+            else if (maxHpField != null && maxHpField.FieldType == typeof(float)) maxHp = (float)maxHpField.GetValue(mb);
+            else if (maxHpField != null && maxHpField.FieldType == typeof(int)) maxHp = (int)maxHpField.GetValue(mb);
+
+            if (maxHp > 0f)
+            {
+                float healVal = maxHp * percent;
+                MethodInfo healMethod = type.GetMethod("Heal", new[] { typeof(float) })
+                    ?? type.GetMethod("RestoreHealth", new[] { typeof(float) })
+                    ?? type.GetMethod("AddHealth", new[] { typeof(float) });
+
+                if (healMethod != null)
+                {
+                    healMethod.Invoke(mb, new object[] { healVal });
+                    Debug.Log($"<color=green>[Formation] 醫療陣回復玩家 {healVal:F1} HP（{percent * 100f:F1}% 最大血量）</color>");
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public void RecallFormation()
     {
         if (hasRecalled) return;
         hasRecalled = true;
-
-        Debug.Log("<color=purple>[Formation] 陣式被玩家主動收回！</color>");
         SpawnVFX(destroyVfxPrefab);
         Destroy(gameObject);
     }
 
     private void OnDestroy()
     {
-        // 自然時間結束銷毀時補上退場特效
         if (!hasRecalled && gameObject.scene.isLoaded)
         {
             SpawnVFX(destroyVfxPrefab);
         }
     }
 
-    /// <summary>
-    /// 生成粒子特效的方法
-    /// </summary>
     private void SpawnVFX(GameObject vfxPrefab)
     {
         if (vfxPrefab == null) return;
@@ -164,10 +330,9 @@ public class FormationArea : MonoBehaviour
         Destroy(vfx, vfxDestroyTime);
     }
 
-    // 在 Scene 畫面畫出半徑紅圈，方便在 Editor 編輯時預覽範圍
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.magenta;
-        Gizmos.DrawWireSphere(transform.position, radius);
+        Gizmos.DrawWireSphere(GetEvaluationCenter(), radius);
     }
 }

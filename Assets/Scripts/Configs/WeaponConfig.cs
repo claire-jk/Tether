@@ -30,6 +30,21 @@ public class WeaponConfig : ScriptableObject
     [Tooltip("功能彈作用目標說明或標籤（例如：Enemy / Boss / DestructibleProp）")]
     public string functionalTarget = "Enemy / Boss";
 
+    [Header("3.5 陣勢彈 (FB_) 配置")]
+    public FormationEffectType formationEffectType = FormationEffectType.FB_Normal;
+    [Tooltip("陣勢彈冷卻時間（秒，射出時開始計算：FB_Normal=10, FB_Haste=30, FB_Heal=60）")]
+    public float formationCooldown = 10f;
+    [Tooltip("陣地影響半徑（FB_Normal=5, FB_Haste=2.5, FB_Heal=2.5）")]
+    public float formationRadius = 5f;
+    [Tooltip("陣地持續時間（秒，預設 10）")]
+    public float formationDuration = 10f;
+    [Tooltip("降解陣每秒傷害（FB_Normal 預設 15）")]
+    public float formationDamagePerSec = 15f;
+    [Tooltip("醫療陣每秒回血比例（FB_Heal 預設 0.02 = 2% 最大血量）")]
+    public float formationHealPercentPerSec = 0.02f;
+    [Tooltip("增幅陣射擊間隔與連段冷卻除數（FB_Haste 預設 1.2）")]
+    public float formationHasteMultiplier = 1.2f;
+
     [Header("彈藥與射擊設定")]
     public GameObject bulletPrefab;
     [Tooltip("相容舊欄位（若未設定傷害區間時可作參考；實際射擊間隔以 0.3s 基準搭配 fireRateMultiplier）")]

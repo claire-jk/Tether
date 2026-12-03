@@ -45,9 +45,9 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private float currentTimeScale = 1f;
     private float baseFixedDeltaTime = 0.02f;
     private Vector2 inputLogScrollPos = Vector2.zero;
-    private Rect gmPanelRect = new Rect(20f, 20f, 460f, 680f);
+    private Vector2 gmMainScrollPos = Vector2.zero;
+    private Rect gmPanelRect = new Rect(20f, 20f, 470f, 740f);
 
-    // 單場 Boss 戰紀錄狀態
     private bool isBossBattleActive = false;
     private string currentBossId = "FreeRoam";
     private float battleStartTime = 0f;
@@ -110,6 +110,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private void HandleCombatInterrupted(InterruptCause cause)
     {
         LogInput($"Interrupt -> {cause}");
+        LogEvent("03_Combat", "ComboInterrupted", $"Cause={cause},ComboCount={playerShooting?.ComboCount ?? 0}");
     }
 
     private void HandleHealChargesChangedForInfiniteHeal(int current, int max)
@@ -181,6 +182,28 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             GM_ResetAllCooldowns();
         }
+    }
+
+    public void GM_EquipFunctionalBullet(FunctionalBulletType type)
+    {
+        if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
+        if (playerShooting == null) return;
+
+        playerShooting.SetFunctionalBulletType(type);
+        LogEvent("GM", "EquipFunctionalBullet", $"Type={type}");
+        LogInput($"GM Equip FuncBullet -> {type}");
+        Debug.Log($"<color=cyan>[GM] 已裝備功能彈：{type}</color>");
+    }
+
+    public void GM_EquipFormationEffect(FormationEffectType effectType)
+    {
+        if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
+        if (playerShooting == null) return;
+
+        playerShooting.SetFormationEffectType(effectType);
+        LogEvent("GM", "EquipFormationEffect", $"Effect={effectType}");
+        LogInput($"GM Equip Formation -> {effectType}");
+        Debug.Log($"<color=cyan>[GM] 已裝備陣勢彈效果：{effectType}</color>");
     }
 
     public string GetCurrentModeSummary()
@@ -274,9 +297,6 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         Debug.Log("<color=cyan>[GM] 所有冷卻已歸零！</color>");
     }
 
-    /// <summary>
-    /// 開始一場新的 Boss 戰，建立獨立的 CSV 緩衝並以當下為起算 0.000s
-    /// </summary>
     public void BeginBossBattle(string bossId)
     {
         if (isBossBattleActive)
@@ -293,9 +313,6 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogInput($"Boss Battle Start -> {currentBossId}");
     }
 
-    /// <summary>
-    /// 結束目前 Boss 戰並自動匯出該場 CSV 檔案
-    /// </summary>
     public string EndBossBattle(string reason, bool autoExport = true)
     {
         if (!isBossBattleActive) return string.Empty;
@@ -433,6 +450,27 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             }
         }
 
+        Bullet[] bullets = FindObjectsByType<Bullet>();
+        for (int i = 0; i < bullets.Length; i++)
+        {
+            Bullet b = bullets[i];
+            if (b == null || !b.gameObject.activeInHierarchy) continue;
+            float baseR = b.GetEffectiveBaseRadius();
+            GUI.color = Color.red;
+            DrawWorldCircleOnScreen(cam, b.transform.position, baseR * 1.5f, "BulletEnemy1.5x");
+            GUI.color = Color.cyan;
+            DrawWorldCircleOnScreen(cam, b.transform.position, baseR * 0.5f, "BulletTerrain0.5x");
+        }
+
+        FormationArea[] formations = FindObjectsByType<FormationArea>();
+        for (int i = 0; i < formations.Length; i++)
+        {
+            FormationArea f = formations[i];
+            if (f == null || !f.gameObject.activeInHierarchy) continue;
+            GUI.color = Color.magenta;
+            DrawWorldCircleOnScreen(cam, f.GetEvaluationCenter(), f.Radius, $"Formation({f.EffectType})");
+        }
+
         GUI.color = prevColor;
     }
 
@@ -460,7 +498,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         float r = Mathf.Abs(edgeScreen.x - centerScreen.x);
         float y = Screen.height - centerScreen.y;
         GUI.Box(new Rect(centerScreen.x - r, y - r, r * 2f, r * 2f), GUIContent.none);
-        GUI.Label(new Rect(centerScreen.x - r, y - r - 18f, 120f, 18f), $"{label} r={radius:F1}");
+        GUI.Label(new Rect(centerScreen.x - r, y - r - 18f, 160f, 18f), $"{label} r={radius:F1}");
     }
 
     private void OnDrawGizmos()
@@ -482,10 +520,23 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
                 Gizmos.DrawWireCube(col.bounds.center, col.bounds.size);
             }
         }
+
+        Bullet[] bullets = FindObjectsByType<Bullet>();
+        for (int i = 0; i < bullets.Length; i++)
+        {
+            Bullet b = bullets[i];
+            if (b == null || !b.gameObject.activeInHierarchy) continue;
+            float baseR = b.GetEffectiveBaseRadius();
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(b.transform.position, baseR * 1.5f);
+            Gizmos.color = Color.cyan;
+            Gizmos.DrawWireSphere(b.transform.position, baseR * 0.5f);
+        }
     }
 
     private void DrawGmWindow(int windowId)
     {
+        gmMainScrollPos = GUILayout.BeginScrollView(gmMainScrollPos);
         GUILayout.BeginVertical();
 
         // 02 模式與切換冷卻狀態顯示
@@ -503,7 +554,40 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
-        // 0. 01 戰鬥測試開關（無敵 / 無限回復 / 顯示判定框 / 冷卻歸零）
+        // 03 連段計數與目前彈藥狀態顯示
+        if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
+        if (playerShooting != null)
+        {
+            GUILayout.Label($"連段計數：{playerShooting.ComboCount}  |  保留中：{playerShooting.IsComboActiveOrInRetention}  |  陣勢狀態：{playerShooting.CurrentFormationState}");
+            GUILayout.Label($"目前功能彈：{playerShooting.ActiveFunctionalBullet}  |  目前陣勢效果：{playerShooting.SelectedFormationEffect}");
+        }
+
+        GUILayout.Space(6f);
+
+        // 03 裝備任意彈藥（功能彈 / 陣勢彈效果）
+        GUILayout.Label("03 裝備任意彈藥（功能彈）");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Suppression")) GM_EquipFunctionalBullet(FunctionalBulletType.Suppression);
+        if (GUILayout.Button("Mark")) GM_EquipFunctionalBullet(FunctionalBulletType.Mark);
+        if (GUILayout.Button("Pursuit")) GM_EquipFunctionalBullet(FunctionalBulletType.Pursuit);
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Homing")) GM_EquipFunctionalBullet(FunctionalBulletType.Homing);
+        if (GUILayout.Button("Mourning")) GM_EquipFunctionalBullet(FunctionalBulletType.Mourning);
+        if (GUILayout.Button("Explosive")) GM_EquipFunctionalBullet(FunctionalBulletType.Explosive);
+        if (GUILayout.Button("None")) GM_EquipFunctionalBullet(FunctionalBulletType.None);
+        GUILayout.EndHorizontal();
+
+        GUILayout.Label("03 裝備任意彈藥（陣勢彈效果）");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("FB_Normal (降解)")) GM_EquipFormationEffect(FormationEffectType.FB_Normal);
+        if (GUILayout.Button("FB_Haste (增幅)")) GM_EquipFormationEffect(FormationEffectType.FB_Haste);
+        if (GUILayout.Button("FB_Heal (醫療)")) GM_EquipFormationEffect(FormationEffectType.FB_Heal);
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6f);
+
+        // 01 戰鬥測試開關
         GUILayout.Label("01 戰鬥測試開關");
         GUILayout.BeginHorizontal();
         bool nextGod = GUILayout.Toggle(gmGodMode, "無敵", "Button");
@@ -529,7 +613,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
-        // 1. 時間倍率
+        // 時間倍率
         GUILayout.Label($"時間倍率（目前：{currentTimeScale:0.##}x）");
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("0.25x")) SetTimeScale(0.25f);
@@ -539,7 +623,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
-        // 2. 測試木樁與 DPS（10 秒視窗 + 來源佔比）
+        // 測試木樁與 DPS
         GUILayout.Label("測試木樁與 10s DPS 統計");
         GUILayout.BeginHorizontal();
         if (GUILayout.Button(activeDummy == null ? "生成木樁" : "重設木樁"))
@@ -567,7 +651,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
-        // 3. 常用快捷操作與 CSV 匯出
+        // 常用快捷操作與 CSV 匯出
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("切換休息點 (F6)") && playerController != null)
         {
@@ -584,9 +668,9 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
-        // 4. 輸入紀錄顯示
+        // 輸入紀錄顯示
         GUILayout.Label($"輸入紀錄（最近 {recentInputLogs.Count}/{maxInputLogLines} 筆）");
-        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(165f));
+        inputLogScrollPos = GUILayout.BeginScrollView(inputLogScrollPos, GUILayout.Height(150f));
         for (int i = 0; i < recentInputLogs.Count; i++)
         {
             GUILayout.Label(recentInputLogs[i]);
@@ -594,6 +678,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         GUILayout.EndScrollView();
 
         GUILayout.EndVertical();
+        GUILayout.EndScrollView();
         GUI.DragWindow(new Rect(0f, 0f, gmPanelRect.width, 22f));
     }
 
@@ -651,6 +736,8 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public bool IsGodModeEnabled => false;
     public bool IsInfiniteHealEnabled => false;
     public bool IsShowHitboxesEnabled => false;
+    public void GM_EquipFunctionalBullet(FunctionalBulletType type) { }
+    public void GM_EquipFormationEffect(FormationEffectType effectType) { }
     public string GetCurrentModeSummary() => string.Empty;
     public void GM_PrintCurrentMode() { }
     public void GM_ResetSwitchCooldown() { }

@@ -46,6 +46,7 @@ public class Bullet : MonoBehaviour
 
     private GameObject formationPrefabToSpawn; // 撞擊時產生的陣勢 Prefab
     private Action<GameObject> onFormationCreated; // 回呼函式，用來傳回產生的陣勢實例
+    private bool hasDeployedFormation = false;
 
     private FunctionalBulletType functionalType = FunctionalBulletType.None;
     private PartnerController partnerRef;
@@ -158,7 +159,14 @@ public class Bullet : MonoBehaviour
         {
             if (IsBlockingTerrainCollider(col))
             {
-                HandleTerrainHit(col);
+                if (isFormationBullet)
+                {
+                    DeployFormationAndDestroy(col.ClosestPoint(transform.position), col.name);
+                }
+                else
+                {
+                    HandleTerrainHit(col);
+                }
                 return;
             }
         }
@@ -179,11 +187,40 @@ public class Bullet : MonoBehaviour
         this.isFormationBullet = true;
         this.formationPrefabToSpawn = formationPrefab;
         this.onFormationCreated = onCreated;
+        this.hasDeployedFormation = false;
 
         SetupBulletDirectionAndCollision(direction, ownerCollider);
 
         SpriteRenderer sr = GetComponent<SpriteRenderer>();
         if (sr != null) sr.color = Color.yellow;
+    }
+
+    private void DeployFormationAndDestroy(Vector2 hitPoint, string hitName)
+    {
+        if (hasDeployedFormation) return;
+        hasDeployedFormation = true;
+
+        if (formationPrefabToSpawn != null)
+        {
+            GameObject spawnedFormation = Instantiate(formationPrefabToSpawn, hitPoint, Quaternion.identity);
+            onFormationCreated?.Invoke(spawnedFormation);
+            Debug.Log($"<color=yellow>[FormationBullet] 陣勢彈撞擊 {hitName}，於 {hitPoint} 部署陣勢！</color>");
+        }
+
+        SpawnHitEffect(hitPoint, -moveDirection);
+        Destroy(gameObject);
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        if (!isFormationBullet || hasDeployedFormation || other == null) return;
+        if (other.GetComponent<Bullet>() != null || other.GetComponent<FormationArea>() != null) return;
+        if (other.CompareTag("Player") || other.CompareTag("Partner")) return;
+
+        if (IsEnemyOrBossCollider(other) || IsBlockingTerrainCollider(other))
+        {
+            DeployFormationAndDestroy(other.ClosestPoint(transform.position), other.name);
+        }
     }
 
     /// <summary>
@@ -236,7 +273,6 @@ public class Bullet : MonoBehaviour
             }
         }
 
-        // 炸藥彈依 3.4 規格朝游標直線飛行，不啟用自動追蹤
         if (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
         {
             isHoming = false;
@@ -244,9 +280,6 @@ public class Bullet : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 啟用追蹤模式（可指定特定目標或自動搜尋最近目標），轉向角速度上限 360°/s
-    /// </summary>
     public void EnableHoming(float turnSpeedDegPerSec, LayerMask targetMask, float detectRadius = -1f, Transform forcedTarget = null)
     {
         if (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
@@ -377,6 +410,8 @@ public class Bullet : MonoBehaviour
 
     private void EvaluateDualCircleHits()
     {
+        if (hasDeployedFormation) return;
+
         float effectiveRadius = GetEffectiveBaseRadius();
         float enemyRadius = effectiveRadius * enemyHitRadiusMultiplier;
         float terrainRadius = effectiveRadius * terrainHitRadiusMultiplier;
@@ -417,6 +452,12 @@ public class Bullet : MonoBehaviour
                     return;
                 }
 
+                if (isFormationBullet)
+                {
+                    DeployFormationAndDestroy(hitPos, col.name);
+                    return;
+                }
+
                 if (IsBlockingTerrainCollider(col))
                 {
                     HandleTerrainHit(col);
@@ -426,7 +467,14 @@ public class Bullet : MonoBehaviour
 
             if (IsBlockingTerrainCollider(col))
             {
-                HandleTerrainHit(col);
+                if (isFormationBullet)
+                {
+                    DeployFormationAndDestroy(hitPos, col.name);
+                }
+                else
+                {
+                    HandleTerrainHit(col);
+                }
                 return;
             }
         }
@@ -467,16 +515,7 @@ public class Bullet : MonoBehaviour
         if (isFormationBullet)
         {
             Vector2 hitPoint = collision.ClosestPoint(transform.position);
-
-            if (formationPrefabToSpawn != null)
-            {
-                GameObject spawnedFormation = Instantiate(formationPrefabToSpawn, hitPoint, Quaternion.identity);
-                onFormationCreated?.Invoke(spawnedFormation);
-                Debug.Log($"<color=yellow>[FormationBullet] 陣勢彈成功擊中 {collision.name}！於 {hitPoint} 展開陣勢！</color>");
-            }
-
-            SpawnHitEffect(hitPoint, -moveDirection);
-            Destroy(gameObject);
+            DeployFormationAndDestroy(hitPoint, collision.name);
             return;
         }
 
@@ -519,15 +558,11 @@ public class Bullet : MonoBehaviour
         Destroy(gameObject);
     }
 
-    /// <summary>
-    /// 3.4 右鍵獨立功能彈命中處理
-    /// </summary>
     private void ExecuteFunctionalBulletHit(GameObject hitTarget, Vector2 hitPos, string effectiveAttackId)
     {
         switch (functionalType)
         {
             case FunctionalBulletType.Suppression:
-                // 命中直接削 170 點韌性，不經傷害計算
                 BossController boss = hitTarget.GetComponent<BossController>() ?? hitTarget.GetComponentInParent<BossController>();
                 if (boss != null)
                 {
@@ -551,29 +586,24 @@ public class Bullet : MonoBehaviour
                 break;
 
             case FunctionalBulletType.Mark:
-                // 10 秒內加 5 傷害（由 PlayerShooting 判定僅對佩妮洛普普攻、諾拉普攻、追擊生效，不含持續傷害）
                 onTargetMarkedWithDuration?.Invoke(hitTarget, markDurationSeconds);
                 break;
 
             case FunctionalBulletType.Pursuit:
-                // 命中時立即觸發一次追擊
                 TriggerPursuitIfEligibleOnHit(hitTarget);
                 break;
 
             case FunctionalBulletType.Homing:
-                // 命中後 5 秒內讓普攻彈追蹤該指定目標
                 onHomingTargetAcquired?.Invoke(hitTarget.transform, homingBuffDurationSeconds);
                 break;
 
             case FunctionalBulletType.Mourning:
-                // 由功能彈命中觸發報喪狀態效果
                 StatusEffectSystem statusSys = hitTarget.GetComponent<StatusEffectSystem>()
                     ?? hitTarget.GetComponentInParent<StatusEffectSystem>();
                 statusSys?.ApplyMourningMark("MourningBullet");
                 break;
 
             case FunctionalBulletType.Explosive:
-                // 無範圍傷害；僅對可被炸藥彈破壞的機制物件進行破壞
                 TryHandleDestructibleHit(hitTarget.GetComponent<Collider2D>(), hitPos);
                 break;
 

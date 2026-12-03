@@ -17,7 +17,7 @@ MonoBehaviour:
   slotType: 1
   description: 
   acquisitionMethod: "\u521D\u59CB\u6301\u6709"
-  functionalBulletType: 1
+  functionalBulletType: 0
   functionalCooldown: 15
   functionalParam: 0
   functionalTarget: Enemy / Boss

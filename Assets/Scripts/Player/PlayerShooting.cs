@@ -71,7 +71,7 @@ namespace Tether.Player
         [Header("3.4 功能彈設定與冷卻")]
         [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.Suppression;
         [SerializeField] private GameObject projectileBulletPrefab; // 普攻實體 Bullet 物件 Prefab
-        [SerializeField] private GameObject functionalBulletPrefab; // 功能彈實體 Bullet Prefab（未指定時 fallback 用 projectileBulletPrefab）
+        [SerializeField] private GameObject functionalBulletPrefab; // 功能彈實體 Bullet 物件 Prefab（未指定時 fallback 用 projectileBulletPrefab）
         [SerializeField] private float markDuration = 10f;          // 標記持續時間 10s
         [SerializeField] private float markDamageBonus = 5f;        // 標記固定加傷 +5
         [SerializeField] private float homingFollowDuration = 5f;   // 追蹤彈命中後普攻追蹤持續 5s
@@ -87,11 +87,11 @@ namespace Tether.Player
             new FunctionalBulletCooldownEntry { bulletType = FunctionalBulletType.Explosive, cooldownDuration = 20f }
         };
 
-        [Header("陣勢彈 (Ground Formation) 設定")]
-        [SerializeField] private GameObject formationPrefab;       // 陣勢彈 / 陣地範圍 Prefab
-        [SerializeField] private GameObject formationBulletPrefab; // 飛行的陣勢彈子彈 Prefab (需掛載 Bullet.cs)
-        [SerializeField] private FormationEffectType selectedFormationEffect = FormationEffectType.PulseDamageAndHeal;
-        [SerializeField] private float formationCooldown = 5f;     // 冷卻時間 (秒)
+        [Header("3.5 陣勢彈 (Ground Formation) 設定")]
+        [SerializeField] private GameObject formationPrefab;       // 陣地範圍 Prefab（需掛載 FormationArea.cs）
+        [SerializeField] private GameObject formationBulletPrefab; // 飛行的陣勢彈子彈 Prefab（需掛載 Bullet.cs）
+        [SerializeField] private FormationEffectType selectedFormationEffect = FormationEffectType.FB_Normal;
+        [SerializeField] private float formationCooldown = 10f;    // 冷卻時間（FB_Normal=10, FB_Haste=30, FB_Heal=60）
 
         [Header("當前狀態")]
         [SerializeField] private BulletType currentBulletType = BulletType.Normal;
@@ -102,7 +102,8 @@ namespace Tether.Player
         private const string FunctionalBulletCooldownKeyPrefix = "Player_FuncBullet_";
 
         private GameObject currentFormationInstance; // 場上唯一陣勢實例
-        private bool isFormationActive = false;       // 是否已在場上觸發
+        private FormationArea currentFormationArea;
+        private bool isFormationActive = false;       // 是否已在場上存在
 
         // 連段狀態機內部變數
         private int comboCount = 0;
@@ -137,9 +138,10 @@ namespace Tether.Player
 
         private bool CanShootNow => Time.time >= nextShotAllowedTime && !IsComboOnCooldown;
 
-        public bool IsFormationActive => isFormationActive;
+        public bool IsFormationActive => currentFormationInstance != null && isFormationActive;
         public FormationState CurrentFormationState => formationState;
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
+        public FormationEffectType SelectedFormationEffect => selectedFormationEffect;
         public BulletType CurrentBulletType => currentBulletType;
         public int ComboCount => comboCount;
         public bool IsComboActiveOrInRetention => comboCount > 0 && (Time.time - lastComboHitTime) <= comboRetentionDuration;
@@ -182,6 +184,43 @@ namespace Tether.Player
             {
                 CombatInputBuffer.Instance.OnActionInterrupted -= HandleActionInterrupted;
             }
+        }
+
+        private float GetHasteDivisor()
+        {
+            if (currentFormationInstance == null || currentFormationArea == null) return 1f;
+            Transform playerTr = playerController != null ? playerController.transform : transform;
+            return currentFormationArea.GetActiveHasteDivisorForPlayer(playerTr);
+        }
+
+        private float GetEffectiveShotInterval()
+        {
+            return shotInterval / GetHasteDivisor();
+        }
+
+        private float GetEffectiveComboCooldownDuration()
+        {
+            return comboCooldownDuration / GetHasteDivisor();
+        }
+
+        private float GetDefaultFormationCooldown(FormationEffectType type)
+        {
+            switch (type)
+            {
+                case FormationEffectType.FB_Haste: return 30f;
+                case FormationEffectType.FB_Heal: return 60f;
+                case FormationEffectType.FB_Normal:
+                default: return 10f;
+            }
+        }
+
+        private float ResolveFormationCooldownDuration()
+        {
+            if (fbToolConfig != null && fbToolConfig.formationEffectType == selectedFormationEffect && fbToolConfig.formationCooldown > 0f)
+            {
+                return fbToolConfig.formationCooldown;
+            }
+            return formationCooldown > 0f ? formationCooldown : GetDefaultFormationCooldown(selectedFormationEffect);
         }
 
         private static string GetFunctionalBulletCooldownKey(FunctionalBulletType type)
@@ -261,10 +300,6 @@ namespace Tether.Player
             }
         }
 
-        /// <summary>
-        /// 標記加傷查詢（10 秒內 +5 傷害）：
-        /// 僅對佩妮洛普普攻（PlayerBullet）、諾拉普攻與追擊（PartnerAttack）生效，不含持續傷害
-        /// </summary>
         public float GetMarkDamageBonus(GameObject target, DamageSourceType sourceType, bool isContinuousDamage = false)
         {
             if (isContinuousDamage || target == null) return 0f;
@@ -328,9 +363,6 @@ namespace Tether.Player
             return false;
         }
 
-        /// <summary>
-        /// 06 配置系統：僅在休息點套用屍鍛工具三欄（NB_/AB_/FB_）與單一追憶
-        /// </summary>
         public bool ApplyLoadout(LoadoutConfig loadout, bool isAtRestPoint)
         {
             if (!isAtRestPoint)
@@ -354,9 +386,16 @@ namespace Tether.Player
                 SyncFunctionalBulletFromConfig(abToolConfig);
             }
 
-            if (fbToolConfig != null && fbToolConfig.bulletPrefab != null)
+            if (fbToolConfig != null)
             {
-                formationBulletPrefab = fbToolConfig.bulletPrefab;
+                selectedFormationEffect = fbToolConfig.formationEffectType;
+                formationCooldown = fbToolConfig.formationCooldown > 0f
+                    ? fbToolConfig.formationCooldown
+                    : GetDefaultFormationCooldown(selectedFormationEffect);
+                if (fbToolConfig.bulletPrefab != null)
+                {
+                    formationBulletPrefab = fbToolConfig.bulletPrefab;
+                }
             }
 
             string remName = equippedRemembrance != null
@@ -395,9 +434,6 @@ namespace Tether.Player
             }
         }
 
-        /// <summary>
-        /// 3.4 規格：優先使用 WeaponConfig 的 functionalBulletType 欄位，避免靠字串猜測誤判 AB_Tranq
-        /// </summary>
         private void SyncFunctionalBulletFromConfig(WeaponConfig abConfig)
         {
             if (abConfig == null) return;
@@ -438,10 +474,15 @@ namespace Tether.Player
 
             CleanupExpiredMarks();
 
-            // 連段保留 0.5s 檢查：超過 0.5s 未繼續連段僅歸零回待機，不啟動連段冷卻
+            if (currentFormationInstance == null)
+            {
+                isFormationActive = false;
+                currentFormationArea = null;
+            }
+
             if (comboCount > 0 && (Time.time - lastComboHitTime) > comboRetentionDuration)
             {
-                ResetCombo();
+                ResetCombo("RetentionExpired");
             }
 
             if (!IsInDeployedMode())
@@ -458,13 +499,8 @@ namespace Tether.Player
                 return;
             }
 
-            // 1. 檢查是否有預輸入的左鍵射擊指令，在射擊間隔與連段冷卻結束後消耗
             TryConsumeBufferedLeftClick();
-
-            // 2. 不可用模式下直接忽略 R 鍵；僅在可用模式下處理 R 鍵（不在冷卻中保留）
             HandleFormationToggleInput();
-
-            // 3. 統一由 PlayerShooting 處理 Deployed 下的左鍵長按／點擊射擊與右鍵獨立功能彈
             HandleDeployedShootingInputs();
         }
 
@@ -481,19 +517,15 @@ namespace Tether.Player
             }
         }
 
-        /// <summary>
-        /// 3.4 規格：右鍵獨立射出功能彈，冷卻從射出時開始，並中斷連段
-        /// </summary>
         private void HandleDeployedRightClick()
         {
-            Debug.Log("RightClick triggered");
             if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
                 return;
             }
 
             CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.RightClick);
-            ResetCombo();
+            ResetCombo("RightClick");
 
             if (formationState == FormationState.Ready)
             {
@@ -543,11 +575,18 @@ namespace Tether.Player
                 return;
             }
 
-            // 冷卻從射出時開始
             StartFunctionalBulletCooldown(activeFunctionalBullet);
 
             string attackId = NextAttackId($"FUNC_{activeFunctionalBullet}");
             float param = GetActiveFunctionalParam(activeFunctionalBullet);
+            float cdDuration = GetFunctionalBulletCooldownDuration(activeFunctionalBullet);
+
+            DevToolsGMAndCsvLogger.Instance?.LogInput($"Use FuncBullet -> {activeFunctionalBullet}");
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "03_Combat",
+                "FunctionalBulletUsed",
+                $"Type={activeFunctionalBullet},Cooldown={cdDuration:F1}s,Param={param:F1},AttackId={attackId}"
+            );
 
             GameObject proj = Instantiate(prefabToSpawn, muzzlePoint.position, Quaternion.identity);
             Bullet bullet = proj.GetComponent<Bullet>();
@@ -590,7 +629,7 @@ namespace Tether.Player
         private void ExpireComboAndStartCooldown()
         {
             comboCount = 0;
-            CooldownManager.Instance?.StartCooldown(ComboCooldownKey, comboCooldownDuration);
+            CooldownManager.Instance?.StartCooldown(ComboCooldownKey, GetEffectiveComboCooldownDuration());
         }
 
         private void HandleActionInterrupted(InterruptCause cause)
@@ -604,13 +643,21 @@ namespace Tether.Player
                 case InterruptCause.FormationR:
                 case InterruptCause.RightClick:
                 case InterruptCause.TakeDamage:
-                    ResetCombo();
+                    ResetCombo($"Interrupt:{cause}");
                     break;
             }
         }
 
-        public void ResetCombo()
+        public void ResetCombo(string reason = "ManualOrComboComplete")
         {
+            if (comboCount > 0 && reason != "ComboComplete")
+            {
+                DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                    "03_Combat",
+                    "ComboInterrupted",
+                    $"PrevCombo={comboCount},Reason={reason}"
+                );
+            }
             comboCount = 0;
         }
 
@@ -651,33 +698,25 @@ namespace Tether.Player
 
             if (IsFormationOnCooldown)
             {
-                Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {FormationCooldownTimer:F1} 秒（R 不保留冷卻緩衝）</color>");
+                Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {FormationCooldownTimer:F1} 秒（R 鍵無效且不保留冷卻緩衝）</color>");
                 return;
             }
 
-            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
             ToggleFormationState();
         }
 
         private void ToggleFormationState()
         {
-            if (isFormationActive || currentFormationInstance != null)
+            if (formationState == FormationState.Ready)
             {
-                RecallFormation();
                 formationState = FormationState.Normal;
+                Debug.Log("<color=gray>[射擊系統] 退出陣勢彈準備狀態，回到【普通狀態】（不進冷卻）</color>");
                 return;
             }
 
-            if (formationState == FormationState.Normal)
-            {
-                formationState = FormationState.Ready;
-                Debug.Log("<color=yellow>[射擊系統] 按下 R：進入【陣勢彈準備狀態】，請點擊左鍵發射！</color>");
-            }
-            else
-            {
-                formationState = FormationState.Normal;
-                Debug.Log("<color=gray>[射擊系統] 按下 R：取消準備，回到【普通狀態】</color>");
-            }
+            CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.FormationR);
+            formationState = FormationState.Ready;
+            Debug.Log("<color=yellow>[射擊系統] 按下 R：進入【陣勢彈準備狀態】，請點擊左鍵發射！</color>");
         }
 
         private string NextAttackId(string prefix)
@@ -755,7 +794,7 @@ namespace Tether.Player
 
             DevToolsGMAndCsvLogger.Instance?.LogInput($"Shoot Normal (combo:{comboCount}, fromBuffer:{isFromBuffer})");
             CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
-            nextShotAllowedTime = Time.time + shotInterval;
+            nextShotAllowedTime = Time.time + GetEffectiveShotInterval();
             ShootNormalBullet(shootDirection);
         }
 
@@ -767,7 +806,11 @@ namespace Tether.Player
                 return;
             }
 
-            ClearExistingFormationImmediate();
+            float cdDuration = ResolveFormationCooldownDuration();
+            if (cdDuration > 0f)
+            {
+                CooldownManager.Instance?.StartCooldown(FormationCooldownKey, cdDuration);
+            }
 
             GameObject bulletObj = Instantiate(formationBulletPrefab, muzzlePoint.position, Quaternion.identity);
             Bullet bulletScript = bulletObj.GetComponent<Bullet>();
@@ -776,36 +819,58 @@ namespace Tether.Player
             {
                 bulletScript.InitializeAsFormationBullet(direction, playerCollider, formationPrefab, (createdFormation) =>
                 {
-                    ClearExistingFormationImmediate();
-
-                    currentFormationInstance = createdFormation;
-                    isFormationActive = true;
+                    FormationEffectType deployedEffect = selectedFormationEffect;
+                    float deployedRadius = 0f;
 
                     if (createdFormation != null)
                     {
                         FormationArea area = createdFormation.GetComponent<FormationArea>();
                         if (area != null)
                         {
-                            area.EffectType = selectedFormationEffect;
+                            area.ConfigureFromWeaponConfig(fbToolConfig, this);
+                            if (fbToolConfig == null)
+                            {
+                                area.EffectType = selectedFormationEffect;
+                            }
+                            deployedEffect = area.EffectType;
+                            deployedRadius = area.Radius;
+                            currentFormationArea = area;
+                        }
+                        else
+                        {
+                            currentFormationArea = null;
                         }
                     }
 
-                    CooldownManager.Instance?.StartCooldown(FormationCooldownKey, formationCooldown);
-                    Debug.Log($"<color=yellow>[陣勢彈] 陣勢已展開（{selectedFormationEffect}），開始進入 {formationCooldown} 秒冷卻！</color>");
+                    ReplaceExistingFormationWithNew(createdFormation);
+
+                    Vector3 pos = createdFormation != null ? createdFormation.transform.position : Vector3.zero;
+                    DevToolsGMAndCsvLogger.Instance?.LogInput($"Deploy Formation -> {deployedEffect}");
+                    DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                        "03_Combat",
+                        "FormationDeployed",
+                        $"Effect={deployedEffect},Radius={deployedRadius:F1},Pos=({pos.x:F2},{pos.y:F2})"
+                    );
+                    Debug.Log($"<color=yellow>[陣勢彈] 新陣地已部署（{deployedEffect}），已替換舊陣地！</color>");
                 });
             }
 
             formationState = FormationState.Normal;
         }
 
-        private void ClearExistingFormationImmediate()
+        private void ReplaceExistingFormationWithNew(GameObject newFormation)
         {
-            if (currentFormationInstance != null)
+            if (currentFormationInstance != null && currentFormationInstance != newFormation)
             {
                 Destroy(currentFormationInstance);
-                currentFormationInstance = null;
             }
-            isFormationActive = false;
+
+            currentFormationInstance = newFormation;
+            isFormationActive = currentFormationInstance != null;
+            if (isFormationActive && currentFormationArea == null)
+            {
+                currentFormationArea = currentFormationInstance.GetComponent<FormationArea>();
+            }
         }
 
         private float GetCombinedDamageMultiplier()
@@ -851,6 +916,12 @@ namespace Tether.Player
             float baseDmg = ComputeRolledBaseDamage();
             float basePoise = normalPoiseDamage * GetCombinedPoiseMultiplier();
             string attackId = NextAttackId($"PLY_NORMAL");
+
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "03_Combat",
+                "NormalBulletShot",
+                $"Combo={comboCount}/{Mathf.Max(1, maxComboHits)},IsFinal={isFinalComboHit},Dmg={baseDmg:F1},Poise={basePoise:F1},AttackId={attackId}"
+            );
 
             if (projectileBulletPrefab == null && nbToolConfig != null && nbToolConfig.bulletPrefab != null)
             {
@@ -898,9 +969,6 @@ namespace Tether.Player
             }
         }
 
-        /// <summary>
-        /// 僅在實際命中有效目標且夥伴未處於收回狀態時，帶被命中目標觸發追擊
-        /// </summary>
         public void TryTriggerPursuitOnTargetHit(GameObject hitTarget, FunctionalBulletType bulletFunctionalType, bool isFinalComboHit)
         {
             if (partnerController == null || hitTarget == null) return;
@@ -935,10 +1003,10 @@ namespace Tether.Player
                     Destroy(currentFormationInstance);
                 }
                 currentFormationInstance = null;
+                currentFormationArea = null;
             }
 
             isFormationActive = false;
-            CooldownManager.Instance?.StartCooldown(FormationCooldownKey, formationCooldown);
         }
     }
 }

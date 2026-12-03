@@ -16,7 +16,24 @@ MonoBehaviour:
   displayName: "\u5C4D\u935B\u5DE5\u5177"
   slotType: 2
   description: 
-  bulletPrefab: {fileID: 5116040381919507593, guid: c28cdab0e347c8742a55c38eb92348a6, type: 3}
+  acquisitionMethod: "\u521D\u59CB\u6301\u6709"
+  functionalBulletType: 0
+  functionalCooldown: 15
+  functionalParam: 0
+  functionalTarget: Enemy / Boss
+  formationEffectType: 0
+  formationCooldown: 10
+  formationRadius: 5
+  formationDuration: 10
+  formationDamagePerSec: 15
+  formationHealPercentPerSec: 0.02
+  formationHasteMultiplier: 1.2
+  bulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
   fireRate: 0.2
   damageMultiplier: 1
   poiseMultiplier: 1
+  minDamage: 25
+  maxDamage: 35
+  fireRateMultiplier: 1
+  comboHits: 3
+  comboCooldownMultiplier: 1
