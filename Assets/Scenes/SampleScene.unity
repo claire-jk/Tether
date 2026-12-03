@@ -592,6 +592,8 @@ MonoBehaviour:
   switchManager: {fileID: 0}
   healthSystem: {fileID: 0}
   gmTestLoadout: {fileID: 0}
+  destructiblePropPrefab: {fileID: 0}
+  cursorInspectRadius: 1.2
   toggleGmPanelKey: 96
   toggleRestPointKey: 287
   triggerButcherKey: 288
@@ -602,10 +604,13 @@ MonoBehaviour:
   gmGodMode: 0
   gmInfiniteHeal: 0
   gmShowHitboxes: 0
+  gmBypassRestPointAndUnlock: 0
   activeDummy: {fileID: 0}
   dummySpawnOffset: {x: 4, y: 0, z: 0}
   maxInputLogLines: 25
   csvFileNamePrefix: Tether_00_06_Log
+  gmTargetInventory: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
+  gmParryRemembrance: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}
 --- !u!4 &152801226
 Transform:
   m_ObjectHideFlags: 0
@@ -1373,7 +1378,7 @@ MonoBehaviour:
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   encounterType: 0
-  bossId: 
+  bossId: OldCarl
   bossDisplayName: OldCarl
   maxHealth: 10000
   maxPoise: 100
@@ -1799,7 +1804,6 @@ MonoBehaviour:
   currentState: 0
   switchCooldown: 1.5
   switchStunDuration: 0.1
-  parryWindowDuration: 0.2
   deployFlySpeed: 25
   deployFlyDuration: 0.5
   deployExpandDelay: 0.5
@@ -4631,7 +4635,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: -3, z: 0}
-  m_LocalScale: {x: 20, y: 1, z: 1}
+  m_LocalScale: {x: 160, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -7001,6 +7005,9 @@ MonoBehaviour:
   throwForce: 18
   partnerGravityScale: 1
   parryKey: 102
+  tintSpriteOnRecallInvincible: 1
+  recallInvincibleTintColor: {r: 0.65, g: 0.92, b: 1, a: 1}
+  recallInvincibleVfxRoot: {fileID: 0}
   healDuration: 2
 --- !u!61 &1763313300
 BoxCollider2D:

@@ -10,13 +10,25 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1fe43515cc6d31c44abb41691036f462, type: 3}
-  m_Name: NB_Light
+  m_Name: NB_Rapid
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
   weaponId: NB_Light
-  displayName: "\u901F\u5C04\u5C4D\u935B\u5F48"
+  displayName: "\u9023\u5C04\u5C4D\u935B\u5F48"
   slotType: 0
+  acquireMethodType: 0
   description: 
   acquisitionMethod: "\u63A2\u7D22\uFF0F\u5546\u5E97\u89E3\u9396\u53D6\u5F97"
+  functionalBulletType: 0
+  functionalCooldown: 15
+  functionalParam: 0
+  functionalTarget: Enemy / Boss
+  formationEffectType: 0
+  formationCooldown: 10
+  formationRadius: 5
+  formationDuration: 10
+  formationDamagePerSec: 15
+  formationHealPercentPerSec: 0.02
+  formationHasteMultiplier: 1.2
   bulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
   fireRate: 0.2
   damageMultiplier: 1

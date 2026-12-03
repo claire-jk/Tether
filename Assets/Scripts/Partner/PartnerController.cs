@@ -103,6 +103,9 @@ public class PartnerController : MonoBehaviour, IDamageable
     private int pursuitMax = 163;
     private float nextButcherReadyTime = -999f;
     private bool pursuitTriggeredInCurrentRecall = false;
+    private bool recallParrySucceeded = false;
+    private int lastButcherHitCount = 0;
+    private Transform pendingRecallTarget = null;
 
     // AI 內部狀態控制
     private PartnerAIState currentState = PartnerAIState.FollowPlayer;
@@ -172,6 +175,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     public float CurrentHealth => playerController != null ? playerController.CurrentHealth : 100f;
     public float MaxHealth => playerController != null ? playerController.MaxHealth : 100f;
     public bool IsParrying => isParrying;
+    public bool HasEquippedParryRemembrance => GetEffectiveRemembrance()?.recallEffect == RemembranceRecallEffectType.Parry;
+    public bool IsRecallParryWindowActive => isParrying && parryTimer > 0f;
     public bool IsBallFlying => isBallFlying;
     public bool IsExpandingDeploy => isExpandingDeploy;
     public bool IsControllingPartner => isControllingPartner;
@@ -202,6 +207,20 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private GameControlState lastControlState;
     private readonly List<Transform> expiredExcludeKeys = new List<Transform>();
+
+    private RemembranceConfig GetEffectiveRemembrance()
+    {
+        RemembranceConfig loadoutRem = playerController != null
+            ? playerController.ActiveLoadout?.GetEquippedRemembrance()
+            : null;
+
+        if (loadoutRem != null)
+        {
+            return loadoutRem;
+        }
+
+        return activeRemembrance;
+    }
 
     private void Awake()
     {
@@ -309,14 +328,23 @@ public class PartnerController : MonoBehaviour, IDamageable
         return UnityEngine.Random.Range(pursuitMin, pursuitMax + 1);
     }
 
+    public void PrepareRecallTarget(Transform target)
+    {
+        pendingRecallTarget = target;
+    }
+
     private void HandlePartnerRecalledEvent()
     {
         pursuitTriggeredInCurrentRecall = false;
-        Transform recallTarget = currentTarget;
+        recallParrySucceeded = false;
+        lastButcherHitCount = 0;
+        isParrying = false;
+        parryTimer = 0f;
 
-        RemembranceConfig rem = activeRemembrance != null
-            ? activeRemembrance
-            : playerController?.ActiveLoadout?.GetEquippedRemembrance();
+        Transform recallTarget = pendingRecallTarget != null ? pendingRecallTarget : currentTarget;
+        pendingRecallTarget = null;
+
+        RemembranceConfig rem = GetEffectiveRemembrance();
 
         if (rem == null)
         {
@@ -335,8 +363,13 @@ public class PartnerController : MonoBehaviour, IDamageable
                 break;
 
             case RemembranceRecallEffectType.Parry:
+                float windowSec = rem.parryWindow > 0f ? rem.parryWindow : parryWindowDuration;
+                if (windowSec <= 0f)
+                {
+                    windowSec = 0.3f;
+                }
                 isParrying = true;
-                parryTimer = rem.parryWindow > 0f ? rem.parryWindow : parryWindowDuration;
+                parryTimer = windowSec;
                 effectTriggered = true;
                 break;
 
@@ -346,7 +379,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         string remId = !string.IsNullOrWhiteSpace(rem.remembranceId) ? rem.remembranceId : rem.name;
-        string detail = $"RemembranceId={remId},Effect={rem.recallEffect},Triggered={effectTriggered},OnCooldown={wasOnCooldown}";
+        string targetName = recallTarget != null ? recallTarget.name : "None";
+        string detail = $"RemembranceId={remId},Effect={rem.recallEffect},Triggered={effectTriggered},OnCooldown={wasOnCooldown},ParryWindow={parryTimer:F2}s,ParrySuccess={recallParrySucceeded},ChunkHits={lastButcherHitCount},RecallTarget={targetName}";
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "06_Remembrance",
@@ -361,7 +395,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public bool TryTriggerButcherChunks()
     {
-        return TryTriggerButcherChunksOnRecall(currentTarget, activeRemembrance);
+        return TryTriggerButcherChunksOnRecall(currentTarget, GetEffectiveRemembrance());
     }
 
     private bool TryTriggerButcherChunksOnRecall(Transform targetBeforeRecall, RemembranceConfig remConfig)
@@ -376,14 +410,15 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (IsButcherOnCooldown)
         {
-            float rem = Mathf.Max(0f, nextButcherReadyTime - Time.time);
-            Debug.Log($"<color=yellow>[Butcher] 追蹤屍塊內部冷卻中（剩餘 {rem:F1}s），收回照常執行但不發射屍塊</color>");
+            float rem = CooldownManager.Instance != null
+                ? Mathf.Max(0f, CooldownManager.Instance.GetRemainingCooldown(ButcherCooldownKey))
+                : 0f;
+            Debug.Log($"<color=yellow>[Butcher] 追蹤屍塊冷卻中（剩餘 {rem:F1}s），收回照常執行但不發射屍塊</color>");
             return false;
         }
 
         if (cd > 0f)
         {
-            nextButcherReadyTime = Time.time + cd;
             CooldownManager.Instance?.StartCooldown(ButcherCooldownKey, cd);
         }
 
@@ -391,12 +426,12 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             StopCoroutine(butcherCoroutine);
         }
-        butcherCoroutine = StartCoroutine(SpawnButcherChunksRoutine(targetBeforeRecall, count, dmg));
+        butcherCoroutine = StartCoroutine(SpawnButcherChunksRoutine(targetBeforeRecall, count, dmg, cd));
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "06_Partner",
             "ButcherChunks",
-            $"Count={count},DamageEach={dmg},Cooldown={cd}"
+            $"Count={count},DamageEach={dmg},PoiseEach={CalculatePoiseFromDamage(dmg):F2},Cooldown={cd}"
         );
 
         return true;
@@ -404,7 +439,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private Transform ResolveChunkTarget(Transform targetBeforeRecall)
     {
-        if (targetBeforeRecall != null && targetBeforeRecall.gameObject.activeInHierarchy)
+        if (targetBeforeRecall != null && IsValidPursuitTargetTransform(targetBeforeRecall))
         {
             return targetBeforeRecall;
         }
@@ -418,6 +453,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         foreach (var col in hits)
         {
             if (col == null || !IsEnemyOrBossCandidate(col.gameObject)) continue;
+            if (!IsValidPursuitTargetTransform(col.transform)) continue;
+
             float d = Vector2.Distance(transform.position, col.transform.position);
             if (d < minDist)
             {
@@ -426,12 +463,19 @@ public class PartnerController : MonoBehaviour, IDamageable
             }
         }
 
-        return nearest != null ? nearest : bossTransform;
+        return nearest != null && IsValidPursuitTargetTransform(nearest)
+            ? nearest
+            : (IsValidPursuitTargetTransform(bossTransform) ? bossTransform : null);
     }
 
-    private IEnumerator SpawnButcherChunksRoutine(Transform targetBeforeRecall, int count, float dmg)
+    private IEnumerator SpawnButcherChunksRoutine(Transform targetBeforeRecall, int count, float dmg, float cd)
     {
         int total = Mathf.Max(1, count);
+        float poiseDmg = CalculatePoiseFromDamage(dmg);
+        int hitCount = 0;
+        int spawnedCount = 0;
+        lastButcherHitCount = 0;
+        var activeChunks = new List<HomingCorpseChunk>(total);
 
         for (int i = 0; i < total; i++)
         {
@@ -439,36 +483,73 @@ public class PartnerController : MonoBehaviour, IDamageable
             Vector2 spreadDir = Quaternion.Euler(0f, 0f, (i - (total - 1) * 0.5f) * 18f) * (isFacingRight ? Vector2.right : Vector2.left);
             Vector3 spawnPos = transform.position + (Vector3)(spreadDir * 0.6f);
 
+            GameObject chunkObj;
             if (butcherChunkPrefab != null)
             {
-                GameObject chunkObj = Instantiate(butcherChunkPrefab, spawnPos, Quaternion.identity);
-                HomingCorpseChunk chunk = chunkObj.GetComponent<HomingCorpseChunk>();
-                if (chunk == null)
-                {
-                    chunk = chunkObj.AddComponent<HomingCorpseChunk>();
-                }
-                chunk.Initialize(activeTarget, spreadDir, dmg, butcherChunkPoiseDamage, gameObject, enemyLayer);
+                chunkObj = Instantiate(butcherChunkPrefab, spawnPos, Quaternion.identity);
             }
-            else if (activeTarget != null)
+            else
             {
-                Vector2 hitDir = ((Vector2)activeTarget.position - (Vector2)spawnPos).normalized;
-                CombatHitInfo chunkHit = new CombatHitInfo(
-                    damage: dmg,
-                    poiseDamage: butcherChunkPoiseDamage,
-                    hitStunDuration: 0.15f,
-                    sourceType: DamageSourceType.PartnerAttack,
-                    attacker: gameObject,
-                    hitDirection: hitDir,
-                    canBeParried: false
-                );
-                CombatHitUtility.SendHit(activeTarget.gameObject, chunkHit);
+                chunkObj = new GameObject($"HomingCorpseChunk_{i + 1}");
+                chunkObj.transform.position = spawnPos;
+                CircleCollider2D col = chunkObj.AddComponent<CircleCollider2D>();
+                col.isTrigger = true;
+                col.radius = 0.25f;
             }
+
+            HomingCorpseChunk chunk = chunkObj.GetComponent<HomingCorpseChunk>();
+            if (chunk == null)
+            {
+                chunk = chunkObj.AddComponent<HomingCorpseChunk>();
+            }
+
+            chunk.Initialize(
+                activeTarget,
+                spreadDir,
+                dmg,
+                poiseDmg,
+                gameObject,
+                enemyLayer,
+                () =>
+                {
+                    hitCount++;
+                    lastButcherHitCount = hitCount;
+                }
+            );
+
+            activeChunks.Add(chunk);
+            spawnedCount++;
 
             if (butcherSpawnInterval > 0f && i < total - 1)
             {
                 yield return new WaitForSeconds(butcherSpawnInterval);
             }
         }
+
+        // 等待所有尚未命中或銷毀的追蹤屍塊完成追蹤與結算
+        while (activeChunks.Count > 0)
+        {
+            for (int i = activeChunks.Count - 1; i >= 0; i--)
+            {
+                if (activeChunks[i] == null || activeChunks[i].IsFinished)
+                {
+                    activeChunks.RemoveAt(i);
+                }
+            }
+            if (activeChunks.Count > 0)
+            {
+                yield return null;
+            }
+        }
+
+        lastButcherHitCount = hitCount;
+        string summary = $"Spawned={spawnedCount},HitCount={hitCount},ChunkHits={hitCount},Total={total},DamageEach={dmg:F1},PoiseEach={poiseDmg:F2},Cooldown={cd:F1}s";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "06_Partner",
+            "ButcherChunksResult",
+            summary
+        );
+        Debug.Log($"<color=cyan>[06_Partner][ButcherChunksResult] {summary}</color>");
 
         butcherCoroutine = null;
     }
@@ -734,46 +815,75 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    public bool CheckParrySuccess(GameObject attacker, float incomingDamage)
+    /// <summary>
+    /// 供 PlayerController.ApplyHit 在確認裝備 NM_Parry 且處於收回格擋視窗內時呼叫；
+    /// 同一次收回最多僅觸發一次追擊。
+    /// </summary>
+    public bool TryTriggerRecallParryCounterOnce(GameObject attacker)
     {
-        bool isParryRemembrance = activeRemembrance != null && activeRemembrance.recallEffect == RemembranceRecallEffectType.Parry;
-        bool activeWindow = isParrying || (isParryRemembrance && switchManager != null && switchManager.currentState == GameControlState.Recalled && parryTimer > 0f);
-
-        if (activeWindow)
+        if (!HasEquippedParryRemembrance || !IsRecallParryWindowActive)
         {
-            OnParrySuccess(attacker);
-            return true;
+            return false;
         }
-        return false;
-    }
 
-    private void OnParrySuccess(GameObject attacker)
-    {
         if (pursuitTriggeredInCurrentRecall)
         {
-            return;
+            return false;
         }
 
         pursuitTriggeredInCurrentRecall = true;
+        recallParrySucceeded = true;
 
         string attackerName = attacker != null ? attacker.name : "None";
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "06_Partner",
             "ParryAndRebelCounter",
-            $"Window={parryWindowDuration:F2}s,Attacker={attackerName}"
+            $"Window={parryWindowDuration:F2}s,Attacker={attackerName},SinglePerRecall=True,ParrySuccess=True"
         );
 
         TriggerRebelCounterPursuit(attacker);
+        return true;
     }
 
     public void TriggerRebelCounterPursuit(GameObject attacker = null)
     {
-        if (attacker == null || !IsValidPursuitTargetTransform(attacker.transform))
+        Transform counterTarget = attacker != null ? attacker.transform : FindNearestEnemyOrBossForCounter();
+        if (counterTarget == null || !IsValidPursuitTargetTransform(counterTarget))
         {
             return;
         }
 
-        ApplyDefenseParryCounterPursuit(attacker.transform);
+        ApplyDefenseParryCounterPursuit(counterTarget);
+    }
+
+    private Transform FindNearestEnemyOrBossForCounter()
+    {
+        Transform nearest = null;
+        float minDist = Mathf.Infinity;
+
+        Collider2D[] hits = enemyLayer.value != 0
+            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius * 2f, enemyLayer)
+            : FindObjectsByType<Collider2D>();
+
+        foreach (var col in hits)
+        {
+            if (col == null || !IsEnemyOrBossCandidate(col.gameObject)) continue;
+            if (!IsValidPursuitTargetTransform(col.transform)) continue;
+
+            float d = Vector2.Distance(transform.position, col.transform.position);
+            if (d < minDist)
+            {
+                minDist = d;
+                nearest = col.transform;
+            }
+        }
+
+        if (nearest == null && IsValidPursuitTargetTransform(bossTransform))
+        {
+            nearest = bossTransform;
+        }
+
+        return nearest;
     }
 
     private void ApplyDefenseParryCounterPursuit(Transform target)
@@ -822,6 +932,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             parryTimer -= Time.deltaTime;
             if (parryTimer <= 0f)
             {
+                parryTimer = 0f;
                 isParrying = false;
             }
         }
@@ -881,6 +992,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         {
             if (lastControlState == GameControlState.Deployed)
             {
+                PrepareRecallTarget(currentTarget);
                 StartRecalling();
             }
 
@@ -1442,7 +1554,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (IsRecalledOrRecalling) return;
 
-        // 追擊開始前若目標已死亡或失效，直接取消本次追擊，不退回改打 currentTarget 或 Boss
         if (!IsValidPursuitTargetTransform(request.target))
         {
             pursuitDashTarget = null;
@@ -1622,7 +1733,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     #endregion
 
-    #region 單一血條受擊與招架處理
+    #region 單一血條受擊轉交
 
     public void ApplyHit(CombatHitInfo hitInfo)
     {
@@ -1633,22 +1744,14 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
+        if (playerController != null)
         {
-            return;
+            playerController.ApplyHit(hitInfo);
         }
-
-        if (partnerCollider != null && !partnerCollider.enabled)
+        else
         {
-            return;
+            TakeDamage(hitInfo.Damage, hitInfo.HitStunDuration);
         }
-
-        if (hitInfo.CanBeParried && CheckParrySuccess(hitInfo.Attacker, hitInfo.Damage))
-        {
-            return;
-        }
-
-        TakeDamage(hitInfo.Damage, hitInfo.HitStunDuration);
     }
 
     public void TakeDamage(float amount)
@@ -1661,21 +1764,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (!IsAlive || isInvincible) return;
 
         if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
-        {
-            return;
-        }
-
-        if (switchManager != null && switchManager.currentState == GameControlState.Recalled)
-        {
-            return;
-        }
-
-        if (partnerCollider != null && !partnerCollider.enabled)
-        {
-            return;
-        }
-
-        if (CheckParrySuccess(null, amount))
         {
             return;
         }
@@ -1830,20 +1918,31 @@ public class HomingCorpseChunk : MonoBehaviour
     private float speed = 18f;
     private float turnSpeed = 540f;
     private float damage = 60f;
-    private float poiseDamage = 15f;
+    private float poiseDamage = 32f; // 60 / 1.875 = 32
     private GameObject owner;
     private LayerMask enemyLayer;
     private float lifeTimer = 4f;
     private bool hasHit = false;
+    private System.Action onHitCallback;
 
-    public void Initialize(Transform targetTransform, Vector2 initialDir, float chunkDamage, float chunkPoise, GameObject ownerObj, LayerMask targetLayer)
+    public bool IsFinished => hasHit || lifeTimer <= 0f || this == null;
+
+    public void Initialize(
+        Transform targetTransform,
+        Vector2 initialDir,
+        float chunkDamage,
+        float chunkPoise,
+        GameObject ownerObj,
+        LayerMask targetLayer,
+        System.Action onHit = null)
     {
         target = targetTransform;
         velocityDir = initialDir.sqrMagnitude > 0.001f ? initialDir.normalized : Vector2.right;
         damage = chunkDamage;
-        poiseDamage = chunkPoise;
+        poiseDamage = chunkPoise > 0f ? chunkPoise : chunkDamage / 1.875f;
         owner = ownerObj;
         enemyLayer = targetLayer;
+        onHitCallback = onHit;
     }
 
     private void Update()
@@ -1857,7 +1956,7 @@ public class HomingCorpseChunk : MonoBehaviour
             return;
         }
 
-        if (target != null)
+        if (target != null && target.gameObject.activeInHierarchy)
         {
             Vector2 desired = ((Vector2)target.position - (Vector2)transform.position).normalized;
             if (desired.sqrMagnitude > 0.001f)
@@ -1894,9 +1993,10 @@ public class HomingCorpseChunk : MonoBehaviour
         if (hasHit) return;
         hasHit = true;
 
+        float finalPoise = poiseDamage > 0f ? poiseDamage : damage / 1.875f;
         CombatHitInfo hitInfo = new CombatHitInfo(
             damage: damage,
-            poiseDamage: poiseDamage,
+            poiseDamage: finalPoise,
             hitStunDuration: 0.15f,
             sourceType: DamageSourceType.PartnerAttack,
             attacker: owner,
@@ -1904,6 +2004,7 @@ public class HomingCorpseChunk : MonoBehaviour
             canBeParried: false
         );
         CombatHitUtility.SendHit(hitObj, hitInfo);
+        onHitCallback?.Invoke();
         Destroy(gameObject);
     }
 }

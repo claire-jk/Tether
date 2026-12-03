@@ -13,20 +13,12 @@ public enum RemembranceRecallEffectType
     Parry
 }
 
-public enum RemembranceSlotType
-{
-    NM_Normal,    // NM_Normal 常態追憶
-    NM_Attack,    // NM_Attack 攻擊追憶
-    NM_Parry      // NM_Parry 格擋追憶
-}
-
 [CreateAssetMenu(fileName = "NewRemembranceConfig", menuName = "Tether/06 Config/Remembrance Config (追憶)")]
 public class RemembranceConfig : ScriptableObject
 {
     [Header("追憶基本資訊")]
     public string remembranceId = "NM_Normal";
     public string displayName = "被賦予的意義";
-    public RemembranceSlotType slotType = RemembranceSlotType.NM_Normal;
     public RemembranceAcquireMethod acquireMethod = RemembranceAcquireMethod.Default;
     [TextArea(2, 4)]
     public string description;
@@ -55,9 +47,4 @@ public class RemembranceConfig : ScriptableObject
     public int pursuitMax = 163;
     [Tooltip("普攻間隔倍率（時間倍率，1 = 1.3 秒）")]
     public float attackIntervalMultiplier = 1f;
-
-    [Header("相容既有數值（逐步遷移用）")]
-    public float damageBonusMultiplier = 1f;
-    public float poiseBonusMultiplier = 1f;
-    public float counterAttackDamage = 25f;
 }

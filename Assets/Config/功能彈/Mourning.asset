@@ -13,14 +13,22 @@ MonoBehaviour:
   m_Name: Mourning
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
   weaponId: AB_Tranq
-  displayName: "\u5C4D\u935B\u5DE5\u5177"
+  displayName: "\u5831\u55AA\u5F48"
   slotType: 1
+  acquireMethodType: 0
   description: 
-  acquisitionMethod: "\u521D\u59CB\u6301\u6709"
-  functionalBulletType: 0
+  acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
+  functionalBulletType: 5
   functionalCooldown: 15
   functionalParam: 0
   functionalTarget: Enemy / Boss
+  formationEffectType: 0
+  formationCooldown: 10
+  formationRadius: 5
+  formationDuration: 10
+  formationDamagePerSec: 15
+  formationHealPercentPerSec: 0.02
+  formationHasteMultiplier: 1.2
   bulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
   fireRate: 0.2
   damageMultiplier: 1

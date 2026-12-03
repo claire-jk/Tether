@@ -8,6 +8,13 @@ public enum CorpseToolSlotType
     FB_Function   // FB_ 屍鍛工具欄位
 }
 
+public enum CorpseToolAcquireMethod
+{
+    Default,      // 預設（初始持有）
+    Shop,         // 商店
+    MainStory     // 主線
+}
+
 [CreateAssetMenu(fileName = "NewWeaponConfig", menuName = "Tether/06 Config/Weapon Config (屍鍛工具)")]
 public class WeaponConfig : ScriptableObject
 {
@@ -15,10 +22,11 @@ public class WeaponConfig : ScriptableObject
     public string weaponId = "NB_Default";
     public string displayName = "屍鍛工具";
     public CorpseToolSlotType slotType = CorpseToolSlotType.NB_Normal;
+    public CorpseToolAcquireMethod acquireMethodType = CorpseToolAcquireMethod.Default;
     [TextArea(2, 4)]
     public string description;
-    [Tooltip("取得方式說明（例如：初始持有、探索取得、Boss 掉落、休息點解鎖等）")]
-    public string acquisitionMethod = "初始持有";
+    [Tooltip("取得方式說明（例如：初始持有、商店兌換、主線推進解鎖等）")]
+    public string acquisitionMethod = "預設";
 
     [Header("3.4 功能彈 (AB_) 配置")]
     [Tooltip("功能彈效果類型（取代字串比對；AB_Tranq 等也可明確指定）")]

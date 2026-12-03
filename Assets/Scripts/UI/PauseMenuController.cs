@@ -569,12 +569,84 @@ public class PauseMenuController : MonoBehaviour
         if (tool == null) return string.Empty;
 
         var parts = new List<string>();
-        AddNumericPart(parts, tool, "傷害", "damage", "Damage", "attackDamage", "AttackDamage");
+
+        // 傷害區間優先；若無區間則顯示單一傷害
+        string damageRange = FormatNumericRangePart(
+            tool,
+            "傷害",
+            new[] { "minDamage", "MinDamage", "damageMin", "DamageMin", "attackDamageMin", "AttackDamageMin" },
+            new[] { "maxDamage", "MaxDamage", "damageMax", "DamageMax", "attackDamageMax", "AttackDamageMax" }
+        );
+        if (!string.IsNullOrEmpty(damageRange))
+        {
+            parts.Add(damageRange);
+        }
+        else
+        {
+            AddNumericPart(parts, tool, "傷害", "damage", "Damage", "attackDamage", "AttackDamage");
+        }
+
+        AddNumericPart(parts, tool, "連段數", "comboCount", "ComboCount", "hitCount", "HitCount", "burstCount", "BurstCount", "multiHitCount", "MultiHitCount");
+        AddNumericPart(parts, tool, "冷卻", "cooldown", "Cooldown", "fireCooldown", "FireCooldown", "skillCooldown", "SkillCooldown");
+        AddNumericPart(parts, tool, "半徑", "radius", "Radius", "explosionRadius", "ExplosionRadius", "aoeRadius", "AoeRadius", "effectRadius", "EffectRadius", "range", "Range");
         AddNumericPart(parts, tool, "削韌", "poiseDamage", "PoiseDamage", "poise", "Poise");
         AddNumericPart(parts, tool, "彈藥／消耗", "ammoCost", "AmmoCost", "maxAmmo", "MaxAmmo", "ammo", "Ammo");
-        AddNumericPart(parts, tool, "冷卻", "cooldown", "Cooldown");
 
         return string.Join("｜", parts);
+    }
+
+    private string FormatNumericRangePart(object target, string label, string[] minNames, string[] maxNames)
+    {
+        if (target == null) return string.Empty;
+
+        bool hasMin = TryReadNumeric(target, out float minVal, minNames);
+        bool hasMax = TryReadNumeric(target, out float maxVal, maxNames);
+
+        if (!hasMin && !hasMax) return string.Empty;
+        if (!hasMin) minVal = maxVal;
+        if (!hasMax) maxVal = minVal;
+
+        if (Mathf.Approximately(minVal, maxVal))
+        {
+            if (Mathf.Abs(minVal) <= 0.0001f) return string.Empty;
+            return $"{label} {FormatNumber(minVal)}";
+        }
+
+        return $"{label} {FormatNumber(minVal)}~{FormatNumber(maxVal)}";
+    }
+
+    private bool TryReadNumeric(object target, out float value, params string[] memberNames)
+    {
+        value = 0f;
+        object val = ReadMemberValue(target, memberNames);
+        if (val == null) return false;
+
+        if (val is float f)
+        {
+            value = f;
+            return true;
+        }
+        if (val is int i)
+        {
+            value = i;
+            return true;
+        }
+        if (val is double d)
+        {
+            value = (float)d;
+            return true;
+        }
+
+        return false;
+    }
+
+    private string FormatNumber(float value)
+    {
+        if (Mathf.Approximately(value, Mathf.Round(value)))
+        {
+            return Mathf.RoundToInt(value).ToString();
+        }
+        return value.ToString("0.#");
     }
 
     private void AddNumericPart(List<string> parts, object target, string label, params string[] memberNames)
@@ -584,7 +656,7 @@ public class PauseMenuController : MonoBehaviour
 
         if (val is float f && Mathf.Abs(f) > 0.0001f)
         {
-            parts.Add($"{label} {f:0.#}");
+            parts.Add($"{label} {FormatNumber(f)}");
         }
         else if (val is int i && i != 0)
         {
@@ -603,7 +675,7 @@ public class PauseMenuController : MonoBehaviour
         }
         if (ammoObj is float ammoFloat)
         {
-            return $"• 彈藥存量：{ammoFloat:0.#}";
+            return $"• 彈藥存量：{FormatNumber(ammoFloat)}";
         }
 
         return string.Empty;

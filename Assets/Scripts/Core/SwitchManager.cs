@@ -21,10 +21,9 @@ public class SwitchManager : MonoBehaviour
     [Tooltip("當前機體狀態，預設開局為 Recalled (收回狀態)")]
     public GameControlState currentState = GameControlState.Recalled;
 
-    [Header("冷卻、硬直與格擋參數")]
+    [Header("冷卻與硬直參數")]
     [SerializeField] private float switchCooldown = 1.5f;       // 共用切換冷卻時間（秒）
     [SerializeField] private float switchStunDuration = 0.1f;   // 切換硬直時間（0.1s）
-    [SerializeField] private float parryWindowDuration = 0.3f;   // 0.3 秒精準 Parry 視窗
 
     [Header("放出（夥伴球）時間參數")]
     [SerializeField] private float deployFlySpeed = 25f;         // 夥伴球飛行速度（25 unit/s）
@@ -33,7 +32,6 @@ public class SwitchManager : MonoBehaviour
 
     private const string SwitchCooldownKey = "Switch_E";
 
-    private float parryWindowTimer = 0f;
     private float switchStunTimer = 0f;
     private bool hasDeployedInAir = false;
     private Coroutine switchSequenceCoroutine;
@@ -42,10 +40,11 @@ public class SwitchManager : MonoBehaviour
     public event Action OnPartnerDeployedStarted;
     public event Action OnPartnerDeployedExpanded;
     public event Action OnPartnerRecalled;
+    public event Action<Transform> OnPartnerRecalledWithTarget;
     public event Action<GameObject, Vector2> OnWeakPointBroken;
 
+
     // 外部程式存取
-    public bool IsParryActive => parryWindowTimer > 0f;
     public bool IsSwitchStunned => switchStunTimer > 0f;
     public bool IsPlayerHitStunned => playerController != null && playerController.IsHitStunned;
     public bool IsSwitchOnCooldown => CooldownManager.Instance != null
@@ -92,11 +91,6 @@ public class SwitchManager : MonoBehaviour
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
             return;
-        }
-
-        if (parryWindowTimer > 0f)
-        {
-            parryWindowTimer -= Time.deltaTime;
         }
 
         if (switchStunTimer > 0f)
@@ -211,20 +205,22 @@ public class SwitchManager : MonoBehaviour
         if (currentState == GameControlState.Deployed)
         {
             currentState = GameControlState.Recalled;
-            parryWindowTimer = parryWindowDuration;
+            Transform targetBeforeRecall = partnerCtrl != null ? partnerCtrl.CurrentTarget : null;
 
-            // 收回時立即結算排隊與進行中的追擊衝刺，並關閉獨立 Hitbox（不消失）
+            // 先通知收回前目標（避免 StartRecalling 清空 currentTarget 後遺失），再結算追擊與關閉獨立 Hitbox
             if (partnerCtrl != null)
             {
+                partnerCtrl.PrepareRecallTarget(targetBeforeRecall);
                 partnerCtrl.StartRecalling();
             }
 
             DevToolsGMAndCsvLogger.Instance?.LogEvent(
                 "02_Switch",
                 "ModeSwitched",
-                $"From={previousState},To={currentState},Source={triggerSource},ParryWindow={parryWindowDuration:F2}s"
+                $"From={previousState},To={currentState},Source={triggerSource},RecallTarget={(targetBeforeRecall != null ? targetBeforeRecall.name : "None")}"
             );
 
+            OnPartnerRecalledWithTarget?.Invoke(targetBeforeRecall);
             OnPartnerRecalled?.Invoke();
             Debug.Log("<color=cyan>[Switch] 執行收回！立即結算追擊、關閉諾拉獨立 Hitbox（不消失）並切換操控至諾拉</color>");
         }

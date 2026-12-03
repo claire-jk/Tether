@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using UnityEngine;
 using Tether.Player;
+using UnityEngine;
 
 public class DevToolsGMAndCsvLogger : MonoBehaviour
 {
@@ -35,6 +35,9 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private bool gmInfiniteHeal = false;
     [SerializeField] private bool gmShowHitboxes = false;
 
+    [Header("06 GM 測試開關（略過休息點與解鎖限制）")]
+    [SerializeField] private bool gmBypassRestPointAndUnlock = false;
+
     [Header("測試木樁設定")]
     [SerializeField] private GMTargetDummy activeDummy;
     [SerializeField] private Vector3 dummySpawnOffset = new Vector3(4f, 0f, 0f);
@@ -60,8 +63,95 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public bool IsGodModeEnabled => gmGodMode;
     public bool IsInfiniteHealEnabled => gmInfiniteHeal;
     public bool IsShowHitboxesEnabled => gmShowHitboxes;
+    public bool IsBypassRestPointAndUnlockEnabled => gmBypassRestPointAndUnlock;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+
+    [Header("06 清單解鎖 GM 操作")]
+    [SerializeField] private InventoryData gmTargetInventory;
+    [SerializeField] private RemembranceConfig gmParryRemembrance;
+
+    private InventoryData ResolveTargetInventory()
+    {
+        if (gmTargetInventory != null) return gmTargetInventory;
+        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
+        return playerController != null ? playerController.Inventory : null;
+    }
+
+    public void GM_SetBypassRestPointAndUnlock(bool enabled)
+    {
+        gmBypassRestPointAndUnlock = enabled;
+        LogEvent("06_GM", "SetBypassRestPointAndUnlock", $"Enabled={gmBypassRestPointAndUnlock}");
+        LogInput($"GM Bypass Rest/Unlock -> {(gmBypassRestPointAndUnlock ? "ON" : "OFF")}");
+        Debug.Log($"<color=cyan>[06_GM] 休息點與解鎖限制 Bypass：{(gmBypassRestPointAndUnlock ? "已啟用" : "已關閉")}</color>");
+    }
+
+    public void GM_ResetRecallEffectCooldown()
+    {
+        if (partnerController == null) partnerController = FindAnyObjectByType<PartnerController>();
+        partnerController?.ResetRecallEffectCooldown();
+        LogEvent("06_GM", "ResetRecallEffectCooldown", "Partner recall effect cooldown reset");
+        LogInput("GM Reset Recall Effect Cooldown");
+        Debug.Log("<color=cyan>[06_GM] 收回效果冷卻已重設！</color>");
+    }
+
+    public void GM_UnlockParryRemembrance()
+    {
+        InventoryData inv = ResolveTargetInventory();
+        if (inv == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_GM] 找不到 InventoryData，無法解鎖 NM_Parry！</color>");
+            return;
+        }
+
+        inv.UnlockRemembrance("NM_Parry");
+        LogEvent("06_GM", "UnlockParryRemembrance", "Unlocked=NM_Parry");
+        LogInput("GM Unlock -> NM_Parry");
+    }
+
+    public void GM_UnlockAllTestItems()
+    {
+        InventoryData inv = ResolveTargetInventory();
+        if (inv == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_GM] 找不到 InventoryData，無法解鎖測試清單！</color>");
+            return;
+        }
+
+        inv.UnlockAllTestItems();
+        LogEvent("06_GM", "UnlockAllTestItems", "Unlocked all test items & abilities");
+        LogInput("GM Unlock -> All Test Items");
+    }
+
+    public void GM_ResetInventoryToDefault()
+    {
+        InventoryData inv = ResolveTargetInventory();
+        if (inv == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_GM] 找不到 InventoryData，無法重置預設清單！</color>");
+            return;
+        }
+
+        inv.ResetToDefault();
+        LogEvent("06_GM", "ResetInventoryToDefault", "Inventory reset to default");
+        LogInput("GM Reset -> Default Inventory");
+    }
+
+    [ContextMenu("GM：強制裝備 NM_Parry 追憶")]
+    public void GM_EquipParryRemembrance()
+    {
+        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
+        if (playerController == null || gmParryRemembrance == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_GM] 請先指定 PlayerController 與 gmParryRemembrance！</color>");
+            return;
+        }
+
+        playerController.GmEquipRemembrance(gmParryRemembrance);
+        LogEvent("06_GM", "EquipParryRemembrance", $"Remembrance={gmParryRemembrance.name}");
+        LogInput($"GM Equip Remembrance -> {gmParryRemembrance.name}");
+    }
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -419,22 +509,42 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     {
         if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
         if (playerShooting == null) return;
+        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
 
-        playerShooting.SetFunctionalBulletType(type);
-        LogEvent("GM", "EquipFunctionalBullet", $"Type={type}");
-        LogInput($"GM Equip FuncBullet -> {type}");
-        Debug.Log($"<color=cyan>[GM] 已裝備功能彈：{type}</color>");
+        bool isAtRestPoint = gmBypassRestPointAndUnlock || (playerController != null && playerController.IsAtRestPoint);
+        bool switched = playerShooting.SetFunctionalBulletType(type, isAtRestPoint);
+        if (switched)
+        {
+            LogEvent("GM", "EquipFunctionalBullet", $"Type={type}");
+            LogInput($"GM Equip FuncBullet -> {type}");
+            Debug.Log($"<color=cyan>[GM] 已裝備功能彈：{type}</color>");
+        }
+        else
+        {
+            LogInput($"GM Blocked FuncBullet -> {type} (Not at RestPoint)");
+            Debug.LogWarning($"<color=yellow>[GM] 非休息點狀態，功能彈 {type} 切換已被阻擋</color>");
+        }
     }
 
     public void GM_EquipFormationEffect(FormationEffectType effectType)
     {
         if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
         if (playerShooting == null) return;
+        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
 
-        playerShooting.SetFormationEffectType(effectType);
-        LogEvent("GM", "EquipFormationEffect", $"Effect={effectType}");
-        LogInput($"GM Equip Formation -> {effectType}");
-        Debug.Log($"<color=cyan>[GM] 已裝備陣勢彈效果：{effectType}</color>");
+        bool isAtRestPoint = gmBypassRestPointAndUnlock || (playerController != null && playerController.IsAtRestPoint);
+        bool switched = playerShooting.SetFormationEffectType(effectType, isAtRestPoint);
+        if (switched)
+        {
+            LogEvent("GM", "EquipFormationEffect", $"Effect={effectType}");
+            LogInput($"GM Equip Formation -> {effectType}");
+            Debug.Log($"<color=cyan>[GM] 已裝備陣勢彈效果：{effectType}</color>");
+        }
+        else
+        {
+            LogInput($"GM Blocked Formation -> {effectType} (Not at RestPoint)");
+            Debug.LogWarning($"<color=yellow>[GM] 非休息點狀態，陣勢彈效果 {effectType} 切換已被阻擋</color>");
+        }
     }
 
     public string GetCurrentModeSummary()
@@ -519,6 +629,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             CooldownManager.Instance.ResetAllCooldowns();
         }
+        if (partnerController == null)
+        {
+            partnerController = FindAnyObjectByType<PartnerController>();
+        }
+        partnerController?.ResetRecallEffectCooldown();
         if (playerShooting != null)
         {
             playerShooting.ResetCombo();
@@ -785,6 +900,19 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
+        GUILayout.Label("06 追憶與工具清單解鎖");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("解鎖 NM_Parry")) GM_UnlockParryRemembrance();
+        if (GUILayout.Button("解鎖全部測試項")) GM_UnlockAllTestItems();
+        if (GUILayout.Button("重置預設清單")) GM_ResetInventoryToDefault();
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("重設收回冷卻")) GM_ResetRecallEffectCooldown();
+        bool nextBypass = GUILayout.Toggle(gmBypassRestPointAndUnlock, "免休息/解鎖限制", "Button");
+        if (nextBypass != gmBypassRestPointAndUnlock) GM_SetBypassRestPointAndUnlock(nextBypass);
+        GUILayout.EndHorizontal();
+
         // 05 機制物件 GM 操作
         GUILayout.Label("05 機制物件測試");
         GUILayout.BeginHorizontal();
@@ -982,8 +1110,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public bool IsGodModeEnabled => false;
     public bool IsInfiniteHealEnabled => false;
     public bool IsShowHitboxesEnabled => false;
+    public bool IsBypassRestPointAndUnlockEnabled => false;
     public DestructibleProp GM_SpawnDestructiblePropAtCursor() => null;
     public void GM_ShowDestructibleSources() { }
+    public void GM_SetBypassRestPointAndUnlock(bool enabled) { }
+    public void GM_ResetRecallEffectCooldown() { }
     public void GM_EquipFunctionalBullet(FunctionalBulletType type) { }
     public void GM_EquipFormationEffect(FormationEffectType effectType) { }
     public string GetCurrentModeSummary() => string.Empty;

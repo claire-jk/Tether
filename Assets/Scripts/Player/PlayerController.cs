@@ -100,6 +100,11 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float throwForce = 18f;
     [SerializeField] private float partnerGravityScale = 1f;
     [SerializeField] private KeyCode parryKey = KeyCode.F;
+
+    [Header("6.2 收回無敵可辨識表現（程式與美術對接）")]
+    [SerializeField] private bool tintSpriteOnRecallInvincible = true;
+    [SerializeField] private Color recallInvincibleTintColor = new Color(0.65f, 0.92f, 1f, 1f);
+    [SerializeField] private GameObject recallInvincibleVfxRoot; // 美術可掛載收回無敵特效物件
     private bool isAimingThrow = false;
 
     // 喝水、受擊硬直、無敵計時與操控交接狀態變數
@@ -445,7 +450,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (invincibleDuration > 0f)
         {
             recallInvincibleTimer = Mathf.Max(recallInvincibleTimer, invincibleDuration);
+            blinkTimer = 0f;
+            blinkDimmed = true;
         }
+
+        RefreshInvincibleVisual();
     }
 
     private void HandlePartnerDeployedControl()
@@ -526,6 +535,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void UpdateInvincibleTimersAndBlink()
     {
+        bool wasInvincible = IsInvincible;
+
         if (recallInvincibleTimer > 0f)
         {
             recallInvincibleTimer = Mathf.Max(0f, recallInvincibleTimer - Time.deltaTime);
@@ -544,18 +555,14 @@ public class PlayerController : MonoBehaviour, IDamageable
             {
                 blinkTimer = 0f;
                 blinkDimmed = !blinkDimmed;
-                SetSpriteAlpha(blinkDimmed ? Mathf.Clamp01(blinkMinAlpha) : 1f);
             }
+            RefreshInvincibleVisual();
         }
-        else if (blinkDimmed || blinkTimer > 0f)
+        else if (wasInvincible || blinkDimmed || blinkTimer > 0f || (recallInvincibleVfxRoot != null && recallInvincibleVfxRoot.activeSelf))
         {
             blinkDimmed = false;
             blinkTimer = 0f;
-            SetSpriteAlpha(isChargingDash && tintSpriteOnChargeReady ? chargeReadyTintColor.a : 1f);
-            if (playerSpriteRenderer != null)
-            {
-                playerSpriteRenderer.color = isChargingDash && tintSpriteOnChargeReady ? chargeReadyTintColor : Color.white;
-            }
+            RefreshInvincibleVisual();
         }
     }
 
@@ -703,7 +710,17 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (Input.GetKeyDown(KeyCode.K))
         {
-            TakeDamageFromEnemy(20f);
+            CombatHitInfo testHit = new CombatHitInfo(
+                damage: 20f,
+                poiseDamage: 10f,
+                hitStunDuration: 0.2f,
+                sourceType: DamageSourceType.EnemyAttack,
+                attacker: gameObject,
+                hitDirection: new Vector2(-lastMoveDirection, 0f),
+                canBeParried: true,
+                hitPosition: transform.position
+            );
+            CombatHitUtility.SendHit(gameObject, testHit);
         }
 
         GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
@@ -1237,14 +1254,33 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (hitInfo.CanBeParried && switchManager != null && switchManager.IsParryActive)
+        if (TryHandleRecallParry(hitInfo))
         {
-            Debug.Log("<color=cyan>[Parry!] 成功格擋敵方攻擊，免疫本次傷害與硬直！</color>");
-            DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=Parry,Damage={hitInfo.Damage:F1}");
             return;
         }
 
         TakeDamageFromEnemy(hitInfo.Damage, hitInfo.HitStunDuration);
+    }
+
+    private bool TryHandleRecallParry(CombatHitInfo hitInfo)
+    {
+        if (!hitInfo.CanBeParried) return false;
+        if (switchManager == null || switchManager.currentState != GameControlState.Recalled) return false;
+        if (partnerController == null) return false;
+
+        if (!partnerController.HasEquippedParryRemembrance || !partnerController.IsRecallParryWindowActive)
+        {
+            return false;
+        }
+
+        bool pursuitFired = partnerController.TryTriggerRecallParryCounterOnce(hitInfo.Attacker);
+        Debug.Log($"<color=cyan>[Parry!] 成功以 NM_Parry 格擋敵方攻擊，免疫本次傷害與硬直！追擊觸發：{pursuitFired}</color>");
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "TakeDamageBlocked",
+            $"Reason=NM_Parry,Damage={hitInfo.Damage:F1},PursuitFired={pursuitFired},Attacker={hitInfo.Attacker?.name ?? "None"}"
+        );
+        return true;
     }
 
     public void TakeDamageFromEnemy(float damage, float customStunDuration = -1f)
@@ -1433,6 +1469,46 @@ public class PlayerController : MonoBehaviour, IDamageable
             Gizmos.color = isCurrentDashCharged ? Color.yellow : Color.cyan;
             Gizmos.DrawWireSphere(transform.position, dashHitCheckRadius);
         }
+    }
+
+    private void SetRecallInvincibleVisual(bool active)
+    {
+        if (recallInvincibleVfxRoot != null && recallInvincibleVfxRoot.activeSelf != active)
+        {
+            recallInvincibleVfxRoot.SetActive(active);
+        }
+    }
+
+    private void RefreshInvincibleVisual()
+    {
+        bool recallActive = IsRecallInvincibleActive;
+        SetRecallInvincibleVisual(recallActive);
+
+        if (playerSpriteRenderer == null) return;
+
+        float targetAlpha = 1f;
+        Color baseColor = Color.white;
+
+        if (IsInvincible)
+        {
+            targetAlpha = blinkDimmed ? Mathf.Clamp01(blinkMinAlpha) : 1f;
+            if (recallActive && tintSpriteOnRecallInvincible)
+            {
+                baseColor = recallInvincibleTintColor;
+            }
+            else if (isChargingDash && tintSpriteOnChargeReady)
+            {
+                baseColor = chargeReadyTintColor;
+            }
+        }
+        else if (isChargingDash && tintSpriteOnChargeReady)
+        {
+            baseColor = chargeReadyTintColor;
+            targetAlpha = chargeReadyTintColor.a;
+        }
+
+        baseColor.a = targetAlpha;
+        playerSpriteRenderer.color = baseColor;
     }
 
     [ContextMenu("測試：套用配置（驗收休息點限制）")]

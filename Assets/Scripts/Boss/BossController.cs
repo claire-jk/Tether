@@ -41,6 +41,7 @@ namespace Tether.Boss
         private bool isDead = false;
         private bool battleStartedLogged = false;
         private bool battleEndedLogged = false;
+        private float battleStartTime = -1f;
 
         [Header("頭頂 UI 血條")]
         [SerializeField] private EnemyHealthBar healthBar; // ★【新增】：拖入 UI 血條組件
@@ -93,6 +94,7 @@ namespace Tether.Boss
             isDead = false;
             battleStartedLogged = false;
             battleEndedLogged = false;
+            battleStartTime = -1f;
 
             if (inventoryData == null)
             {
@@ -204,16 +206,43 @@ namespace Tether.Boss
             return gameObject.name;
         }
 
+        private string BuildLoadoutSnapshotDetail()
+        {
+            PlayerController pc = FindAnyObjectByType<PlayerController>();
+            Tether.Player.PlayerShooting shooting = pc != null
+                ? pc.GetComponent<Tether.Player.PlayerShooting>()
+                : FindAnyObjectByType<Tether.Player.PlayerShooting>();
+            LoadoutConfig loadout = pc != null ? pc.ActiveLoadout : null;
+
+            string nbName = loadout != null && loadout.GetToolByIndex(0) != null
+                ? loadout.GetToolByIndex(0).name
+                : "None";
+            string abName = loadout != null && loadout.GetToolByIndex(1) != null
+                ? loadout.GetToolByIndex(1).name
+                : (shooting != null ? shooting.ActiveFunctionalBullet.ToString() : "None");
+            string fbName = loadout != null && loadout.GetToolByIndex(2) != null
+                ? loadout.GetToolByIndex(2).name
+                : (shooting != null ? shooting.SelectedFormationEffect.ToString() : "None");
+
+            RemembranceConfig rem = loadout != null ? loadout.GetEquippedRemembrance() : null;
+            string remName = rem != null
+                ? (!string.IsNullOrWhiteSpace(rem.remembranceId) ? rem.remembranceId : rem.name)
+                : "None";
+
+            return $"NormalBullet={nbName},FunctionalBullet={abName},FormationBullet={fbName},Remembrance={remName}";
+        }
+
         private void LogBossBattleStart()
         {
             if (battleStartedLogged) return;
             battleStartedLogged = true;
             battleEndedLogged = false;
+            battleStartTime = Time.time;
 
             string effectiveId = GetEffectiveBossId();
             DevToolsGMAndCsvLogger.Instance?.BeginBossBattle(effectiveId);
 
-            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},MaxHp={maxHealth}";
+            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},MaxHp={maxHealth},{BuildLoadoutSnapshotDetail()}";
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleStart", detail);
             Debug.Log($"<color=orange>[06_Boss][BossBattleStart] {detail}</color>");
         }
@@ -223,8 +252,9 @@ namespace Tether.Boss
             if (battleEndedLogged) return;
             battleEndedLogged = true;
 
+            float durationSec = battleStartTime >= 0f ? Mathf.Max(0f, Time.time - battleStartTime) : 0f;
             string effectiveId = GetEffectiveBossId();
-            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},Result={reason},Hp={currentHealth}/{maxHealth}";
+            string detail = $"BossId={effectiveId},Boss={GetEffectiveBossName()},Type={encounterType},Result={reason},DurationSec={durationSec:F2},Hp={currentHealth}/{maxHealth}";
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "BossBattleEnd", detail);
             DevToolsGMAndCsvLogger.Instance?.EndBossBattle(reason, autoExport: true);
             Debug.Log($"<color=orange>[06_Boss][BossBattleEnd] {detail}</color>");

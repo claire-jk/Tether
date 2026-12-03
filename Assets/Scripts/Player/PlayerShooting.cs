@@ -609,21 +609,43 @@ namespace Tether.Player
             }
         }
 
-        public void SetBulletType(BulletType type)
+        public bool SetBulletType(BulletType type, bool isAtRestPoint = false)
         {
+            if (!isAtRestPoint)
+            {
+                Debug.LogWarning("<color=yellow>[PlayerShooting] 只能在休息點切換基礎彈種，戰鬥中禁止切換！</color>");
+                return false;
+            }
+
             currentBulletType = type;
-            Debug.Log($"<color=cyan>[射擊系統] 設定基礎彈種為：{currentBulletType}</color>");
+            Debug.Log($"<color=cyan>[射擊系統]（休息點）設定基礎彈種為：{currentBulletType}</color>");
+            return true;
         }
 
-        public void SetFunctionalBulletType(FunctionalBulletType type)
+        public bool SetFunctionalBulletType(FunctionalBulletType type, bool isAtRestPoint = false)
         {
+            if (!isAtRestPoint)
+            {
+                Debug.LogWarning("<color=yellow>[PlayerShooting] 只能在休息點切換功能彈，戰鬥中禁止切換！</color>");
+                return false;
+            }
+
             activeFunctionalBullet = type;
-            Debug.Log($"<color=cyan>[射擊系統] 設定功能彈為：{activeFunctionalBullet}</color>");
+            Debug.Log($"<color=cyan>[射擊系統]（休息點）設定功能彈為：{activeFunctionalBullet}</color>");
+            return true;
         }
 
-        public void SetFormationEffectType(FormationEffectType effectType)
+        public bool SetFormationEffectType(FormationEffectType effectType, bool isAtRestPoint = false)
         {
+            if (!isAtRestPoint)
+            {
+                Debug.LogWarning("<color=yellow>[PlayerShooting] 只能在休息點切換陣勢效果，戰鬥中禁止切換！</color>");
+                return false;
+            }
+
             selectedFormationEffect = effectType;
+            Debug.Log($"<color=cyan>[射擊系統]（休息點）設定陣勢效果為：{selectedFormationEffect}</color>");
+            return true;
         }
 
         private void ExpireComboAndStartCooldown()
@@ -877,10 +899,6 @@ namespace Tether.Player
         {
             float mult = 1f;
             if (nbToolConfig != null && nbToolConfig.damageMultiplier > 0f) mult *= nbToolConfig.damageMultiplier;
-            if (equippedRemembrance != null && equippedRemembrance.damageBonusMultiplier > 0f)
-            {
-                mult *= equippedRemembrance.damageBonusMultiplier;
-            }
             return mult;
         }
 
@@ -888,10 +906,6 @@ namespace Tether.Player
         {
             float mult = 1f;
             if (nbToolConfig != null && nbToolConfig.poiseMultiplier > 0f) mult *= nbToolConfig.poiseMultiplier;
-            if (equippedRemembrance != null && equippedRemembrance.poiseBonusMultiplier > 0f)
-            {
-                mult *= equippedRemembrance.poiseBonusMultiplier;
-            }
             return mult;
         }
 

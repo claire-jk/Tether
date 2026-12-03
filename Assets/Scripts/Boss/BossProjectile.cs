@@ -7,6 +7,8 @@ namespace Tether.Boss
     {
         [SerializeField] private float speed = 12f;
         [SerializeField] private float damage = 15f;
+        [SerializeField] private float poiseDamage = 8f;
+        [SerializeField] private float hitStunDuration = 0.2f;
         [SerializeField] private float lifeTime = 5f;
 
         private Vector2 moveDirection;
@@ -86,26 +88,25 @@ namespace Tether.Boss
             if (destructibleProp != null && destructibleProp.IsBroken) return;
             if (ownerBoss != null && (other.gameObject == ownerBoss || other.transform.IsChildOf(ownerBoss.transform))) return;
 
-            if (other.CompareTag("Player"))
+            if (other.CompareTag("Player") || other.CompareTag("Partner"))
             {
-                PlayerController player = other.GetComponent<PlayerController>() ?? other.GetComponentInParent<PlayerController>();
-                if (player != null)
-                {
-                    player.TakeDamageFromEnemy(damage);
-                    Debug.Log($"<color=red>[Boss 投射物] 命中玩家！造成 {damage} 點傷害</color>");
-                }
-                isConsumed = true;
-                CancelInvoke(nameof(ExpireProjectile));
-                Destroy(gameObject);
-            }
-            else if (other.CompareTag("Partner"))
-            {
-                PartnerController partner = other.GetComponent<PartnerController>() ?? other.GetComponentInParent<PartnerController>();
-                if (partner != null)
-                {
-                    partner.TakeDamage(damage);
-                    Debug.Log($"<color=red>[Boss 投射物] 命中夥伴！造成 {damage} 點傷害</color>");
-                }
+                GameObject targetObj = other.CompareTag("Player")
+                    ? (other.GetComponentInParent<PlayerController>()?.gameObject ?? other.gameObject)
+                    : (other.GetComponentInParent<PartnerController>()?.gameObject ?? other.gameObject);
+
+                Vector2 hitPoint = other.ClosestPoint(transform.position);
+                CombatHitInfo hitInfo = new CombatHitInfo(
+                    damage: damage,
+                    poiseDamage: poiseDamage,
+                    hitStunDuration: hitStunDuration,
+                    sourceType: DamageSourceType.EnemyAttack,
+                    attacker: ownerBoss != null ? ownerBoss : gameObject,
+                    hitDirection: moveDirection,
+                    canBeParried: true,
+                    hitPosition: hitPoint
+                );
+
+                CombatHitUtility.SendHit(targetObj, hitInfo);
                 isConsumed = true;
                 CancelInvoke(nameof(ExpireProjectile));
                 Destroy(gameObject);
