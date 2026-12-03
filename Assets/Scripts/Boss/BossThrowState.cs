@@ -45,7 +45,7 @@ namespace Tether.Boss
             BossProjectile proj = projObj.GetComponent<BossProjectile>();
             if (proj != null)
             {
-                proj.Initialize(direction);
+                proj.Initialize(direction, boss.gameObject);
             }
 
             Debug.Log("<color=red>[Boss] 拋出骨頭/雜魚投擲物！</color>");

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Tether.Boss;
 using UnityEditor.Search;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 public class PlayerController : MonoBehaviour, IDamageable
 {
@@ -40,6 +41,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     public bool HasDownwardDiveUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.DownwardDiveUnlocked);
 
     public event Action<LoadoutConfig> OnLoadoutChanged;
+    public event Action<bool> OnChargeDashReadyChanged;
 
     [Header("基礎移動手感參數 (企劃第 1 項)")]
     [SerializeField] private MovementData playerGroundMove = new MovementData(5f, 60f, 80f, 120f);
@@ -55,16 +57,24 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private Transform groundCheck;
     [SerializeField] private LayerMask groundLayer;
 
-    [Header("Dash 與 滑步 (3.2 unit / 0.2s / 冷卻 0.8s / 無無敵)")]
-    [SerializeField] private float slideDistance = 3.2f;       // 滑步固定距離 3.2 unit
-    [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s (16 unit/s)
+    [Header("5.2 二段跳破壞物件設定")]
+    [SerializeField] private float doubleJumpBreakRadius = 0.85f;
+
+    [Header("Dash 與 滑步 (5.1 規格：統一速度 16 / 蓄力 24 / 沒按方向不衝刺)")]
+    [SerializeField] private float slideDistance = 3.2f;       // 滑步參考距離 3.2 unit
+    [SerializeField] private float normalDashSpeed = 16f;      // 5.1 規格：衝刺速度統一為 16 unit/s
+    [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s
     [SerializeField] private float chargeDashSpeed = 24f;      // 蓄力衝刺速度 24 unit/s
-    [SerializeField] private float backstepSpeed = 10f;
     [SerializeField] private float chargeDashDuration = 0.35f; // 蓄力衝刺時長 0.35s
     [SerializeField] private float dashCooldown = 0.8f;        // 冷卻 0.8s
-    [SerializeField] private float chargeThreshold = 0.4f;     // 長按逾 0.4s 放開觸發蓄力衝刺
+    [SerializeField] private float chargeThreshold = 0.4f;     // 長按逾 0.4s 完成蓄力
 
-    [Header("05 移動技能撞擊與機制破壞設定")]
+    [Header("5.1 蓄力完成提示（程式與美術對接）")]
+    [SerializeField] private bool logChargeReadyDebug = true;
+    [SerializeField] private bool tintSpriteOnChargeReady = true;
+    [SerializeField] private Color chargeReadyTintColor = new Color(1f, 0.92f, 0.35f, 1f);
+
+    [Header("05 移動技能撞擊與機制破壞設定（僅防禦模式生效）")]
     [SerializeField] private float dashImpactDamage = 5f;        // 移動技能打敵人 5 傷
     [SerializeField] private float dashImpactPoiseDamage = 0f;   // 不削韌 (0)
     [SerializeField] private float dashHitCheckRadius = 0.75f;
@@ -118,6 +128,10 @@ public class PlayerController : MonoBehaviour, IDamageable
         : 0f;
     public bool IsFacingRight => isFacingRight;
     public int LastMoveDirection => lastMoveDirection;
+    public bool IsChargeDashReady => isChargingDash;
+    public float ChargeProgress => chargeThreshold > 0.0001f
+        ? Mathf.Clamp01(shiftHoldTimer / chargeThreshold)
+        : (isChargingDash ? 1f : 0f);
 
     // 內部物理與狀態變數
     private Rigidbody2D rb;
@@ -125,6 +139,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     private bool isFacingRight = true;
     private int lastMoveDirection = 1;
     private bool canDoubleJump;
+    private bool isInDoubleJumpWindow;
+    private readonly HashSet<GameObject> doubleJumpBrokenTargets = new HashSet<GameObject>();
 
     // 手感優化內部計時器
     private float coyoteTimeCounter;
@@ -139,6 +155,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     private float currentActiveDashSpeed;
     private float shiftHoldTimer;
     private bool isChargingDash;
+    private bool releaseChargedDashOnCurrentFrame;
+    private float releaseChargedDashDirX;
     private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
 
     // 攻擊與連段位移內部狀態
@@ -226,6 +244,8 @@ public class PlayerController : MonoBehaviour, IDamageable
             switchManager.OnPartnerDeployedStarted -= HandlePartnerDeployedControl;
         }
 
+        EndDoubleJumpWindow();
+        SetChargeDashReady(false);
         SetSpriteAlpha(1f);
         blinkDimmed = false;
         blinkTimer = 0f;
@@ -433,6 +453,77 @@ public class PlayerController : MonoBehaviour, IDamageable
         isPartnerControlling = false;
     }
 
+    private void SetChargeDashReady(bool ready)
+    {
+        if (isChargingDash == ready) return;
+        isChargingDash = ready;
+
+        if (playerSpriteRenderer != null && tintSpriteOnChargeReady && !IsInvincible)
+        {
+            playerSpriteRenderer.color = ready ? chargeReadyTintColor : Color.white;
+        }
+
+        if (ready && logChargeReadyDebug)
+        {
+            Debug.Log("<color=yellow>[5.1 ChargeDash] 蓄力已完成！按住方向放開 Shift 可發動蓄力衝刺；沒按方向放開會取消蓄力。</color>");
+        }
+
+        OnChargeDashReadyChanged?.Invoke(ready);
+    }
+
+    private void CancelChargeDashState()
+    {
+        shiftHoldTimer = 0f;
+        releaseChargedDashOnCurrentFrame = false;
+        releaseChargedDashDirX = 0f;
+        if (isChargingDash)
+        {
+            SetChargeDashReady(false);
+        }
+    }
+
+    private void BeginDoubleJumpWindow()
+    {
+        isInDoubleJumpWindow = true;
+        doubleJumpBrokenTargets.Clear();
+        EvaluateDoubleJumpDestructibles();
+    }
+
+    private void EndDoubleJumpWindow()
+    {
+        isInDoubleJumpWindow = false;
+        doubleJumpBrokenTargets.Clear();
+    }
+
+    private void EvaluateDoubleJumpDestructibles()
+    {
+        if (!isInDoubleJumpWindow) return;
+
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, doubleJumpBreakRadius, dashDestructibleLayer);
+        foreach (var col in hits)
+        {
+            if (col == null || col.gameObject == gameObject) continue;
+            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+
+            IDestructible destructible = col.GetComponent<IDestructible>() ?? col.GetComponentInParent<IDestructible>();
+            if (destructible == null) continue;
+
+            Component destructibleComp = destructible as Component;
+            GameObject targetRoot = destructibleComp != null
+                ? destructibleComp.gameObject
+                : (col.attachedRigidbody != null ? col.attachedRigidbody.gameObject : col.gameObject);
+
+            if (doubleJumpBrokenTargets.Contains(targetRoot)) continue;
+
+            Vector2 hitPoint = col.ClosestPoint(transform.position);
+            bool broken = destructible.TryBreak(DestructionSourceFlags.DoubleJump, gameObject, hitPoint);
+            if (broken)
+            {
+                doubleJumpBrokenTargets.Add(targetRoot);
+            }
+        }
+    }
+
     private void UpdateInvincibleTimersAndBlink()
     {
         if (recallInvincibleTimer > 0f)
@@ -460,7 +551,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             blinkDimmed = false;
             blinkTimer = 0f;
-            SetSpriteAlpha(1f);
+            SetSpriteAlpha(isChargingDash && tintSpriteOnChargeReady ? chargeReadyTintColor.a : 1f);
+            if (playerSpriteRenderer != null)
+            {
+                playerSpriteRenderer.color = isChargingDash && tintSpriteOnChargeReady ? chargeReadyTintColor : Color.white;
+            }
         }
     }
 
@@ -475,10 +570,53 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
+    private void UpdateChargeDashInput()
+    {
+        releaseChargedDashOnCurrentFrame = false;
+        releaseChargedDashDirX = 0f;
+
+        bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        bool shiftReleased = Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift);
+        float moveX = Input.GetAxisRaw("Horizontal");
+        bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
+
+        if (shiftHeld)
+        {
+            shiftHoldTimer += Time.deltaTime;
+            if (!isChargingDash && shiftHoldTimer >= chargeThreshold)
+            {
+                SetChargeDashReady(true);
+            }
+        }
+
+        if (shiftReleased)
+        {
+            bool stillHoldingAnyShift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            if (!stillHoldingAnyShift)
+            {
+                if (isChargingDash && hasHorizontalInput)
+                {
+                    releaseChargedDashOnCurrentFrame = true;
+                    releaseChargedDashDirX = Mathf.Sign(moveX);
+                }
+                else if (isChargingDash)
+                {
+                    Debug.Log("<color=yellow>[5.1 ChargeDash] 蓄力完成後放開 Shift 但未按方向，已取消蓄力且不衝刺。</color>");
+                    DevToolsGMAndCsvLogger.Instance?.LogInput("ChargeDash Cancelled (NoDirection)");
+                }
+
+                shiftHoldTimer = 0f;
+                SetChargeDashReady(false);
+            }
+        }
+    }
+
     private void Update()
     {
         if (IsDead)
         {
+            EndDoubleJumpWindow();
+            SetChargeDashReady(false);
             SetSpriteAlpha(1f);
             return;
         }
@@ -494,6 +632,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (hitStunTimer > 0f)
         {
+            EndDoubleJumpWindow();
+            CancelChargeDashState();
             hitStunTimer -= Time.deltaTime;
             if (Input.GetKeyDown(KeyCode.E))
             {
@@ -505,11 +645,14 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (IsSwitchStunned)
         {
+            EndDoubleJumpWindow();
+            CancelChargeDashState();
             return;
         }
 
         if (isDashing)
         {
+            EndDoubleJumpWindow();
             if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
             {
                 rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
@@ -526,20 +669,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
-        {
-            shiftHoldTimer += Time.deltaTime;
-            if (shiftHoldTimer >= chargeThreshold && !isChargingDash)
-            {
-                isChargingDash = true;
-            }
-        }
-        else if (shiftHoldTimer > 0f || isChargingDash)
-        {
-            shiftHoldTimer = 0f;
-            isChargingDash = false;
-        }
-
+        UpdateChargeDashInput();
         HandleFacing();
 
         if (groundCheck != null)
@@ -552,6 +682,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             coyoteTimeCounter = coyoteTime;
             canDoubleJump = true;
             hasDashedInAir = false;
+            EndDoubleJumpWindow();
             switchManager?.NotifyLandedOnGround();
         }
         else
@@ -568,6 +699,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         ProcessFrameCommands();
         TryExecuteBufferedCommand();
         HandleJumping();
+        EvaluateDoubleJumpDestructibles();
 
         if (Input.GetKeyDown(KeyCode.K))
         {
@@ -614,6 +746,8 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
+        EvaluateDoubleJumpDestructibles();
+
         if (attackMoveTimer > 0f)
         {
             if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
@@ -649,16 +783,20 @@ public class PlayerController : MonoBehaviour, IDamageable
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Jump, now, new Vector2(moveX, 0f)));
         }
 
-        bool isShiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         bool shiftJustPressed = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
         bool dirJustPressed = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)
                               || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow);
         bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
 
-        if (isShiftHeld && hasHorizontalInput && (shiftJustPressed || dirJustPressed))
+        if (releaseChargedDashOnCurrentFrame && hasHorizontalInput)
         {
             float dirX = Mathf.Sign(moveX);
-            bool chargedDash = isChargingDash || shiftHoldTimer > chargeThreshold;
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), true));
+        }
+        else if (hasHorizontalInput && (shiftJustPressed || dirJustPressed))
+        {
+            float dirX = Mathf.Sign(moveX);
+            bool chargedDash = isChargingDash;
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedDash));
         }
 
@@ -762,6 +900,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
             case CombatCommandType.Dash:
                 if (IsDashOnCooldown || (!isGrounded && hasDashedInAir)) return false;
+                if (Mathf.Abs(cmd.MoveInput.x) <= 0.01f) return false;
                 TriggerDash(cmd.MoveInput.x, cmd.IsChargedDash);
                 return true;
 
@@ -902,6 +1041,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, doubleJumpVel);
             canDoubleJump = false;
             jumpBufferCounter = 0f;
+            BeginDoubleJumpWindow();
             Debug.Log("<color=cyan>[Recalled] 夥伴噴射二段跳發動！</color>");
         }
     }
@@ -917,6 +1057,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (Mathf.Abs(moveInput) <= 0.01f) return;
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
+        EndDoubleJumpWindow();
 
         isDashing = true;
         isCurrentDashCharged = isCharged;
@@ -927,10 +1068,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         dashDamagedTargets.Clear();
         CooldownManager.Instance?.StartCooldown(DashCooldownKey, dashCooldown);
 
-        float facingDir = isFacingRight ? 1f : -1f;
         float inputDir = Mathf.Sign(moveInput);
         lastMoveDirection = inputDir > 0f ? 1 : -1;
-        float fixedSlideSpeed = slideDistance / Mathf.Max(0.01f, dashDuration);
 
         dashDirection = inputDir;
         if (isCharged)
@@ -938,16 +1077,13 @@ public class PlayerController : MonoBehaviour, IDamageable
             currentActiveDashSpeed = chargeDashSpeed;
             dashTimer = chargeDashDuration;
         }
-        else if (Mathf.Approximately(inputDir, facingDir))
-        {
-            currentActiveDashSpeed = fixedSlideSpeed;
-            dashTimer = dashDuration;
-        }
         else
         {
-            currentActiveDashSpeed = fixedSlideSpeed;
+            currentActiveDashSpeed = normalDashSpeed;
             dashTimer = dashDuration;
         }
+
+        CancelChargeDashState();
 
         if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
         {
@@ -958,6 +1094,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void EvaluateDashImpacts()
     {
         if (!isDashing) return;
+        if (switchManager == null || switchManager.currentState != GameControlState.Recalled) return;
 
         Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, dashHitCheckRadius, dashDestructibleLayer);
         Vector2 hitDir = new Vector2(dashDirection, 0f);
@@ -1160,6 +1297,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleHealthDepleted()
     {
+        EndDoubleJumpWindow();
+
         if (isHealing)
         {
             CancelHeal();
@@ -1275,6 +1414,12 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             Gizmos.color = isGrounded ? Color.green : Color.red;
             Gizmos.DrawWireSphere(groundCheck.position, 0.2f);
+        }
+
+        if (isInDoubleJumpWindow)
+        {
+            Gizmos.color = new Color(0.2f, 0.9f, 1f, 0.9f);
+            Gizmos.DrawWireSphere(transform.position, doubleJumpBreakRadius);
         }
 
         if (attackPoint != null)

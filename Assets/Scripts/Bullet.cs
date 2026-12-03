@@ -1,8 +1,9 @@
-using UnityEngine;
-using Tether.Boss;
-using Tether.Player;
 using System;
 using System.Collections.Generic;
+using Tether.Boss;
+using Tether.Player;
+using UnityEditor.Search;
+using UnityEngine;
 
 public interface IBulletBlockingObstacle
 {
@@ -133,8 +134,31 @@ public class Bullet : MonoBehaviour
         return col.CompareTag("Ground") || col.CompareTag("Wall");
     }
 
-    private bool TryHandleDestructibleHit(Collider2D col, Vector2 hitPos)
+    private bool ShouldBlockBulletOnDestructible(Collider2D col, IDestructible destructible, bool brokeNow)
     {
+        if (brokeNow) return true;
+
+        DestructibleProp prop = col.GetComponent<DestructibleProp>()
+            ?? col.GetComponentInParent<DestructibleProp>()
+            ?? (destructible as DestructibleProp);
+        if (prop != null)
+        {
+            return prop.BlockNonDestructiveContact;
+        }
+
+        IBulletBlockingObstacle obstacle = col.GetComponent<IBulletBlockingObstacle>()
+            ?? col.GetComponentInParent<IBulletBlockingObstacle>();
+        if (obstacle != null)
+        {
+            return obstacle.BlocksBullet;
+        }
+
+        return true;
+    }
+
+    private bool TryHandleDestructibleHit(Collider2D col, Vector2 hitPos, out bool shouldDestroyBullet)
+    {
+        shouldDestroyBullet = false;
         if (col == null) return false;
 
         IDestructible destructible = col.GetComponent<IDestructible>() ?? col.GetComponentInParent<IDestructible>();
@@ -142,10 +166,11 @@ public class Bullet : MonoBehaviour
 
         DestructionSourceFlags sourceFlag = (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
             ? DestructionSourceFlags.ExplosiveBullet
-            : DestructionSourceFlags.PlayerBullet;
+            : DestructionSourceFlags.NormalBullet;
 
         GameObject attackerObj = ownerObject != null ? ownerObject : gameObject;
-        destructible.TryBreak(sourceFlag, attackerObj, hitPos);
+        bool brokeNow = destructible.TryBreak(sourceFlag, attackerObj, hitPos);
+        shouldDestroyBullet = ShouldBlockBulletOnDestructible(col, destructible, brokeNow);
         return true;
     }
 
@@ -443,13 +468,11 @@ public class Bullet : MonoBehaviour
             if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
 
             Vector2 hitPos = col.ClosestPoint(transform.position);
-            if (TryHandleDestructibleHit(col, hitPos))
+            if (TryHandleDestructibleHit(col, hitPos, out bool shouldDestroyBullet))
             {
-                if (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
+                if (!shouldDestroyBullet)
                 {
-                    SpawnHitEffect(hitPos, -moveDirection);
-                    Destroy(gameObject);
-                    return;
+                    continue;
                 }
 
                 if (isFormationBullet)
@@ -458,10 +481,8 @@ public class Bullet : MonoBehaviour
                     return;
                 }
 
-                if (IsBlockingTerrainCollider(col))
-                {
-                    HandleTerrainHit(col);
-                }
+                SpawnHitEffect(hitPos, -moveDirection);
+                Destroy(gameObject);
                 return;
             }
 
@@ -608,7 +629,7 @@ public class Bullet : MonoBehaviour
                 break;
 
             case FunctionalBulletType.Explosive:
-                TryHandleDestructibleHit(hitTarget.GetComponent<Collider2D>(), hitPos);
+                TryHandleDestructibleHit(hitTarget.GetComponent<Collider2D>(), hitPos, out _);
                 break;
 
             case FunctionalBulletType.None:

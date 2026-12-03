@@ -17,6 +17,10 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private HealthSystem healthSystem;
     [SerializeField] private LoadoutConfig gmTestLoadout;
 
+    [Header("05 機制物件 GM 生成設定")]
+    [SerializeField] private DestructibleProp destructiblePropPrefab;
+    [SerializeField] private float cursorInspectRadius = 1.2f;
+
     [Header("GM 快捷鍵與面板設定（僅 Editor / Development Build 生效）")]
     [SerializeField] private KeyCode toggleGmPanelKey = KeyCode.BackQuote; // ` / ~ 鍵
     [SerializeField] private KeyCode toggleRestPointKey = KeyCode.F6;
@@ -131,6 +135,110 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             healthSystem.RequestHeal(new HealRequest(max - current, "GM_InfiniteHeal", gameObject));
         }
     }
+
+    public void GM_ShowDestructibleSources()
+    {
+        DestructibleProp[] props = FindObjectsByType<DestructibleProp>();
+        if (props == null || props.Length == 0)
+        {
+            const string emptyMsg = "場景中目前沒有任何 DestructibleProp";
+            LogEvent("05_GM", "ShowDestructibleSources", "Count=0");
+            LogInput($"Destructible Sources -> {emptyMsg}");
+            Debug.Log($"<color=yellow>[05_GM][DestructibleSources] {emptyMsg}</color>");
+            return;
+        }
+
+        Vector2? cursorWorld = TryGetCursorWorld2D();
+        StringBuilder summaryBuilder = new StringBuilder();
+        StringBuilder csvDetailBuilder = new StringBuilder($"Count={props.Length}");
+
+        int nearCount = 0;
+        for (int i = 0; i < props.Length; i++)
+        {
+            DestructibleProp prop = props[i];
+            if (prop == null || !prop.gameObject.activeInHierarchy) continue;
+
+            string status = prop.IsBroken ? "Broken" : "Alive";
+            string entry = $"{prop.name}[{status}|Block={prop.BlockNonDestructiveContact}]:{prop.AllowedSources}";
+
+            if (summaryBuilder.Length > 0) summaryBuilder.Append(" ; ");
+            summaryBuilder.Append(entry);
+
+            csvDetailBuilder.Append($"|Prop{i}={prop.name}({status},Block={prop.BlockNonDestructiveContact},Sources={prop.AllowedSources})");
+
+            if (cursorWorld.HasValue && Vector2.Distance(cursorWorld.Value, prop.transform.position) <= cursorInspectRadius)
+            {
+                nearCount++;
+                Debug.Log($"<color=cyan>[05_GM][DestructibleSources][游標附近] {prop.name}｜允許來源：{prop.AllowedSources}｜阻擋：{prop.BlockNonDestructiveContact}｜狀態：{status}</color>");
+            }
+        }
+
+        if (nearCount == 0)
+        {
+            for (int i = 0; i < props.Length; i++)
+            {
+                DestructibleProp prop = props[i];
+                if (prop == null || !prop.gameObject.activeInHierarchy) continue;
+                string status = prop.IsBroken ? "Broken" : "Alive";
+                Debug.Log($"<color=cyan>[05_GM][DestructibleSources] {prop.name}｜允許來源：{prop.AllowedSources}｜阻擋：{prop.BlockNonDestructiveContact}｜狀態：{status}</color>");
+            }
+        }
+
+        string summaryText = summaryBuilder.ToString();
+        LogEvent("05_GM", "ShowDestructibleSources", csvDetailBuilder.ToString());
+        LogInput($"Destructible Sources ({props.Length}) -> {summaryText}");
+    }
+
+    public DestructibleProp GM_SpawnDestructiblePropAtCursor()
+    {
+        Vector2? cursorWorld = TryGetCursorWorld2D();
+        if (!cursorWorld.HasValue)
+        {
+            Debug.LogWarning("<color=yellow>[05_GM] 找不到主相機 Camera.main，無法在游標位置生成機制物件！</color>");
+            return null;
+        }
+
+        Vector3 spawnPos = new Vector3(cursorWorld.Value.x, cursorWorld.Value.y, 0f);
+        DestructibleProp spawnedProp;
+
+        if (destructiblePropPrefab != null)
+        {
+            spawnedProp = Instantiate(destructiblePropPrefab, spawnPos, Quaternion.identity);
+            spawnedProp.name = $"{destructiblePropPrefab.name}_Cursor";
+        }
+        else
+        {
+            GameObject propObj = new GameObject("GM_CursorDestructibleProp");
+            propObj.transform.position = spawnPos;
+
+            SpriteRenderer sr = propObj.AddComponent<SpriteRenderer>();
+            sr.color = new Color(0.85f, 0.35f, 0.95f, 0.9f);
+            propObj.transform.localScale = new Vector3(1f, 1f, 1f);
+
+            BoxCollider2D col = propObj.AddComponent<BoxCollider2D>();
+            col.isTrigger = false;
+
+            spawnedProp = propObj.AddComponent<DestructibleProp>();
+        }
+
+        string detail = $"Name={spawnedProp.name},Pos=({spawnPos.x:F2},{spawnPos.y:F2}),AllowedSources={spawnedProp.AllowedSources},BlockNonDestructive={spawnedProp.BlockNonDestructiveContact}";
+        LogEvent("05_GM", "SpawnDestructiblePropAtCursor", detail);
+        LogInput($"Spawn Prop @ ({spawnPos.x:F1},{spawnPos.y:F1}) -> {spawnedProp.AllowedSources}");
+        Debug.Log($"<color=magenta>[05_GM][SpawnProp] 已於游標 ({spawnPos.x:F2}, {spawnPos.y:F2}) 生成 {spawnedProp.name}｜允許來源：{spawnedProp.AllowedSources}</color>");
+
+        return spawnedProp;
+    }
+
+    private Vector2? TryGetCursorWorld2D()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return null;
+
+        Vector3 mouseScreen = Input.mousePosition;
+        Vector3 worldPos3 = cam.ScreenToWorldPoint(mouseScreen);
+        return new Vector2(worldPos3.x, worldPos3.y);
+    }
+
     public string GetNoraAISummary()
     {
         if (partnerController == null)
@@ -164,16 +272,13 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             return false;
         }
 
-        Camera cam = Camera.main;
-        if (cam == null)
+        Vector2? cursorOpt = TryGetCursorWorld2D();
+        if (!cursorOpt.HasValue)
         {
             Debug.LogWarning("<color=yellow>[04_GM] 找不到主相機 Camera.main，無法取得游標世界座標！</color>");
             return false;
         }
-
-        Vector3 mouseScreen = Input.mousePosition;
-        Vector3 worldPos3 = cam.ScreenToWorldPoint(mouseScreen);
-        Vector2 cursorWorldPos = new Vector2(worldPos3.x, worldPos3.y);
+        Vector2 cursorWorldPos = cursorOpt.Value;
 
         GameObject foundEnemy = FindEnemyOrBossAtCursor(cursorWorldPos);
         if (foundEnemy == null)
@@ -680,6 +785,21 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.Space(6f);
 
+        // 05 機制物件 GM 操作
+        GUILayout.Label("05 機制物件測試");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("顯示可破壞來源"))
+        {
+            GM_ShowDestructibleSources();
+        }
+        if (GUILayout.Button("游標生成機制物件"))
+        {
+            GM_SpawnDestructiblePropAtCursor();
+        }
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6f);
+
         // 03 連段計數與目前彈藥狀態顯示
         if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
         if (playerShooting != null)
@@ -862,6 +982,8 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public bool IsGodModeEnabled => false;
     public bool IsInfiniteHealEnabled => false;
     public bool IsShowHitboxesEnabled => false;
+    public DestructibleProp GM_SpawnDestructiblePropAtCursor() => null;
+    public void GM_ShowDestructibleSources() { }
     public void GM_EquipFunctionalBullet(FunctionalBulletType type) { }
     public void GM_EquipFormationEffect(FormationEffectType effectType) { }
     public string GetCurrentModeSummary() => string.Empty;
