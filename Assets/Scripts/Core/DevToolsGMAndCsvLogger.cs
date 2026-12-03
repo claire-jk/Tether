@@ -24,6 +24,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private KeyCode triggerParryAndCounterKey = KeyCode.F8;
     [SerializeField] private KeyCode exportCsvKey = KeyCode.F9;
     [SerializeField] private KeyCode resetCooldownsKey = KeyCode.F10;
+    [SerializeField] private KeyCode forcePursuitOnCursorKey = KeyCode.F11;
 
     [Header("01 GM 測試開關（無敵 / 無限回復 / 顯示判定框）")]
     [SerializeField] private bool gmGodMode = false;
@@ -130,6 +131,126 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             healthSystem.RequestHeal(new HealRequest(max - current, "GM_InfiniteHeal", gameObject));
         }
     }
+    public string GetNoraAISummary()
+    {
+        if (partnerController == null)
+        {
+            partnerController = FindAnyObjectByType<PartnerController>();
+        }
+        if (partnerController == null)
+        {
+            return "目標：未知（無 PartnerController） | 狀態：未知 | 無法到達計時：0.00s";
+        }
+        return partnerController.GetAISummary();
+    }
+
+    public void GM_PrintNoraAI()
+    {
+        string summary = GetNoraAISummary();
+        LogEvent("04_GM", "ShowNoraAI", summary);
+        LogInput($"Nora AI -> {summary}");
+        Debug.Log($"<color=cyan>[04_GM][NoraAI] {summary}</color>");
+    }
+
+    public bool GM_ForcePursuitOnCursorEnemy()
+    {
+        if (partnerController == null)
+        {
+            partnerController = FindAnyObjectByType<PartnerController>();
+        }
+        if (partnerController == null)
+        {
+            Debug.LogWarning("<color=yellow>[04_GM] 找不到 PartnerController，無法強制觸發追擊！</color>");
+            return false;
+        }
+
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            Debug.LogWarning("<color=yellow>[04_GM] 找不到主相機 Camera.main，無法取得游標世界座標！</color>");
+            return false;
+        }
+
+        Vector3 mouseScreen = Input.mousePosition;
+        Vector3 worldPos3 = cam.ScreenToWorldPoint(mouseScreen);
+        Vector2 cursorWorldPos = new Vector2(worldPos3.x, worldPos3.y);
+
+        GameObject foundEnemy = FindEnemyOrBossAtCursor(cursorWorldPos);
+        if (foundEnemy == null)
+        {
+            string missDetail = $"CursorPos=({cursorWorldPos.x:F2},{cursorWorldPos.y:F2}),Result=NoEnemyFound";
+            LogEvent("04_GM", "ForcePursuitCursor", missDetail);
+            LogInput($"Force Pursuit Cursor -> None at ({cursorWorldPos.x:F1},{cursorWorldPos.y:F1})");
+            Debug.Log($"<color=yellow>[04_GM][ForcePursuitCursor] 游標位置 ({cursorWorldPos.x:F2}, {cursorWorldPos.y:F2}) 下未偵測到敵人/Boss</color>");
+            return false;
+        }
+
+        partnerController.TriggerCoopAttack(foundEnemy, PursuitTriggerSource.PursuitBullet);
+        string hitDetail = $"Target={foundEnemy.name},CursorPos=({cursorWorldPos.x:F2},{cursorWorldPos.y:F2}),Source={PursuitTriggerSource.PursuitBullet}";
+        LogEvent("04_GM", "ForcePursuitCursor", hitDetail);
+        LogInput($"Force Pursuit -> {foundEnemy.name}");
+        Debug.Log($"<color=magenta>[04_GM][ForcePursuitCursor] {hitDetail}</color>");
+        return true;
+    }
+
+    private GameObject FindEnemyOrBossAtCursor(Vector2 cursorWorldPos)
+    {
+        Collider2D[] pointHits = Physics2D.OverlapPointAll(cursorWorldPos);
+        for (int i = 0; i < pointHits.Length; i++)
+        {
+            GameObject candidate = ResolveEnemyOrBossRoot(pointHits[i]);
+            if (candidate != null)
+            {
+                return candidate;
+            }
+        }
+
+        Collider2D[] nearbyHits = Physics2D.OverlapCircleAll(cursorWorldPos, 0.35f);
+        float bestDist = float.MaxValue;
+        GameObject bestCandidate = null;
+        for (int i = 0; i < nearbyHits.Length; i++)
+        {
+            GameObject candidate = ResolveEnemyOrBossRoot(nearbyHits[i]);
+            if (candidate != null)
+            {
+                float d = Vector2.Distance(cursorWorldPos, nearbyHits[i].ClosestPoint(cursorWorldPos));
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestCandidate = candidate;
+                }
+            }
+        }
+
+        return bestCandidate;
+    }
+
+    private GameObject ResolveEnemyOrBossRoot(Collider2D col)
+    {
+        if (col == null) return null;
+        GameObject obj = col.gameObject;
+        if (!obj.activeInHierarchy) return null;
+        if (obj.CompareTag("Player") || obj.CompareTag("Partner")) return null;
+
+        var boss = obj.GetComponentInParent<Tether.Boss.BossController>();
+        if (boss != null)
+        {
+            return boss.gameObject;
+        }
+
+        if (obj.CompareTag("Enemy") || obj.CompareTag("Boss"))
+        {
+            return col.attachedRigidbody != null ? col.attachedRigidbody.gameObject : obj;
+        }
+
+        var hp = obj.GetComponentInParent<HealthSystem>();
+        if (hp != null && !hp.CompareTag("Player"))
+        {
+            return hp.gameObject;
+        }
+
+        return null;
+    }
 
     private void Update()
     {
@@ -181,6 +302,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (Input.GetKeyDown(resetCooldownsKey))
         {
             GM_ResetAllCooldowns();
+        }
+
+        if (Input.GetKeyDown(forcePursuitOnCursorKey))
+        {
+            GM_ForcePursuitOnCursorEnemy();
         }
     }
 

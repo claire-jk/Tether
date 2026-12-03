@@ -496,6 +496,10 @@ public class Bullet : MonoBehaviour
 
         if (!isPursuitFunctionalShot && !isFinalNormalComboHit) return;
 
+        PursuitTriggerSource source = isPursuitFunctionalShot
+            ? PursuitTriggerSource.PursuitBullet
+            : PursuitTriggerSource.FinalComboHit;
+
         if (ownerShooting != null)
         {
             hasTriggeredPursuit = true;
@@ -506,7 +510,7 @@ public class Bullet : MonoBehaviour
         if (partnerRef != null && !partnerRef.IsRecalledOrRecalling)
         {
             hasTriggeredPursuit = true;
-            partnerRef.TriggerCoopAttack(target);
+            partnerRef.TriggerCoopAttack(target, source);
         }
     }
 

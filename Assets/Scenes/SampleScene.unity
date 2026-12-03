@@ -7020,14 +7020,15 @@ MonoBehaviour:
   useIntegerDamageRange: 1
   damageRangeMin: 12
   damageRangeMax: 18
-  markBulletAdditiveBonus: 5
   hitLayers:
     serializedVersion: 2
     m_Bits: 256
   activeFunctionalBullet: 0
   projectileBulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
-  explosiveRadius: 2.5
-  explosiveDamageMultiplier: 1.4
+  functionalBulletPrefab: {fileID: 0}
+  markDuration: 10
+  markDamageBonus: 5
+  homingFollowDuration: 5
   homingTurnSpeedDegPerSec: 360
   functionalBulletCooldowns:
   - bulletType: 1

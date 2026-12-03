@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.Generic;
 using Tether.Boss;
 using Tether.Core;
-using UnityEditor.Search;
 using UnityEngine;
 
 public enum PartnerAIState
@@ -12,8 +11,29 @@ public enum PartnerAIState
     AttackTarget    // 攻擊目標
 }
 
+public enum PursuitTriggerSource
+{
+    FinalComboHit,  // 普攻最後一發
+    PursuitBullet,  // 追擊彈
+    ParryCounter    // 格擋反擊
+}
+
 public class PartnerController : MonoBehaviour, IDamageable
 {
+    private const float PoiseDamageDivisor = 1.875f;
+
+    private struct QueuedPursuitRequest
+    {
+        public Transform target;
+        public PursuitTriggerSource source;
+
+        public QueuedPursuitRequest(Transform target, PursuitTriggerSource source)
+        {
+            this.target = target;
+            this.source = source;
+        }
+    }
+
     [Header("核心引用")]
     [SerializeField] private Transform playerTransform; // 主角位置
     [SerializeField] private PlayerController playerController;
@@ -32,15 +52,16 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float baseAttackInterval = 1.3f;     // 獨立普攻基準間隔 1.3s（1=1.3s）
     [SerializeField] private float attackInterval = 1.3f;         // 實際普攻間隔（基準 * 倍率）
     [SerializeField] private float attackDamage = 15f;           // 普攻傷害值（或由追憶區間計算）
-    [SerializeField] private float attackPoiseDamage = 10f;      // 普攻削韌值
+    [SerializeField] private float attackPoiseDamage = 10f;      // 保留相容欄位（實際以 傷害 / 1.875 計算）
     [SerializeField] private float maxUnreachableTime = 3f;      // 無法到達 3s 暫時排除
-    [SerializeField] private float unreachableExcludeDuration = 3f;// 排除 3s 後恢復
+    [SerializeField] private float unreachableExcludeDuration = 3f;// 排除保底時長（若重新可到達會立即恢復）
+    [SerializeField] private float deployAttackStartDelay = 0.5f; // 展開後攻擊延遲 0.5s
 
     [Header("追擊衝刺設定 (04 規格：25 unit/s / 0.12s / 必中)")]
     [SerializeField] private float pursuitDashSpeed = 25f;        // 追擊衝刺速度 25 unit/s
     [SerializeField] private float pursuitDashDuration = 0.12f;   // 追擊衝刺時長 0.12s
     [SerializeField] private float pursuitDamageMultiplier = 0.75f;
-    [SerializeField] private float pursuitPoiseMultiplier = 0.75f;
+    [SerializeField] private float pursuitPoiseMultiplier = 0.75f; // 保留相容欄位（實際以 傷害 / 1.875 計算）
 
     [Header("防禦模式移動設定 (04 規格：12 unit/s / 空中各限 1 次跳躍)")]
     [SerializeField] private float defenseMoveSpeed = 12f;        // 防禦模式移動速度 12 unit/s
@@ -68,9 +89,9 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     [Header("06 反叛者：格擋視窗（0.3s）與反擊追擊")]
     [SerializeField] private float rebelCounterDamage = 35f;
-    [SerializeField] private float rebelCounterPoiseDamage = 20f;
-    [SerializeField] private float rebelCounterDashSpeed = 26f;
-    [SerializeField] private float rebelCounterDashDuration = 0.15f;
+    [SerializeField] private float rebelCounterPoiseDamage = 20f; // 保留相容欄位（實際以 傷害 / 1.875 計算）
+    [SerializeField] private float rebelCounterDashSpeed = 26f;   // 保留相容欄位（防禦模式格擋追擊不位移）
+    [SerializeField] private float rebelCounterDashDuration = 0.15f;// 保留相容欄位（防禦模式格擋追擊不位移）
 
     private const string ButcherCooldownKey = "Partner_ButcherChunks";
 
@@ -87,6 +108,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     private PartnerAIState currentState = PartnerAIState.FollowPlayer;
     private Transform currentTarget;
     private float targetUnreachableTimer = 0f;
+    private float bestDistanceToCurrentTarget = Mathf.Infinity;
     private float nextAttackTime = 0f;
     private readonly Dictionary<Transform, float> excludedTargets = new Dictionary<Transform, float>();
 
@@ -95,7 +117,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     private float pursuitDashTimer = 0f;
     private Vector2 pursuitDashDir = Vector2.right;
     private Transform pursuitDashTarget;
-    private int queuedPursuitCount = 0;
+    private PursuitTriggerSource activePursuitSource = PursuitTriggerSource.FinalComboHit;
+    private readonly Queue<QueuedPursuitRequest> queuedPursuits = new Queue<QueuedPursuitRequest>();
     private Coroutine pursuitCoroutine;
     private Coroutine butcherCoroutine;
 
@@ -125,13 +148,9 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private MovementData partnerNPCGroundMove = new MovementData(8f, 40f, 60f, 80f);
     [SerializeField] private MovementData partnerNPCAirMove = new MovementData(8f, 20f, 10f, 40f);
 
-    [Header("登場與收回衝刺設定")]
-    [SerializeField] private float rushSpeed = 25f;
-    [SerializeField] private float rushDuration = 0.5f;
+    [Header("收回移動設定")]
     [SerializeField] private float recallSpeed = 30f;
 
-    private float rushTimer = 0f;
-    private bool isRushing = false;
     private bool isRecalling = false;
     private bool isMarkedRecalled = false;
 
@@ -159,6 +178,18 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsPursuitDashing => isPursuitDashing;
     public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
     public RemembranceConfig ActiveRemembrance => activeRemembrance;
+    public PartnerAIState CurrentAIState => currentState;
+    public Transform CurrentTarget => currentTarget;
+    public string CurrentTargetName => currentTarget != null ? currentTarget.name : "None";
+    public float TargetUnreachableTimer => targetUnreachableTimer;
+    public float MaxUnreachableTime => maxUnreachableTime;
+    public int ExcludedTargetCount => excludedTargets.Count;
+    public string GetAISummary()
+    {
+        string targetLabel = currentTarget != null ? currentTarget.name : "None";
+        string excludedLabel = excludedTargets.Count > 0 ? $" | 排除中:{excludedTargets.Count}" : string.Empty;
+        return $"目標：{targetLabel} | 狀態：{currentState} | 無法到達計時：{targetUnreachableTimer:F2}s / {maxUnreachableTime:F2}s{excludedLabel}";
+    }
 
     public bool IsButcherOnCooldown
     {
@@ -210,7 +241,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             isMarkedRecalled = false;
             SetPartnerActive(true);
             SetIndependentHitboxesEnabled(true);
-            TriggerRushToBoss();
         }
     }
 
@@ -222,9 +252,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 套用裝備中的追憶配置，同步諾拉普攻／追擊數值區間、攻速倍率與收回效果參數
-    /// </summary>
     public void ApplyRemembranceConfig(RemembranceConfig config)
     {
         activeRemembrance = config;
@@ -259,13 +286,15 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 供 GM 指令使用：立即結束追憶收回效果內部冷卻
-    /// </summary>
     public void ResetRecallEffectCooldown()
     {
         nextButcherReadyTime = -999f;
         CooldownManager.Instance?.StartCooldown(ButcherCooldownKey, 0f);
+    }
+
+    private float CalculatePoiseFromDamage(float finalDamage)
+    {
+        return finalDamage / PoiseDamageDivisor;
     }
 
     private float RollNoraAttackDamage()
@@ -280,9 +309,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         return UnityEngine.Random.Range(pursuitMin, pursuitMax + 1);
     }
 
-    /// <summary>
-    /// 訂閱 SwitchManager.OnPartnerRecalled：收回發生時驅動追憶收回效果並記錄 Log
-    /// </summary>
     private void HandlePartnerRecalledEvent()
     {
         pursuitTriggeredInCurrentRecall = false;
@@ -468,7 +494,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             transform.position = playerTransform.position + new Vector3(isFacingRight ? 0.6f : -0.6f, 0.5f, 0f);
         }
 
-        // 2.1 規格：無有效目標時不飛出、不受滑鼠影響，直接在佩妮洛普身邊展開
         if (!TryGetDeployAimTarget(out Vector3 aimTarget))
         {
             StartDeployExpansionAtPosition(transform.position);
@@ -519,18 +544,17 @@ public class PartnerController : MonoBehaviour, IDamageable
             rb.linearVelocity = Vector2.zero;
         }
 
+        nextAttackTime = Mathf.Max(nextAttackTime, Time.time + Mathf.Max(0f, deployAttackStartDelay));
+
         SetIndependentHitboxesEnabled(true);
         ConsumeQueuedPursuitIfReady();
     }
 
-    /// <summary>
-    /// 2.1 / 4.1 邊界：僅在索敵範圍內且有視線的目標才視為可飛向的放出目標；無目標時不退回滑鼠座標
-    /// </summary>
     private bool TryGetDeployAimTarget(out Vector3 targetPos)
     {
         targetPos = transform.position;
 
-        if (IsTargetValidForDetection(currentTarget))
+        if (IsTargetStillValidForCurrentLock(currentTarget))
         {
             targetPos = currentTarget.position;
             return true;
@@ -550,6 +574,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     private bool IsTargetValidForDetection(Transform candidate)
     {
         if (candidate == null || !candidate.gameObject.activeInHierarchy) return false;
+        if (!IsEnemyOrBossCandidate(candidate.gameObject)) return false;
         if (IsTargetExcluded(candidate)) return false;
 
         float dist = Vector2.Distance(transform.position, candidate.position);
@@ -557,6 +582,18 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         bool blocked = Physics2D.Linecast(transform.position, candidate.position, obstacleLayer);
         return !blocked;
+    }
+
+    private bool IsTargetStillValidForCurrentLock(Transform target)
+    {
+        if (target == null || !target.gameObject.activeInHierarchy) return false;
+        if (!IsEnemyOrBossCandidate(target.gameObject)) return false;
+        if (IsTargetExcluded(target)) return false;
+
+        float dist = Vector2.Distance(transform.position, target.position);
+        if (dist > detectionRadius) return false;
+
+        return true;
     }
 
     private Transform FindBestTargetInRangeAndLineOfSight()
@@ -592,11 +629,9 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void EnterRecalledState(bool immediate = false)
     {
-        // 2.2 規格：收回時瞬間回到佩妮洛普身邊，不經由飛行速度慢慢拉回
         isMarkedRecalled = true;
         isBallFlying = false;
         isExpandingDeploy = false;
-        isRushing = false;
         isRecalling = false;
         isControllingPartner = true;
 
@@ -633,22 +668,19 @@ public class PartnerController : MonoBehaviour, IDamageable
             pursuitCoroutine = null;
         }
 
-        if (isPursuitDashing || queuedPursuitCount > 0)
+        if (isPursuitDashing && IsValidPursuitTargetTransform(pursuitDashTarget))
         {
-            Transform settleTarget = pursuitDashTarget != null ? pursuitDashTarget : currentTarget;
-            if (settleTarget != null)
-            {
-                ApplyPursuitGuaranteedHit(settleTarget);
-            }
+            ApplyPursuitGuaranteedHit(pursuitDashTarget);
         }
 
         isPursuitDashing = false;
         pursuitDashTimer = 0f;
         pursuitDashTarget = null;
-        queuedPursuitCount = 0;
+        queuedPursuits.Clear();
 
         isAttacking = false;
         targetUnreachableTimer = 0f;
+        bestDistanceToCurrentTarget = Mathf.Infinity;
         currentTarget = null;
         currentState = PartnerAIState.FollowPlayer;
 
@@ -657,18 +689,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             StopCoroutine(punchCoroutine);
             punchCoroutine = null;
         }
-    }
-
-    public void TriggerRushToBoss()
-    {
-        if (IsTargetValidForDetection(bossTransform))
-        {
-            isRushing = true;
-            isRecalling = false;
-            rushTimer = rushDuration;
-            return;
-        }
-        isRushing = false;
     }
 
     public void StartRecalling()
@@ -748,68 +768,39 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     public void TriggerRebelCounterPursuit(GameObject attacker = null)
     {
-        Transform target = attacker != null
-            ? attacker.transform
-            : (currentTarget != null ? currentTarget : bossTransform);
+        if (attacker == null || !IsValidPursuitTargetTransform(attacker.transform))
+        {
+            return;
+        }
 
-        StartCoroutine(RebelCounterPursuitRoutine(target));
+        ApplyDefenseParryCounterPursuit(attacker.transform);
     }
 
-    private IEnumerator RebelCounterPursuitRoutine(Transform target)
+    private void ApplyDefenseParryCounterPursuit(Transform target)
     {
-        Vector2 dir = target != null
-            ? ((Vector2)target.position - (Vector2)transform.position).normalized
-            : (isFacingRight ? Vector2.right : Vector2.left);
-
-        if (dir.sqrMagnitude < 0.0001f)
+        if (!IsValidPursuitTargetTransform(target))
         {
-            dir = isFacingRight ? Vector2.right : Vector2.left;
+            return;
         }
 
-        float timer = rebelCounterDashDuration;
-        while (timer > 0f)
+        Vector2 hitDir = ((Vector2)target.position - (Vector2)transform.position).normalized;
+        if (hitDir.sqrMagnitude < 0.0001f)
         {
-            if (target != null)
-            {
-                Vector2 toTarget = (Vector2)target.position - (Vector2)transform.position;
-                if (toTarget.sqrMagnitude > 0.0001f)
-                {
-                    dir = toTarget.normalized;
-                }
-            }
-
-            if (rb != null)
-            {
-                rb.linearVelocity = dir * rebelCounterDashSpeed;
-            }
-            else
-            {
-                transform.position += (Vector3)(dir * rebelCounterDashSpeed * Time.deltaTime);
-            }
-
-            timer -= Time.deltaTime;
-            yield return null;
+            hitDir = isFacingRight ? Vector2.right : Vector2.left;
         }
 
-        if (rb != null)
-        {
-            rb.linearVelocity = Vector2.zero;
-        }
+        float counterDamage = useRemembranceDamageRange ? RollPursuitDamage() : rebelCounterDamage;
+        CombatHitInfo counterHit = new CombatHitInfo(
+            damage: counterDamage,
+            poiseDamage: CalculatePoiseFromDamage(counterDamage),
+            hitStunDuration: 0.2f,
+            sourceType: DamageSourceType.PartnerAttack,
+            attacker: gameObject,
+            hitDirection: hitDir,
+            canBeParried: false
+        );
 
-        if (target != null)
-        {
-            float dmg = useRemembranceDamageRange ? RollPursuitDamage() : rebelCounterDamage;
-            CombatHitInfo counterHit = new CombatHitInfo(
-                damage: dmg,
-                poiseDamage: rebelCounterPoiseDamage,
-                hitStunDuration: 0.2f,
-                sourceType: DamageSourceType.PartnerAttack,
-                attacker: gameObject,
-                hitDirection: dir,
-                canBeParried: false
-            );
-            CombatHitUtility.SendHit(target.gameObject, counterHit);
-        }
+        CombatHitUtility.SendHit(target.gameObject, counterHit);
     }
 
     #endregion
@@ -892,8 +883,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             {
                 StartRecalling();
             }
-
-            isRushing = false;
 
             if (isRecalling)
             {
@@ -996,9 +985,20 @@ public class PartnerController : MonoBehaviour, IDamageable
         expiredExcludeKeys.Clear();
         foreach (var pair in excludedTargets)
         {
-            if (pair.Key == null || Time.time >= pair.Value)
+            Transform candidate = pair.Key;
+            float expireTime = pair.Value;
+
+            if (candidate == null || !candidate.gameObject.activeInHierarchy || Time.time >= expireTime)
             {
-                expiredExcludeKeys.Add(pair.Key);
+                expiredExcludeKeys.Add(candidate);
+                continue;
+            }
+
+            bool inRange = Vector2.Distance(transform.position, candidate.position) <= detectionRadius;
+            bool hasLineOfSight = !Physics2D.Linecast(transform.position, candidate.position, obstacleLayer);
+            if (inRange && hasLineOfSight)
+            {
+                expiredExcludeKeys.Add(candidate);
             }
         }
 
@@ -1013,7 +1013,21 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (target == null) return true;
         if (excludedTargets.TryGetValue(target, out float expireTime))
         {
-            return Time.time < expireTime;
+            if (Time.time >= expireTime)
+            {
+                excludedTargets.Remove(target);
+                return false;
+            }
+
+            bool inRange = Vector2.Distance(transform.position, target.position) <= detectionRadius;
+            bool hasLineOfSight = !Physics2D.Linecast(transform.position, target.position, obstacleLayer);
+            if (inRange && hasLineOfSight)
+            {
+                excludedTargets.Remove(target);
+                return false;
+            }
+
+            return true;
         }
         return false;
     }
@@ -1021,7 +1035,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     private void ExcludeTargetTemporarily(Transform target)
     {
         if (target == null) return;
-        excludedTargets[target] = Time.time + unreachableExcludeDuration;
+        float duration = Mathf.Max(0.1f, unreachableExcludeDuration);
+        excludedTargets[target] = Time.time + duration;
     }
 
     private float GetTerrainCheckRadius()
@@ -1155,19 +1170,27 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    #region AI 索敵與不可達排除
+    #region AI 索敵與不可達排除 (4.1 規格)
 
     private void SearchAndSelectTarget()
     {
-        Transform bestTarget = FindBestTargetInRangeAndLineOfSight();
-
-        if (bestTarget != null)
+        if (IsTargetStillValidForCurrentLock(currentTarget))
         {
-            SetCurrentTarget(bestTarget);
+            float dist = Vector2.Distance(transform.position, currentTarget.position);
+            currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+            return;
+        }
+
+        Transform nextTarget = FindBestTargetInRangeAndLineOfSight();
+        if (nextTarget != null)
+        {
+            SetCurrentTarget(nextTarget);
         }
         else
         {
             currentTarget = null;
+            targetUnreachableTimer = 0f;
+            bestDistanceToCurrentTarget = Mathf.Infinity;
             currentState = PartnerAIState.FollowPlayer;
         }
     }
@@ -1179,40 +1202,84 @@ public class PartnerController : MonoBehaviour, IDamageable
         return obj.GetComponentInParent<BossController>() != null;
     }
 
+    private bool IsValidPursuitTargetTransform(Transform target)
+    {
+        if (target == null || !target.gameObject.activeInHierarchy)
+        {
+            return false;
+        }
+
+        BossController boss = target.GetComponent<BossController>() ?? target.GetComponentInParent<BossController>();
+        if (boss != null && boss.CurrentHealth <= 0f)
+        {
+            return false;
+        }
+
+        HealthSystem targetHp = target.GetComponent<HealthSystem>() ?? target.GetComponentInParent<HealthSystem>();
+        if (targetHp != null && targetHp.IsDead)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private void SetCurrentTarget(Transform target)
     {
-        if (currentTarget != target)
+        Transform previousTarget = currentTarget;
+        bool targetChanged = previousTarget != target;
+
+        if (targetChanged)
         {
             currentTarget = target;
             targetUnreachableTimer = 0f;
+            bestDistanceToCurrentTarget = currentTarget != null
+                ? Vector2.Distance(transform.position, currentTarget.position)
+                : Mathf.Infinity;
+        }
+
+        if (currentTarget == null)
+        {
+            currentState = PartnerAIState.FollowPlayer;
+            if (targetChanged)
+            {
+                string fromName = previousTarget != null ? previousTarget.name : "None";
+                DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                    "04_Partner",
+                    "TargetSwitched",
+                    $"From={fromName},To=None,State={currentState}"
+                );
+                Debug.Log($"<color=yellow>[04_Partner][TargetSwitched] From={fromName}, To=None, State={currentState}</color>");
+            }
+            return;
         }
 
         float dist = Vector2.Distance(transform.position, currentTarget.position);
         currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+
+        if (targetChanged)
+        {
+            string fromName = previousTarget != null ? previousTarget.name : "None";
+            string detail = $"From={fromName},To={currentTarget.name},Dist={dist:F2},State={currentState}";
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "04_Partner",
+                "TargetSwitched",
+                detail
+            );
+            Debug.Log($"<color=yellow>[04_Partner][TargetSwitched] {detail}</color>");
+        }
     }
 
     #endregion
 
-    #region AI 追速、獨立普攻與追擊衝刺
+    #region AI 追速、獨立普攻與追擊衝刺 (4.2 / 4.3 削韌與格擋追擊)
 
     private void HandleChaseTargetAI()
     {
         if (isAttacking || currentTarget == null) return;
 
-        if (isRushing)
-        {
-            rushTimer -= Time.deltaTime;
-            float rushDirX = Mathf.Sign(currentTarget.position.x - transform.position.x);
-
-            if (rb != null) rb.linearVelocity = new Vector2(rushDirX * rushSpeed, rb.linearVelocity.y);
-            else transform.position = Vector3.MoveTowards(transform.position, new Vector3(currentTarget.position.x, transform.position.y, transform.position.z), rushSpeed * Time.deltaTime);
-
-            if (Vector2.Distance(transform.position, currentTarget.position) <= attackRange || rushTimer <= 0f)
-            {
-                isRushing = false;
-            }
-            return;
-        }
+        float currentDist = Vector2.Distance(transform.position, currentTarget.position);
+        bool hasLineOfSight = !Physics2D.Linecast(transform.position, currentTarget.position, obstacleLayer);
 
         float directionX = Mathf.Sign(currentTarget.position.x - transform.position.x);
         if (rb != null)
@@ -1224,19 +1291,40 @@ public class PartnerController : MonoBehaviour, IDamageable
             transform.position = Vector3.MoveTowards(transform.position, new Vector3(currentTarget.position.x, transform.position.y, transform.position.z), aiMoveSpeed * Time.deltaTime);
         }
 
-        targetUnreachableTimer += Time.deltaTime;
-        if (targetUnreachableTimer >= maxUnreachableTime)
+        if (currentDist < bestDistanceToCurrentTarget - 0.1f)
         {
-            ExcludeTargetTemporarily(currentTarget);
-            currentTarget = null;
+            bestDistanceToCurrentTarget = currentDist;
             targetUnreachableTimer = 0f;
-            currentState = PartnerAIState.FollowPlayer;
+        }
+        else if (hasLineOfSight)
+        {
+            targetUnreachableTimer = Mathf.Max(0f, targetUnreachableTimer - Time.deltaTime * 2f);
+        }
+        else
+        {
+            targetUnreachableTimer += Time.deltaTime;
+            if (targetUnreachableTimer >= maxUnreachableTime)
+            {
+                Transform excluded = currentTarget;
+                currentTarget = null;
+                targetUnreachableTimer = 0f;
+                bestDistanceToCurrentTarget = Mathf.Infinity;
+                currentState = PartnerAIState.FollowPlayer;
+                ExcludeTargetTemporarily(excluded);
+                SearchAndSelectTarget();
+            }
         }
     }
 
     private void HandleAttackTargetAI()
     {
         if (rb != null) rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+
+        targetUnreachableTimer = 0f;
+        if (currentTarget != null)
+        {
+            bestDistanceToCurrentTarget = Vector2.Distance(transform.position, currentTarget.position);
+        }
 
         if (currentTarget == null || Vector2.Distance(transform.position, currentTarget.position) > attackRange)
         {
@@ -1258,9 +1346,11 @@ public class PartnerController : MonoBehaviour, IDamageable
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
         StartPunchAnimation(attackDir * 0.6f, 0.15f);
 
+        float finalDamage = RollNoraAttackDamage();
+        float finalPoise = CalculatePoiseFromDamage(finalDamage);
         CombatHitInfo hitInfo = new CombatHitInfo(
-            damage: RollNoraAttackDamage(),
-            poiseDamage: attackPoiseDamage,
+            damage: finalDamage,
+            poiseDamage: finalPoise,
             hitStunDuration: 0.2f,
             sourceType: DamageSourceType.PartnerAttack,
             attacker: gameObject,
@@ -1268,53 +1358,103 @@ public class PartnerController : MonoBehaviour, IDamageable
             canBeParried: false
         );
 
+        string detail = $"Target={currentTarget.name},Damage={finalDamage:F1},Poise={finalPoise:F2},Interval={attackInterval:F2}s";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "04_Partner",
+            "BasicAttack",
+            detail
+        );
+        Debug.Log($"<color=cyan>[04_Partner][BasicAttack] {detail}</color>");
+
         CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
     }
 
-    public void TriggerCoopAttack(GameObject hitTarget = null)
+    /// <summary>
+    /// 4.3 追擊觸發：鎖定事件中被命中的敵人與觸發來源；防禦模式格擋反擊直接結算不位移
+    /// </summary>
+    public void TriggerCoopAttack(GameObject hitTarget, PursuitTriggerSource source)
     {
-        if (IsRecalledOrRecalling)
+        if (hitTarget == null || !IsValidPursuitTargetTransform(hitTarget.transform))
             return;
 
-        if (hitTarget != null && hitTarget.activeInHierarchy)
+        if (source == PursuitTriggerSource.ParryCounter || IsRecalledOrRecalling)
         {
-            pursuitDashTarget = hitTarget.transform;
+            string counterDetail = $"Target={hitTarget.name},Source={source},Mode=DirectCounterNoDash";
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "04_Partner",
+                "PursuitTriggered",
+                counterDetail
+            );
+            Debug.Log($"<color=magenta>[04_Partner][PursuitTriggered] {counterDetail}</color>");
+            ApplyDefenseParryCounterPursuit(hitTarget.transform);
+            return;
         }
+
+        QueuedPursuitRequest request = new QueuedPursuitRequest(hitTarget.transform, source);
 
         if (isBallFlying || isExpandingDeploy || isPursuitDashing)
         {
-            queuedPursuitCount++;
+            queuedPursuits.Enqueue(request);
+            string queuedDetail = $"Target={hitTarget.name},Source={source},Action=Queued,QueueCount={queuedPursuits.Count}";
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "04_Partner",
+                "PursuitTriggered",
+                queuedDetail
+            );
+            Debug.Log($"<color=magenta>[04_Partner][PursuitTriggered] {queuedDetail}</color>");
             return;
         }
 
-        StartPursuitDash();
+        string startDetail = $"Target={hitTarget.name},Source={source},Action=StartDash,Speed={pursuitDashSpeed:F1},Duration={pursuitDashDuration:F2}s";
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "04_Partner",
+            "PursuitTriggered",
+            startDetail
+        );
+        Debug.Log($"<color=magenta>[04_Partner][PursuitTriggered] {startDetail}</color>");
+        StartPursuitDash(request);
     }
 
     private void ConsumeQueuedPursuitIfReady()
     {
-        if (queuedPursuitCount > 0 && !isPursuitDashing && !isBallFlying && !isExpandingDeploy)
+        if (isPursuitDashing || isBallFlying || isExpandingDeploy)
+            return;
+
+        if (IsRecalledOrRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled))
         {
-            if (!IsRecalledOrRecalling && (switchManager == null || switchManager.currentState == GameControlState.Deployed))
+            queuedPursuits.Clear();
+            return;
+        }
+
+        while (queuedPursuits.Count > 0)
+        {
+            QueuedPursuitRequest next = queuedPursuits.Dequeue();
+
+            if (IsValidPursuitTargetTransform(next.target))
             {
-                queuedPursuitCount = Mathf.Max(0, queuedPursuitCount - 1);
-                StartPursuitDash();
+                StartPursuitDash(next);
+                return;
             }
         }
     }
 
-    private void StartPursuitDash()
+    private void StartPursuitDash(QueuedPursuitRequest request)
     {
         if (IsRecalledOrRecalling) return;
 
-        Transform target = (pursuitDashTarget != null && pursuitDashTarget.gameObject.activeInHierarchy)
-            ? pursuitDashTarget
-            : (currentTarget != null ? currentTarget : bossTransform);
-        pursuitDashTarget = target;
+        // 追擊開始前若目標已死亡或失效，直接取消本次追擊，不退回改打 currentTarget 或 Boss
+        if (!IsValidPursuitTargetTransform(request.target))
+        {
+            pursuitDashTarget = null;
+            isPursuitDashing = false;
+            ConsumeQueuedPursuitIfReady();
+            return;
+        }
 
-        Vector2 dir = target != null
-            ? ((Vector2)target.position - (Vector2)transform.position).normalized
-            : (isFacingRight ? Vector2.right : Vector2.left);
+        pursuitDashTarget = request.target;
+        activePursuitSource = request.source;
 
+        Vector2 dir = ((Vector2)pursuitDashTarget.position - (Vector2)transform.position).normalized;
         if (dir.sqrMagnitude < 0.0001f)
         {
             dir = isFacingRight ? Vector2.right : Vector2.left;
@@ -1340,13 +1480,20 @@ public class PartnerController : MonoBehaviour, IDamageable
                 yield break;
             }
 
-            if (pursuitDashTarget != null)
+            if (!IsValidPursuitTargetTransform(pursuitDashTarget))
             {
-                Vector2 toTarget = (Vector2)pursuitDashTarget.position - (Vector2)transform.position;
-                if (toTarget.sqrMagnitude > 0.0001f)
-                {
-                    pursuitDashDir = toTarget.normalized;
-                }
+                if (rb != null) rb.linearVelocity = Vector2.zero;
+                isPursuitDashing = false;
+                pursuitDashTarget = null;
+                pursuitCoroutine = null;
+                ConsumeQueuedPursuitIfReady();
+                yield break;
+            }
+
+            Vector2 toTarget = (Vector2)pursuitDashTarget.position - (Vector2)transform.position;
+            if (toTarget.sqrMagnitude > 0.0001f)
+            {
+                pursuitDashDir = toTarget.normalized;
             }
 
             if (rb != null)
@@ -1367,7 +1514,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             rb.linearVelocity = Vector2.zero;
         }
 
-        if (!IsRecalledOrRecalling && pursuitDashTarget != null)
+        if (!IsRecalledOrRecalling && IsValidPursuitTargetTransform(pursuitDashTarget))
         {
             ApplyPursuitGuaranteedHit(pursuitDashTarget);
         }
@@ -1381,14 +1528,15 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void ApplyPursuitGuaranteedHit(Transform target)
     {
-        if (target == null) return;
+        if (!IsValidPursuitTargetTransform(target)) return;
 
         Vector2 hitDir = ((Vector2)target.position - (Vector2)transform.position).normalized;
         if (hitDir.sqrMagnitude < 0.0001f) hitDir = pursuitDashDir;
 
+        float pursuitDamage = RollPursuitDamage();
         CombatHitInfo hitInfo = new CombatHitInfo(
-            damage: RollPursuitDamage(),
-            poiseDamage: attackPoiseDamage * pursuitPoiseMultiplier,
+            damage: pursuitDamage,
+            poiseDamage: CalculatePoiseFromDamage(pursuitDamage),
             hitStunDuration: 0.15f,
             sourceType: DamageSourceType.PartnerAttack,
             attacker: gameObject,
@@ -1480,7 +1628,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (!IsAlive) return;
 
-        // 攻擊模式（放出狀態）完全不受傷，也不轉嫁傷害給主角
         if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
         {
             return;
@@ -1513,7 +1660,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (!IsAlive || isInvincible) return;
 
-        // 攻擊模式（放出狀態）完全不受傷，也不轉嫁傷害給主角
         if (switchManager != null && switchManager.currentState == GameControlState.Deployed)
         {
             return;

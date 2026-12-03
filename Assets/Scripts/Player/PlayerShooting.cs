@@ -975,10 +975,13 @@ namespace Tether.Player
             if (partnerController.IsRecalledOrRecalling) return;
             if (!IsValidPursuitTarget(hitTarget)) return;
 
-            bool shouldPursuit = isFinalComboHit || bulletFunctionalType == FunctionalBulletType.Pursuit;
-            if (shouldPursuit)
+            if (bulletFunctionalType == FunctionalBulletType.Pursuit)
             {
-                partnerController.TriggerCoopAttack(hitTarget);
+                partnerController.TriggerCoopAttack(hitTarget, PursuitTriggerSource.PursuitBullet);
+            }
+            else if (isFinalComboHit)
+            {
+                partnerController.TriggerCoopAttack(hitTarget, PursuitTriggerSource.FinalComboHit);
             }
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Tether.Boss;
+using UnityEditor.Search;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IDamageable
@@ -132,6 +133,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     // Dash 內部狀態
     private bool isDashing;
     private bool isCurrentDashCharged;
+    private bool hasDashedInAir;
     private float dashTimer;
     private float dashDirection;
     private float currentActiveDashSpeed;
@@ -549,6 +551,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             coyoteTimeCounter = coyoteTime;
             canDoubleJump = true;
+            hasDashedInAir = false;
             switchManager?.NotifyLandedOnGround();
         }
         else
@@ -714,7 +717,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                 DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> Jump");
             }
         }
-        else if (buffered.Type == CombatCommandType.Dash && !IsDashOnCooldown)
+        else if (buffered.Type == CombatCommandType.Dash && !IsDashOnCooldown && (isGrounded || !hasDashedInAir))
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
@@ -758,7 +761,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                 return true;
 
             case CombatCommandType.Dash:
-                if (IsDashOnCooldown) return false;
+                if (IsDashOnCooldown || (!isGrounded && hasDashedInAir)) return false;
                 TriggerDash(cmd.MoveInput.x, cmd.IsChargedDash);
                 return true;
 
@@ -846,7 +849,10 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        MovementData currentMoveData = isGrounded ? playerGroundMove : playerAirMove;
+        bool isRecalledDefenseMode = switchManager != null && switchManager.currentState == GameControlState.Recalled;
+        MovementData currentMoveData = isRecalledDefenseMode && partnerController != null && !partnerController.IsDisabled
+            ? partnerController.GetCurrentMovementData(true, isGrounded)
+            : (isGrounded ? playerGroundMove : playerAirMove);
 
         float targetSpeed = targetInput * currentMoveData.maxSpeed;
         float currentSpeedX = rb.linearVelocity.x;
@@ -862,7 +868,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             accelRate = currentMoveData.deceleration;
         }
 
-        float newSpeedX = Mathf.MoveTowards(currentSpeedX, targetSpeed, accelRate * Time.deltaTime);
+        float newSpeedX = Mathf.MoveTowards(currentSpeedX, targetSpeed, accelRate * Time.fixedDeltaTime);
         rb.linearVelocity = new Vector2(newSpeedX, rb.linearVelocity.y);
     }
 
@@ -892,13 +898,11 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
         else if (jumpBufferCounter > 0f && canDoubleJump && switchManager != null && switchManager.currentState == GameControlState.Recalled)
         {
-            if (partnerController != null && !partnerController.IsDisabled)
-            {
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x, doubleJumpForce);
-                canDoubleJump = false;
-                jumpBufferCounter = 0f;
-                Debug.Log("<color=cyan>[Recalled] 夥伴噴射二段跳發動！</color>");
-            }
+            float doubleJumpVel = CalculateFixedJumpVelocity();
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, doubleJumpVel);
+            canDoubleJump = false;
+            jumpBufferCounter = 0f;
+            Debug.Log("<color=cyan>[Recalled] 夥伴噴射二段跳發動！</color>");
         }
     }
 
@@ -909,12 +913,17 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void TriggerDash(float moveInput, bool isCharged)
     {
         if (IsDashOnCooldown) return;
+        if (!isGrounded && hasDashedInAir) return;
         if (Mathf.Abs(moveInput) <= 0.01f) return;
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
 
         isDashing = true;
         isCurrentDashCharged = isCharged;
+        if (!isGrounded)
+        {
+            hasDashedInAir = true;
+        }
         dashDamagedTargets.Clear();
         CooldownManager.Instance?.StartCooldown(DashCooldownKey, dashCooldown);
 
