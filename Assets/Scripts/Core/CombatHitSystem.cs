@@ -104,9 +104,6 @@ public static class CombatHitUtility
         }
     }
 
-    /// <summary>
-    /// 統一命中發送入口：優先尋找 IDamageable，若尚未實作則安全退回舊版受擊方法，並記錄命中與造成傷害 Log
-    /// </summary>
     public static bool SendHit(GameObject target, CombatHitInfo hitInfo)
     {
         if (target == null) return false;
@@ -136,11 +133,10 @@ public static class CombatHitUtility
             return true;
         }
 
-        // 相容尚未改寫 IDamageable 的目標
         PlayerController player = target.GetComponentInParent<PlayerController>();
         if (player != null)
         {
-            player.TakeDamageFromEnemy(hitInfo.Damage);
+            player.TakeDamageFromEnemy(hitInfo.Damage, hitInfo.HitStunDuration, hitInfo.HitDirection);
             LogHitSent(target, hitInfo, "LegacyPlayer");
             LogDealDamage(target, hitInfo, "LegacyPlayer");
             return true;

@@ -9,6 +9,10 @@ TagManager:
   - Ground
   - Boss
   - WeakPoint
+  - EnemyProjectile
+  - Hazard
+  - BossProjectile
+  - Wall
   layers:
   - Default
   - TransparentFX

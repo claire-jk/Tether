@@ -1090,12 +1090,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DestructibleProp
   allowedSources: 253
   blockNonDestructiveContact: 1
+  placementMode: 0
+  highAirAltitudeOffset: 3.5
+  blocksHookShot: 1
+  enableSelfDestructTimer: 0
+  selfDestructDelay: 10
+  enableExplosionOnBreak: 0
+  preExplosionFlashDuration: 0.5
+  flashInterval: 0.08
+  explosionShape: 0
+  explosionRadius: 2
+  explosionDamage: 15
+  beamLength: 8
+  beamWidth: 1.2
+  beamDirection: {x: 1, y: 0}
+  explosionVfxPrefab: {fileID: 0}
+  explosionVfxDestroyTime: 2
   destroyOnBreak: 1
   destroyDelay: 0
   breakVfxPrefab: {fileID: 0}
   vfxDestroyTime: 1.5
   nonDestructiveHitVfxPrefab: {fileID: 0}
   nonDestructiveHitVfxDestroyTime: 1
+  targetSpriteRenderer: {fileID: 0}
   onBrokenEvent:
     m_PersistentCalls:
       m_Calls: []
@@ -1231,6 +1248,7 @@ GameObject:
   - component: {fileID: 235213630}
   - component: {fileID: 235213629}
   - component: {fileID: 235213631}
+  - component: {fileID: 235213634}
   - component: {fileID: 235213632}
   - component: {fileID: 235213633}
   m_Layer: 0
@@ -1380,10 +1398,21 @@ MonoBehaviour:
   encounterType: 0
   bossId: OldCarl
   bossDisplayName: OldCarl
-  maxHealth: 10000
-  maxPoise: 100
+  maxHealth: 15000
+  phase1HealthLock: 7500
+  maxPoise: 1000
+  phaseTransitionDuration: 2.5
+  playOpeningComboOnBattleStart: 0
+  phase1Sequence: 000000000100000002000000
+  phase2Sequence: 030000000400000005000000
   healthBar: {fileID: 1075084151}
-  maxAnger: 100
+  calmDurationSec: 10
+  calmPoiseRegenPerSec: 200
+  phase1TimelineSec: 25
+  phase2TimelineSec: 55
+  breakdownDurationSec: 4
+  breakdownShockwaveRadius: 3
+  breakdownShockwavePush: 4
   projectilePrefab: {fileID: 4762432832564653636, guid: 43eb5a953a0f92b4292fc88c26c1eb5b, type: 3}
 --- !u!114 &235213633
 MonoBehaviour:
@@ -1407,6 +1436,33 @@ MonoBehaviour:
     DamagePerStackPerTick: 20
     PoiseDamagePerStackPerTick: 2
   customDefinitions: []
+--- !u!50 &235213634
+Rigidbody2D:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235213628}
+  m_BodyType: 0
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_GravityScale: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 0
+  m_Constraints: 4
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -3835,6 +3891,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 763453267}
   m_CullTransparentMesh: 1
+--- !u!1 &779602054
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 779602055}
+  m_Layer: 0
+  m_Name: TestProjectile
+  m_TagString: EnemyProjectile
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &779602055
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 779602054}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -8.32, y: -1.94, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &781534172
 GameObject:
   m_ObjectHideFlags: 0
@@ -5258,6 +5345,83 @@ MonoBehaviour:
   m_OnValueChanged:
     m_PersistentCalls:
       m_Calls: []
+--- !u!1001 &1185656461
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2669497168218463925, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_Simulated
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 7.86
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -2.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5185477187458909303, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6172189142996590956, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_IsTrigger
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_Name
+      value: Minion
+      objectReference: {fileID: 0}
+    - target: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+      propertyPath: m_TagString
+      value: Enemy
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
 --- !u!1 &1246232418
 GameObject:
   m_ObjectHideFlags: 0
@@ -6953,6 +7117,13 @@ MonoBehaviour:
   damageInvincibleDuration: 1
   invincibleBlinkInterval: 0.08
   blinkMinAlpha: 0.25
+  wallAndObstacleMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  wallCheckDistance: 0.25
+  obstaclePushForce: 12
+  obstaclePushCheckRadius: 0.65
+  wallPinInvincibleDuration: 1
   playerGroundMove:
     maxSpeed: 10
     acceleration: 60
@@ -8745,3 +8916,5 @@ SceneRoots:
   - {fileID: 860175868}
   - {fileID: 152801226}
   - {fileID: 221599674}
+  - {fileID: 779602055}
+  - {fileID: 1185656461}

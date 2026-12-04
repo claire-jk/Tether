@@ -2,9 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Tether.Boss;
-using UnityEditor.Search;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 public class PlayerController : MonoBehaviour, IDamageable
 {
@@ -27,6 +25,13 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float damageInvincibleDuration = 1.0f;   // 受擊無敵時間（預設 1 秒）
     [SerializeField] private float invincibleBlinkInterval = 0.08f;   // 無敵閃爍間隔（秒）
     [SerializeField] private float blinkMinAlpha = 0.25f;             // 閃爍時的最低透明度
+
+    [Header("24 玩家端互動：強制拉扯、暈眩、障礙物推動與貼牆無敵")]
+    [SerializeField] private LayerMask wallAndObstacleMask = ~0;
+    [SerializeField] private float wallCheckDistance = 0.25f;
+    [SerializeField] private float obstaclePushForce = 12f;
+    [SerializeField] private float obstaclePushCheckRadius = 0.65f;
+    [SerializeField] private float wallPinInvincibleDuration = 1.0f;
 
     public bool IsAtRestPoint => gmBypassRestPointAndUnlock || (restPointProviderBehaviour is IRestPointProvider provider
         ? provider.IsAtRestPoint
@@ -107,17 +112,25 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private GameObject recallInvincibleVfxRoot; // 美術可掛載收回無敵特效物件
     private bool isAimingThrow = false;
 
-    // 喝水、受擊硬直、無敵計時與操控交接狀態變數
+    // 喝水、受擊硬直、暈眩、強制拉扯、無敵計時與操控交接狀態變數
     [SerializeField] private float healDuration = 2.0f;
     private bool isHealing = false;
     private float healTimer = 0f;
     private bool isPartnerControlling = false;
     private float hitStunTimer = 0f;
+    private float stunTimer = 0f;
     private float recallInvincibleTimer = 0f;
     private float damageInvincibleTimer = 0f;
     private float blinkTimer = 0f;
     private bool blinkDimmed = false;
     private Coroutine healCoroutine;
+
+    // 強制拉扯狀態
+    private bool isForcedPullActive = false;
+    private Vector2 forcedPullVelocity = Vector2.zero;
+    private float forcedPullTimer = 0f;
+    private float forcedPullStopDistance = 1.5f;
+    private Transform forcedPullAnchor;
 
     private const string DashCooldownKey = "Player_Dash";
 
@@ -125,7 +138,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     public float CurrentHealth => healthSystem != null ? healthSystem.CurrentHealth : 100f;
     public bool IsDead => healthSystem != null && healthSystem.IsDead;
     public bool IsGrounded => isGrounded;
-    public bool IsHitStunned => hitStunTimer > 0f;
+    public bool IsStunned => stunTimer > 0f;
+    public bool IsHitStunned => hitStunTimer > 0f || stunTimer > 0f;
+    public bool IsForcedPulling => isForcedPullActive;
     public bool IsPartnerControlling => isPartnerControlling;
     public bool IsHealing => isHealing;
     public float HealCastProgress => isHealing && healDuration > 0.0001f
@@ -249,6 +264,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             switchManager.OnPartnerDeployedStarted -= HandlePartnerDeployedControl;
         }
 
+        StopForcedPull();
         EndDoubleJumpWindow();
         SetChargeDashReady(false);
         SetSpriteAlpha(1f);
@@ -323,9 +339,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         return appliedSuccess;
     }
 
-    /// <summary>
-    /// 僅在休息點內切換單一屍鍛工具欄位 (0=NB, 1=AB, 2=FB)
-    /// </summary>
     public bool TrySetToolSlot(int slotIndex, WeaponConfig newTool)
     {
         if (!IsAtRestPoint)
@@ -348,9 +361,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         return TryEquipLoadout(workingConfig);
     }
 
-    /// <summary>
-    /// 僅在休息點內切換單一追憶（同時只裝備一個）
-    /// </summary>
     public bool TrySetRemembrance(RemembranceConfig newRemembrance)
     {
         if (!IsAtRestPoint)
@@ -373,9 +383,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         return TryEquipLoadout(workingConfig);
     }
 
-    /// <summary>
-    /// 供 GM 指令使用：直接裝備指定追憶（可繞過休息點與已取得限制）
-    /// </summary>
     public bool GmEquipRemembrance(RemembranceConfig targetRemembrance)
     {
         if (targetRemembrance == null) return false;
@@ -397,9 +404,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         gmBypassRestPointAndUnlock = bypass;
     }
 
-    /// <summary>
-    /// 相容既有呼叫：設定目前裝備的單一追憶
-    /// </summary>
     public bool TrySetRemembranceSlot(int slotIndex, RemembranceConfig newRemembrance)
     {
         return TrySetRemembrance(newRemembrance);
@@ -622,6 +626,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead)
         {
+            StopForcedPull();
             EndDoubleJumpWindow();
             SetChargeDashReady(false);
             SetSpriteAlpha(1f);
@@ -632,6 +637,19 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
+            return;
+        }
+
+        if (stunTimer > 0f)
+        {
+            stunTimer = Mathf.Max(0f, stunTimer - Time.deltaTime);
+            EndDoubleJumpWindow();
+            CancelChargeDashState();
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                Debug.Log("<color=yellow>[Player] 暈眩中，禁止行動與 E 切換！</color>");
+                DevToolsGMAndCsvLogger.Instance?.LogInput("Blocked SwitchE (Stunned)");
+            }
             return;
         }
 
@@ -747,6 +765,21 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
+        if (isForcedPullActive)
+        {
+            StepForcedPullFixed();
+            return;
+        }
+
+        if (IsStunned)
+        {
+            if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+            }
+            return;
+        }
+
         if (IsSwitchStunned)
         {
             rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
@@ -759,6 +792,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             {
                 rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
             }
+            PushObstaclesAlongHorizontal(dashDirection, currentActiveDashSpeed * Time.fixedDeltaTime);
             EvaluateDashImpacts();
             return;
         }
@@ -771,6 +805,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             {
                 rb.linearVelocity = new Vector2(comboStepSpeed, rb.linearVelocity.y);
             }
+            PushObstaclesAlongHorizontal(Mathf.Sign(comboStepSpeed), Mathf.Abs(comboStepSpeed) * Time.fixedDeltaTime);
             attackMoveTimer -= Time.fixedDeltaTime;
             return;
         }
@@ -782,13 +817,277 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         HandleMovement();
+        float moveDirX = Input.GetAxisRaw("Horizontal");
+        if (Mathf.Abs(moveDirX) > 0.01f)
+        {
+            PushObstaclesAlongHorizontal(Mathf.Sign(moveDirX), Mathf.Abs(rb.linearVelocity.x) * Time.fixedDeltaTime);
+        }
     }
+
+    #region 24 玩家端擴充：強制拉扯、暈眩、起身震退、障礙物推動與貼牆無敵
+
+    /// <summary>
+    /// 強制拉扯（物理方式、不可穿牆）：以指定速度向量朝錨點或方向拉扯
+    /// </summary>
+    public void ApplyForcedPull(Vector2 pullVelocity, float duration = 0.8f, float stopDistance = 1.5f, Transform anchor = null)
+    {
+        if (IsDead || rb == null) return;
+
+        isForcedPullActive = true;
+        forcedPullVelocity = pullVelocity;
+        forcedPullTimer = Mathf.Max(0.05f, duration);
+        forcedPullStopDistance = Mathf.Max(0f, stopDistance);
+        forcedPullAnchor = anchor;
+
+        if (isHealing)
+        {
+            CancelHeal();
+        }
+        EndDoubleJumpWindow();
+        CancelChargeDashState();
+
+        Debug.Log($"<color=purple>[Player] 受到強制拉扯（速度 {pullVelocity}、最長 {forcedPullTimer:F2}s）</color>");
+    }
+
+    public void StopForcedPull()
+    {
+        isForcedPullActive = false;
+        forcedPullTimer = 0f;
+        forcedPullVelocity = Vector2.zero;
+        forcedPullAnchor = null;
+
+        if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+        {
+            rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+        }
+    }
+
+    private void StepForcedPullFixed()
+    {
+        if (rb == null)
+        {
+            StopForcedPull();
+            return;
+        }
+
+        forcedPullTimer -= Time.fixedDeltaTime;
+        if (forcedPullTimer <= 0f)
+        {
+            StopForcedPull();
+            return;
+        }
+
+        Vector2 currentPos = rb.position;
+        Vector2 stepVec;
+
+        if (forcedPullAnchor != null)
+        {
+            Vector2 toAnchor = (Vector2)forcedPullAnchor.position - currentPos;
+            float dist = toAnchor.magnitude;
+            if (dist <= forcedPullStopDistance + 0.05f)
+            {
+                StopForcedPull();
+                return;
+            }
+            float speed = forcedPullVelocity.magnitude > 0.01f ? forcedPullVelocity.magnitude : 15f;
+            float maxStep = Mathf.Min(speed * Time.fixedDeltaTime, dist - forcedPullStopDistance);
+            stepVec = toAnchor.normalized * Mathf.Max(0f, maxStep);
+        }
+        else
+        {
+            stepVec = forcedPullVelocity * Time.fixedDeltaTime;
+        }
+
+        float stepDist = stepVec.magnitude;
+        if (stepDist <= 0.0001f)
+        {
+            StopForcedPull();
+            return;
+        }
+
+        Vector2 dir = stepVec / stepDist;
+        float allowedDist = ClampDistanceAgainstWall(currentPos, dir, stepDist);
+        Vector2 nextPos = currentPos + dir * allowedDist;
+
+        rb.linearVelocity = allowedDist > 0.001f ? (dir * (allowedDist / Time.fixedDeltaTime)) : Vector2.zero;
+        rb.MovePosition(nextPos);
+
+        if (allowedDist <= 0.005f)
+        {
+            // 碰到牆壁不可穿牆，立即停止拉扯
+            StopForcedPull();
+        }
+    }
+
+    /// <summary>
+    /// 暈眩狀態：暈眩期間禁止行動與 E 切換
+    /// </summary>
+    public void ApplyStun(float duration)
+    {
+        if (IsDead || duration <= 0f) return;
+
+        stunTimer = Mathf.Max(stunTimer, duration);
+        isDashing = false;
+        isCurrentDashCharged = false;
+        StopForcedPull();
+
+        if (isHealing)
+        {
+            CancelHeal();
+        }
+        EndDoubleJumpWindow();
+        CancelChargeDashState();
+        CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.TakeDamage);
+        CombatInputBuffer.Instance?.ClearBuffer();
+
+        Debug.Log($"<color=red>[Player] 進入暈眩狀態 {duration:F2}s，禁止行動與 E 切換！</color>");
+    }
+
+    /// <summary>
+    /// 起身震退（只做位移、不造成傷害）
+    /// </summary>
+    public void ApplyWakeupShockwavePush(float radius, float pushDistance)
+    {
+        if (radius <= 0f || pushDistance <= 0f) return;
+
+        Vector2 origin = transform.position;
+        Collider2D[] hits = Physics2D.OverlapCircleAll(origin, radius);
+        HashSet<Transform> pushed = new HashSet<Transform>();
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i];
+            if (col == null) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+
+            Transform root = col.attachedRigidbody != null ? col.attachedRigidbody.transform : col.transform;
+            if (pushed.Contains(root)) continue;
+            pushed.Add(root);
+
+            float dx = root.position.x - origin.x;
+            Vector2 dir = Mathf.Abs(dx) > 0.0001f ? new Vector2(Mathf.Sign(dx), 0f) : Vector2.right;
+            float safeDist = ClampDistanceAgainstWall(root.position, dir, pushDistance);
+
+            if (col.attachedRigidbody != null && col.attachedRigidbody.bodyType == RigidbodyType2D.Dynamic)
+            {
+                col.attachedRigidbody.position += dir * safeDist;
+            }
+            else
+            {
+                root.position += (Vector3)(dir * safeDist);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 障礙物推動：推動前方可推的物理物件或障礙物（不造成傷害）
+    /// </summary>
+    private void PushObstaclesAlongHorizontal(float dirX, float moveAmount)
+    {
+        if (Mathf.Abs(dirX) <= 0.01f || moveAmount <= 0f) return;
+
+        float signX = Mathf.Sign(dirX);
+        Vector2 origin = (Vector2)transform.position + new Vector2(signX * 0.45f, 0f);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(origin, obstaclePushCheckRadius);
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i];
+            if (col == null || col.isTrigger) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            if (col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null) continue;
+
+            string lowerName = col.gameObject.name.ToLowerInvariant();
+            bool isPushableObstacle =
+                col.GetComponent<DestructibleProp>() != null ||
+                col.GetComponentInParent<DestructibleProp>() != null ||
+                lowerName.Contains("obstacle") ||
+                lowerName.Contains("box") ||
+                lowerName.Contains("crate") ||
+                lowerName.Contains("corpse") ||
+                lowerName.Contains("屍袋");
+
+            if (!isPushableObstacle) continue;
+
+            Rigidbody2D targetRb = col.attachedRigidbody;
+            if (targetRb != null && targetRb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                float safePush = ClampDistanceAgainstWall(targetRb.position, new Vector2(signX, 0f), Mathf.Max(moveAmount, obstaclePushForce * Time.fixedDeltaTime));
+                targetRb.position += new Vector2(signX * safePush, 0f);
+            }
+            else
+            {
+                float safePush = ClampDistanceAgainstWall(col.transform.position, new Vector2(signX, 0f), Mathf.Max(moveAmount, obstaclePushForce * Time.fixedDeltaTime));
+                col.transform.position += new Vector3(signX * safePush, 0f, 0f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 檢查指定方向是否緊鄰牆壁／障礙物；若被推到牆邊則啟動受擊無敵
+    /// </summary>
+    private bool IsPinnedAgainstWall(Vector2 pushDirection)
+    {
+        Vector2 dir = pushDirection.sqrMagnitude > 0.0001f ? pushDirection.normalized : new Vector2(-lastMoveDirection, 0f);
+        RaycastHit2D[] hits = Physics2D.RaycastAll(transform.position, dir, wallCheckDistance, wallAndObstacleMask);
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i].collider;
+            if (col == null || col.isTrigger) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            if (col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null) continue;
+            return true;
+        }
+
+        return false;
+    }
+
+    private float ClampDistanceAgainstWall(Vector2 fromPos, Vector2 dir, float desiredDistance)
+    {
+        if (desiredDistance <= 0f) return 0f;
+
+        RaycastHit2D[] hits = Physics2D.RaycastAll(fromPos, dir, desiredDistance + wallCheckDistance, wallAndObstacleMask);
+        float allowed = desiredDistance;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i].collider;
+            if (col == null || col.isTrigger) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            if (col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null) continue;
+
+            float safe = Mathf.Max(0f, hits[i].distance - wallCheckDistance);
+            if (safe < allowed)
+            {
+                allowed = safe;
+            }
+        }
+
+        return allowed;
+    }
+
+    private void GrantDamageInvulnerability(float duration, string reason)
+    {
+        float dur = Mathf.Max(0f, duration);
+        if (dur <= 0f) return;
+
+        damageInvincibleTimer = Mathf.Max(damageInvincibleTimer, dur);
+        blinkTimer = 0f;
+        blinkDimmed = true;
+        SetSpriteAlpha(Mathf.Clamp01(blinkMinAlpha));
+        DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "DamageInvincibleGranted", $"Reason={reason},Duration={dur:F2}s");
+        Debug.Log($"<color=cyan>[Player] 啟動受擊無敵 {dur:F2}s（原因：{reason}）</color>");
+    }
+
+    #endregion
 
     #region 00 總覽：指令收集、優先級與中斷處理
 
     private void ProcessFrameCommands()
     {
         if (CombatInputBuffer.Instance == null) return;
+        if (IsStunned) return;
 
         frameCommandList.Clear();
         float now = Time.time;
@@ -860,7 +1159,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void TryExecuteBufferedCommand()
     {
         if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.HasBufferedCommand) return;
-        if (isHealing || hitStunTimer > 0f || IsSwitchStunned) return;
+        if (isHealing || hitStunTimer > 0f || stunTimer > 0f || IsSwitchStunned) return;
 
         BufferedCommand buffered = CombatInputBuffer.Instance.CurrentBuffer;
 
@@ -908,6 +1207,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private bool TryExecuteSingleCommand(BufferedCommand cmd, GameControlState currentState)
     {
+        if (IsStunned) return false;
+
         switch (cmd.Type)
         {
             case CombatCommandType.Jump:
@@ -997,6 +1298,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleMovement()
     {
+        if (IsStunned || isForcedPullActive) return;
+
         float targetInput = Input.GetAxisRaw("Horizontal");
 
         if (isHealing && Mathf.Abs(targetInput) > 0.01f)
@@ -1045,6 +1348,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleJumping()
     {
+        if (IsStunned || isForcedPullActive) return;
+
         if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
         {
             float jumpVel = CalculateFixedJumpVelocity();
@@ -1069,6 +1374,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void TriggerDash(float moveInput, bool isCharged)
     {
+        if (IsStunned || isForcedPullActive) return;
         if (IsDashOnCooldown) return;
         if (!isGrounded && hasDashedInAir) return;
         if (Mathf.Abs(moveInput) <= 0.01f) return;
@@ -1167,9 +1473,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         TriggerComboStepImpulse(new Vector2(dirX, 0f));
     }
 
-    /// <summary>
-    /// 3.1 連段位移：朝指定水平方向位移 0.5 unit，期間阻斷一般移動且不中斷連段
-    /// </summary>
     public void TriggerComboStepImpulse(Vector2 moveDirection)
     {
         Debug.Log($"[ComboStep] dir={moveDirection.x}, frame={Time.frameCount}");
@@ -1201,7 +1504,6 @@ public class PlayerController : MonoBehaviour, IDamageable
             comboStep = 0;
         }
 
-        // 依規格：防禦模式 (Recalled) 不提供左鍵普攻，右鍵完全無反應；F 鍵招架先保留待 04~06 確認
         isAimingThrow = false;
         if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
         {
@@ -1259,7 +1561,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        TakeDamageFromEnemy(hitInfo.Damage, hitInfo.HitStunDuration);
+        TakeDamageFromEnemy(hitInfo.Damage, hitInfo.HitStunDuration, hitInfo.HitDirection);
     }
 
     private bool TryHandleRecallParry(CombatHitInfo hitInfo)
@@ -1283,7 +1585,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         return true;
     }
 
-    public void TakeDamageFromEnemy(float damage, float customStunDuration = -1f)
+    public void TakeDamageFromEnemy(float damage, float customStunDuration = -1f, Vector2 hitDirection = default)
     {
         if (IsDead) return;
 
@@ -1302,21 +1604,27 @@ public class PlayerController : MonoBehaviour, IDamageable
             healthSystem.TakeDamage(damage);
         }
 
-        if (damageInvincibleDuration > 0f)
+        Vector2 pushDir = hitDirection.sqrMagnitude > 0.0001f
+            ? hitDirection.normalized
+            : new Vector2(-lastMoveDirection, 0f);
+
+        bool pinnedAgainstWall = IsPinnedAgainstWall(pushDir);
+        float invulnDuration = pinnedAgainstWall
+            ? Mathf.Max(damageInvincibleDuration, wallPinInvincibleDuration)
+            : damageInvincibleDuration;
+
+        if (invulnDuration > 0f)
         {
-            damageInvincibleTimer = Mathf.Max(damageInvincibleTimer, damageInvincibleDuration);
-            blinkTimer = 0f;
-            blinkDimmed = true;
-            SetSpriteAlpha(Mathf.Clamp01(blinkMinAlpha));
+            GrantDamageInvulnerability(invulnDuration, pinnedAgainstWall ? "PinnedAgainstWall" : "TakeDamage");
         }
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "01_Log",
             "PlayerTakeDamage",
-            $"Damage={damage:F1},CurrentHP={CurrentHealth:F1}/{MaxHealth:F1},Stun={stunToApply:F2}"
+            $"Damage={damage:F1},CurrentHP={CurrentHealth:F1}/{MaxHealth:F1},Stun={stunToApply:F2},PinnedWall={pinnedAgainstWall}"
         );
 
-        Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{CurrentHealth}，啟動受擊無敵 {damageInvincibleDuration:F1}s</color>");
+        Debug.Log($"<color=orange>[Player] 主角受到 {damage} 點傷害，剩餘血量：{CurrentHealth}，啟動受擊無敵 {invulnDuration:F1}s（貼牆無敵={pinnedAgainstWall}）</color>");
 
         if (IsDead) return;
 
@@ -1333,6 +1641,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleHealthDepleted()
     {
+        StopForcedPull();
         EndDoubleJumpWindow();
 
         if (isHealing)
@@ -1359,6 +1668,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void TryStartHeal()
     {
+        if (IsStunned) return;
         if (healthSystem == null) return;
 
         if (healthSystem.CurrentHealCharges <= 0)
@@ -1391,6 +1701,11 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         while (healTimer < healDuration)
         {
+            if (IsStunned)
+            {
+                CancelHeal();
+                yield break;
+            }
             healTimer += Time.deltaTime;
             yield return null;
         }

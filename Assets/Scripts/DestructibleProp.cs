@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -17,7 +19,8 @@ public enum DestructionSourceFlags
     DoubleJump = 1 << 5,          // 二段跳
     UpwardSlash = 1 << 6,         // 上挑
     DownwardDive = 1 << 7,        // 下壓
-    All = NormalBullet | ExplosiveBullet | PartnerBallFlight | DefenseDash | DefenseChargeDash | DoubleJump | UpwardSlash | DownwardDive
+    BossDash = 1 << 8,            // Boss 衝刺（含老卡爾衝刺 / OC_Harvest 撞破屍袋）
+    All = NormalBullet | ExplosiveBullet | PartnerBallFlight | DefenseDash | DefenseChargeDash | DoubleJump | UpwardSlash | DownwardDive | BossDash
 }
 
 public interface IDestructible
@@ -27,6 +30,18 @@ public interface IDestructible
 
 public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
 {
+    public enum PropPlacementMode
+    {
+        Ground,
+        HighAir
+    }
+
+    public enum ExplosionShapeMode
+    {
+        Radial,
+        StraightBeam
+    }
+
     private const DestructionSourceFlags DefaultAllowedSources =
         DestructionSourceFlags.NormalBullet |
         DestructionSourceFlags.PartnerBallFlight |
@@ -34,7 +49,8 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         DestructionSourceFlags.DefenseChargeDash |
         DestructionSourceFlags.DoubleJump |
         DestructionSourceFlags.UpwardSlash |
-        DestructionSourceFlags.DownwardDive;
+        DestructionSourceFlags.DownwardDive |
+        DestructionSourceFlags.BossDash;
 
     private const string CsvCategory = "05_DestructibleProp";
 
@@ -44,6 +60,28 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
 
     [Header("5.2 不可破壞接觸是否阻擋")]
     [SerializeField] private bool blockNonDestructiveContact = true;
+
+    [Header("20. 放置高度與勾爪阻擋")]
+    [SerializeField] private PropPlacementMode placementMode = PropPlacementMode.Ground;
+    [SerializeField] private float highAirAltitudeOffset = 3.5f;
+    [SerializeField] private bool blocksHookShot = true;
+
+    [Header("20. 自爆計時設定")]
+    [SerializeField] private bool enableSelfDestructTimer = false;
+    [SerializeField] private float selfDestructDelay = 10.0f;
+
+    [Header("20. 破壞後延遲爆炸與閃爍")]
+    [SerializeField] private bool enableExplosionOnBreak = false;
+    [SerializeField] private float preExplosionFlashDuration = 0.5f;
+    [SerializeField] private float flashInterval = 0.08f;
+    [SerializeField] private ExplosionShapeMode explosionShape = ExplosionShapeMode.Radial;
+    [SerializeField] private float explosionRadius = 2.0f;
+    [SerializeField] private float explosionDamage = 15.0f;
+    [SerializeField] private float beamLength = 8.0f;
+    [SerializeField] private float beamWidth = 1.2f;
+    [SerializeField] private Vector2 beamDirection = Vector2.right;
+    [SerializeField] private GameObject explosionVfxPrefab;
+    [SerializeField] private float explosionVfxDestroyTime = 2.0f;
 
     [Header("破壞表現與狀態")]
     [SerializeField] private bool destroyOnBreak = true;
@@ -55,21 +93,32 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     [SerializeField] private GameObject nonDestructiveHitVfxPrefab;
     [SerializeField] private float nonDestructiveHitVfxDestroyTime = 1.0f;
 
+    [Header("視覺閃爍引用（可選）")]
+    [SerializeField] private SpriteRenderer targetSpriteRenderer;
+
     [Header("機制破壞事件")]
     public UnityEvent onBrokenEvent;
 
     public event Action<DestructibleProp, DestructionSourceFlags, GameObject> OnBroken;
 
     private bool isBroken = false;
+    private bool isExplodingSequenceRunning = false;
     private int lastProcessedFrame = -1;
     private float spawnTime;
+    private float selfDestructTimer = 0f;
     private bool hasLoggedSpawn = false;
+    private Coroutine flashAndExplodeCoroutine;
 
-    public bool IsAlive => !isBroken;
+    public bool IsAlive => !isBroken && !isExplodingSequenceRunning;
     public bool IsBroken => isBroken;
     public DestructionSourceFlags AllowedSources => allowedSources;
     public bool BlockNonDestructiveContact => blockNonDestructiveContact;
+    public bool BlocksHookShot => blocksHookShot && !isBroken;
+    public PropPlacementMode PlacementMode => placementMode;
     public float SpawnTime => spawnTime;
+
+    public bool IsHookShotBlocked() => BlocksHookShot;
+
     public void SetAllowedSources(DestructionSourceFlags sources)
     {
         allowedSources = sources;
@@ -78,11 +127,52 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     private void Awake()
     {
         spawnTime = Time.time;
+        selfDestructTimer = 0f;
+
+        if (targetSpriteRenderer == null)
+        {
+            targetSpriteRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+        }
+
+        if (placementMode == PropPlacementMode.HighAir)
+        {
+            transform.position += new Vector3(0f, Mathf.Max(0f, highAirAltitudeOffset), 0f);
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.gravityScale = 0f;
+                rb.linearVelocity = Vector2.zero;
+            }
+        }
     }
 
     private void Start()
     {
         LogSpawnIfNeeded();
+    }
+
+    private void Update()
+    {
+        if (isBroken || isExplodingSequenceRunning) return;
+
+        if (enableSelfDestructTimer && selfDestructDelay > 0f)
+        {
+            selfDestructTimer += Time.deltaTime;
+            if (selfDestructTimer >= selfDestructDelay)
+            {
+                TriggerSelfDestructSequence();
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (flashAndExplodeCoroutine != null)
+        {
+            StopCoroutine(flashAndExplodeCoroutine);
+            flashAndExplodeCoroutine = null;
+        }
+        ResetSpriteVisual();
     }
 
     private void LogSpawnIfNeeded()
@@ -91,11 +181,11 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         hasLoggedSpawn = true;
 
         string instId = gameObject.GetEntityId().ToString();
-        Debug.Log($"<color=cyan>[DestructibleProp] 生成 {name}（ID:{instId}），BlockNonDestructive={blockNonDestructiveContact}，允許來源：{allowedSources}</color>");
+        Debug.Log($"<color=cyan>[DestructibleProp] 生成 {name}（ID:{instId}），Mode={placementMode}，BlocksHook={blocksHookShot}，允許來源：{allowedSources}</color>");
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             CsvCategory,
             "PropSpawned",
-            $"Prop={name},Id={instId},BlockNonDestructive={blockNonDestructiveContact},AllowedSources={allowedSources},SpawnTime={spawnTime:F3}"
+            $"Prop={name},Id={instId},Mode={placementMode},BlocksHook={blocksHookShot},BlockNonDestructive={blockNonDestructiveContact},AllowedSources={allowedSources},SpawnTime={spawnTime:F3}"
         );
     }
 
@@ -119,11 +209,27 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         );
     }
 
+    public void TriggerSelfDestructSequence()
+    {
+        if (isBroken || isExplodingSequenceRunning) return;
+        isBroken = true;
+        isExplodingSequenceRunning = true;
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            CsvCategory,
+            "PropSelfDestructTriggered",
+            $"Prop={name},Delay={selfDestructDelay:F2}s"
+        );
+        Debug.Log($"<color=red>[DestructibleProp] {name} 自爆計時到達，開始閃爍 {preExplosionFlashDuration:F2}s 後爆炸！</color>");
+
+        flashAndExplodeCoroutine = StartCoroutine(FlashAndExplodeRoutine(transform.position, gameObject, "SELF_DESTRUCT"));
+    }
+
     public bool TryBreak(DestructionSourceFlags source, GameObject instigator, Vector2 hitPoint)
     {
         LogSpawnIfNeeded();
 
-        if (isBroken) return false;
+        if (isBroken || isExplodingSequenceRunning) return false;
         if (source == DestructionSourceFlags.None) return false;
 
         // 檢查來源旗標是否包含在可複選清單中
@@ -152,11 +258,18 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             CsvCategory,
             "PropBroken",
-            $"Prop={name},Source={source},Instigator={instigatorName},LifetimeSec={lifeDurationSeconds:F3},DestroyOnBreak={destroyOnBreak}"
+            $"Prop={name},Source={source},Instigator={instigatorName},LifetimeSec={lifeDurationSeconds:F3},DestroyOnBreak={destroyOnBreak},ExplodeOnBreak={enableExplosionOnBreak}"
         );
 
         OnBroken?.Invoke(this, source, instigator);
         onBrokenEvent?.Invoke();
+
+        if (enableExplosionOnBreak)
+        {
+            isExplodingSequenceRunning = true;
+            flashAndExplodeCoroutine = StartCoroutine(FlashAndExplodeRoutine(vfxPos, instigator, $"BREAK_{source}"));
+            return true;
+        }
 
         if (destroyOnBreak)
         {
@@ -164,15 +277,121 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         }
         else
         {
-            // 若不銷毀物件，關閉碰撞體避免重複觸發
-            Collider2D[] cols = GetComponentsInChildren<Collider2D>();
-            foreach (var col in cols)
-            {
-                col.enabled = false;
-            }
+            DisableAllColliders();
         }
 
         return true;
+    }
+
+    private IEnumerator FlashAndExplodeRoutine(Vector2 explosionOrigin, GameObject sourceInstigator, string attackIdTag)
+    {
+        float flashDur = Mathf.Max(0f, preExplosionFlashDuration);
+        float interval = Mathf.Max(0.02f, flashInterval);
+        float elapsed = 0f;
+        bool toggle = false;
+
+        while (elapsed < flashDur)
+        {
+            toggle = !toggle;
+            if (targetSpriteRenderer != null)
+            {
+                Color c = toggle ? new Color(1f, 0.35f, 0.35f, 0.3f) : Color.white;
+                targetSpriteRenderer.color = c;
+            }
+
+            float step = Mathf.Min(interval, flashDur - elapsed);
+            yield return new WaitForSeconds(step);
+            elapsed += step;
+        }
+
+        ResetSpriteVisual();
+        ExecuteExplosionDamage(explosionOrigin, sourceInstigator, attackIdTag);
+        isExplodingSequenceRunning = false;
+
+        if (destroyOnBreak)
+        {
+            Destroy(gameObject, destroyDelay);
+        }
+        else
+        {
+            DisableAllColliders();
+        }
+    }
+
+    private void ExecuteExplosionDamage(Vector2 origin, GameObject sourceInstigator, string attackIdTag)
+    {
+        if (explosionVfxPrefab != null)
+        {
+            GameObject vfx = Instantiate(explosionVfxPrefab, origin, Quaternion.identity);
+            Destroy(vfx, explosionVfxDestroyTime);
+        }
+
+        Collider2D[] hits;
+        Vector2 dir = beamDirection.sqrMagnitude > 0.0001f ? beamDirection.normalized : Vector2.right;
+
+        if (explosionShape == ExplosionShapeMode.StraightBeam)
+        {
+            float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            Vector2 center = origin + dir * (beamLength * 0.5f);
+            hits = Physics2D.OverlapBoxAll(center, new Vector2(beamLength, beamWidth), angle);
+        }
+        else
+        {
+            hits = Physics2D.OverlapCircleAll(origin, explosionRadius);
+        }
+
+        HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i];
+            if (col == null) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+
+            IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+            if (damageable == null || !damageable.IsAlive) continue;
+
+            GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
+            if (damagedTargets.Contains(root)) continue;
+            damagedTargets.Add(root);
+
+            Vector2 hitDir = explosionShape == ExplosionShapeMode.StraightBeam
+                ? dir
+                : ((Vector2)(root.transform.position - (Vector3)origin)).sqrMagnitude > 0.0001f
+                    ? ((Vector2)(root.transform.position - (Vector3)origin)).normalized
+                    : Vector2.right;
+
+            CombatHitInfo hitInfo = new CombatHitInfo(
+                damage: explosionDamage,
+                poiseDamage: 0f,
+                hitStunDuration: 0.25f,
+                sourceType: DamageSourceType.Environment,
+                attacker: sourceInstigator != null ? sourceInstigator : gameObject,
+                hitDirection: hitDir,
+                canBeParried: true,
+                attackId: $"PROP_EXPLOSION_{attackIdTag}",
+                hitPosition: root.transform.position
+            );
+            CombatHitUtility.SendHit(root, hitInfo);
+        }
+
+        Debug.Log($"<color=red>[DestructibleProp] {name} 爆炸完成（形狀：{explosionShape}，傷害：{explosionDamage}）</color>");
+    }
+
+    private void ResetSpriteVisual()
+    {
+        if (targetSpriteRenderer != null)
+        {
+            targetSpriteRenderer.color = Color.white;
+        }
+    }
+
+    private void DisableAllColliders()
+    {
+        Collider2D[] cols = GetComponentsInChildren<Collider2D>();
+        foreach (var col in cols)
+        {
+            col.enabled = false;
+        }
     }
 
     /// <summary>
@@ -180,7 +399,7 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     /// </summary>
     public void ApplyHit(CombatHitInfo hitInfo)
     {
-        if (isBroken) return;
+        if (isBroken || isExplodingSequenceRunning) return;
 
         DestructionSourceFlags mappedSource = MapDamageSourceToFlag(hitInfo.SourceType);
         if (mappedSource == DestructionSourceFlags.None) return;
@@ -200,8 +419,30 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
         {
             case DamageSourceType.PlayerBullet:
                 return DestructionSourceFlags.NormalBullet;
+            case DamageSourceType.PartnerAttack:
+                return DestructionSourceFlags.PartnerBallFlight;
+            case DamageSourceType.EnemyAttack:
+                return DestructionSourceFlags.BossDash;
             default:
                 return DestructionSourceFlags.None;
+        }
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (!enableExplosionOnBreak) return;
+
+        if (explosionShape == ExplosionShapeMode.StraightBeam)
+        {
+            Vector2 dir = beamDirection.sqrMagnitude > 0.0001f ? beamDirection.normalized : Vector2.right;
+            Vector2 center = (Vector2)transform.position + dir * (beamLength * 0.5f);
+            Gizmos.color = new Color(1f, 0.35f, 0.2f, 0.7f);
+            Gizmos.DrawWireCube(center, new Vector3(beamLength, beamWidth, 0.1f));
+        }
+        else
+        {
+            Gizmos.color = new Color(1f, 0.45f, 0.15f, 0.7f);
+            Gizmos.DrawWireSphere(transform.position, explosionRadius);
         }
     }
 }

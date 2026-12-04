@@ -9,23 +9,23 @@ namespace Tether.Boss
         [Header("Boss 引用")]
         [SerializeField] private BossController bossController;
 
-        [Header("UI 組件（右下角：名稱、上方血條、下方憤怒條）")]
+        [Header("UI 組件（右下角：名稱、上方血條、下方型態／韌性條）")]
         [SerializeField] private TMP_Text bossNameTextTMP;
         [SerializeField] private Text bossNameTextLegacy;
         [SerializeField] private Slider healthSlider;
-        [SerializeField] private Slider angerSlider;
-        [SerializeField] private Image angerFillImage; // 憤怒條填滿顏色
+        [SerializeField] private Slider angerSlider; // 保留欄位名稱相容既有 Inspector 綁定（顯示型態／韌性進度）
+        [SerializeField] private Image angerFillImage; // 保留欄位名稱相容既有 Inspector 綁定（依型態切換顏色）
         [SerializeField] private CanvasGroup panelCanvasGroup;
 
         [Header("顯示設定")]
         [SerializeField] private string fallbackBossName = "BOSS";
         [SerializeField] private bool hideWhenNoBoss = false;
 
-        [Header("4 階段顏色設定")]
-        [SerializeField] private Color calmColor = new Color(0.5f, 0f, 0f);         // 暗紅
-        [SerializeField] private Color berserkColor = new Color(0.1f, 0.2f, 0.5f);  // 藍黑
-        [SerializeField] private Color angryColor = new Color(1f, 0.1f, 0.1f);      // 亮紅
-        [SerializeField] private Color breakdownColor = new Color(0.5f, 0.5f, 0.5f); // 灰碎
+        [Header("4 型態顏色設定")]
+        [SerializeField] private Color calmColor = new Color(0.5f, 0f, 0f);           // Calm
+        [SerializeField] private Color berserkColor = new Color(0.1f, 0.2f, 0.5f);    // Berserk
+        [SerializeField] private Color angryColor = new Color(1f, 0.1f, 0.1f);        // Angry
+        [SerializeField] private Color breakdownColor = new Color(0.5f, 0.5f, 0.5f);  // Breakdown
 
         private void Awake()
         {
@@ -44,8 +44,7 @@ namespace Tether.Boss
 
             if (bossController != null)
             {
-                bossController.OnHealthChanged += UpdateHealthUI;
-                bossController.OnAngerChanged += UpdateAngerUI;
+                SubscribeBossEvents(bossController);
                 RefreshBossName();
                 SyncCurrentState();
                 SetPanelVisible(true);
@@ -60,8 +59,7 @@ namespace Tether.Boss
         {
             if (bossController != null)
             {
-                bossController.OnHealthChanged -= UpdateHealthUI;
-                bossController.OnAngerChanged -= UpdateAngerUI;
+                UnsubscribeBossEvents(bossController);
             }
         }
 
@@ -69,16 +67,14 @@ namespace Tether.Boss
         {
             if (bossController != null)
             {
-                bossController.OnHealthChanged -= UpdateHealthUI;
-                bossController.OnAngerChanged -= UpdateAngerUI;
+                UnsubscribeBossEvents(bossController);
             }
 
             bossController = target;
 
             if (isActiveAndEnabled && bossController != null)
             {
-                bossController.OnHealthChanged += UpdateHealthUI;
-                bossController.OnAngerChanged += UpdateAngerUI;
+                SubscribeBossEvents(bossController);
                 RefreshBossName();
                 SyncCurrentState();
                 SetPanelVisible(true);
@@ -89,15 +85,26 @@ namespace Tether.Boss
             }
         }
 
+        private void SubscribeBossEvents(BossController boss)
+        {
+            boss.OnHealthChanged += UpdateHealthUI;
+            boss.OnPoiseChanged += UpdatePoiseSliderUI;
+            boss.OnFormChanged += HandleFormChanged;
+        }
+
+        private void UnsubscribeBossEvents(BossController boss)
+        {
+            boss.OnHealthChanged -= UpdateHealthUI;
+            boss.OnPoiseChanged -= UpdatePoiseSliderUI;
+            boss.OnFormChanged -= HandleFormChanged;
+        }
+
         private void RefreshBossName()
         {
             string displayName = fallbackBossName;
-            if (bossController != null)
+            if (bossController != null && !string.IsNullOrWhiteSpace(bossController.gameObject.name))
             {
-                if (!string.IsNullOrWhiteSpace(bossController.gameObject.name))
-                {
-                    displayName = bossController.gameObject.name;
-                }
+                displayName = bossController.gameObject.name;
             }
 
             if (bossNameTextTMP != null)
@@ -114,7 +121,6 @@ namespace Tether.Boss
         {
             if (bossController == null) return;
 
-            // 若 BossController 有公開屬性可讀初始值，這裡可安全同步；否則等事件觸發
             if (healthSlider != null && healthSlider.minValue == 0f && healthSlider.maxValue == 0f)
             {
                 healthSlider.minValue = 0f;
@@ -125,6 +131,10 @@ namespace Tether.Boss
                 angerSlider.minValue = 0f;
                 angerSlider.maxValue = 1f;
             }
+
+            UpdateHealthUI(bossController.CurrentHealth, bossController.MaxHealth);
+            UpdatePoiseSliderUI(bossController.CurrentPoise, bossController.MaxPoise);
+            ApplyFormColor(bossController.CurrentForm);
         }
 
         private void UpdateHealthUI(float current, float max)
@@ -134,31 +144,36 @@ namespace Tether.Boss
             healthSlider.value = max > 0.0001f ? Mathf.Clamp01(current / max) : 0f;
         }
 
-        private void UpdateAngerUI(float current, float max, AngerPhase phase)
+        private void UpdatePoiseSliderUI(float current, float max)
         {
-            if (angerSlider != null)
-            {
-                angerSlider.value = max > 0.0001f ? Mathf.Clamp01(current / max) : 0f;
-            }
+            if (angerSlider == null) return;
 
-            // 依據階段切換憤怒條顏色
-            if (angerFillImage != null)
+            angerSlider.value = max > 0.0001f ? Mathf.Clamp01(current / max) : 0f;
+        }
+
+        private void HandleFormChanged(BossFormType previousForm, BossFormType currentForm)
+        {
+            ApplyFormColor(currentForm);
+        }
+
+        private void ApplyFormColor(BossFormType form)
+        {
+            if (angerFillImage == null) return;
+
+            switch (form)
             {
-                switch (phase)
-                {
-                    case AngerPhase.Calm:
-                        angerFillImage.color = calmColor;
-                        break;
-                    case AngerPhase.Berserk:
-                        angerFillImage.color = berserkColor;
-                        break;
-                    case AngerPhase.Angry:
-                        angerFillImage.color = angryColor;
-                        break;
-                    case AngerPhase.Breakdown:
-                        angerFillImage.color = breakdownColor;
-                        break;
-                }
+                case BossFormType.Calm:
+                    angerFillImage.color = calmColor;
+                    break;
+                case BossFormType.Berserk:
+                    angerFillImage.color = berserkColor;
+                    break;
+                case BossFormType.Angry:
+                    angerFillImage.color = angryColor;
+                    break;
+                case BossFormType.Breakdown:
+                    angerFillImage.color = breakdownColor;
+                    break;
             }
         }
 

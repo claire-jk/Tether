@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Tether.Boss;
 using Tether.Player;
-using UnityEditor.Search;
 using UnityEngine;
 
 public interface IBulletBlockingObstacle
@@ -71,6 +70,7 @@ public class Bullet : MonoBehaviour
     private Transform homingTarget;
     private bool hasStarted = false;
     private readonly List<Collider2D> candidateEnemyHits = new List<Collider2D>();
+    private static readonly HashSet<string> MissingTagWarnings = new HashSet<string>();
 
     private void Awake()
     {
@@ -104,22 +104,46 @@ public class Bullet : MonoBehaviour
         return GetEffectiveBaseRadius() * terrainHitRadiusMultiplier;
     }
 
+    private static bool SafeCompareTag(Component target, string tagName)
+    {
+        if (target == null || string.IsNullOrEmpty(tagName)) return false;
+        try
+        {
+            return target.CompareTag(tagName);
+        }
+        catch (UnityException)
+        {
+            if (MissingTagWarnings.Add(tagName))
+            {
+                Debug.LogWarning($"[Bullet] 專案尚未定義 Tag '{tagName}'，建議至 Project Settings > Tags and Layers 新增。");
+            }
+            return false;
+        }
+    }
+
     private bool IsEnemyOrBossCollider(Collider2D col)
     {
         if (col == null) return false;
         if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) return false;
-        if (col.CompareTag("Player") || col.CompareTag("Partner")) return false;
+        if (SafeCompareTag(col, "Player") || SafeCompareTag(col, "Partner")) return false;
+        if (PartnerController.IsUntargetableCandidate(col.gameObject)) return false;
 
         bool isEnemyLayer = enemyLayerMask.value != 0 && ((enemyLayerMask.value & (1 << col.gameObject.layer)) != 0);
-        return isEnemyLayer || col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null;
+        return isEnemyLayer
+            || SafeCompareTag(col, "Enemy")
+            || SafeCompareTag(col, "Boss")
+            || col.GetComponentInParent<BossController>() != null
+            || col.GetComponentInParent<MinionController>() != null;
     }
 
     private bool IsBlockingTerrainCollider(Collider2D col)
     {
         if (col == null) return false;
         if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) return false;
-        if (col.CompareTag("Player") || col.CompareTag("Partner")) return false;
-        if (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null) return false;
+        if (SafeCompareTag(col, "Player") || SafeCompareTag(col, "Partner")) return false;
+        if (SafeCompareTag(col, "Enemy") || SafeCompareTag(col, "Boss")
+            || col.GetComponentInParent<BossController>() != null
+            || col.GetComponentInParent<MinionController>() != null) return false;
 
         IBulletBlockingObstacle obstacle = col.GetComponent<IBulletBlockingObstacle>()
             ?? col.GetComponentInParent<IBulletBlockingObstacle>();
@@ -131,7 +155,7 @@ public class Bullet : MonoBehaviour
         bool isTerrainLayer = terrainLayerMask.value != 0 && ((terrainLayerMask.value & (1 << col.gameObject.layer)) != 0);
         if (isTerrainLayer) return true;
 
-        return col.CompareTag("Ground") || col.CompareTag("Wall");
+        return SafeCompareTag(col, "Ground") || SafeCompareTag(col, "Wall");
     }
 
     private bool ShouldBlockBulletOnDestructible(Collider2D col, IDestructible destructible, bool brokeNow)
@@ -240,7 +264,7 @@ public class Bullet : MonoBehaviour
     {
         if (!isFormationBullet || hasDeployedFormation || other == null) return;
         if (other.GetComponent<Bullet>() != null || other.GetComponent<FormationArea>() != null) return;
-        if (other.CompareTag("Player") || other.CompareTag("Partner")) return;
+        if (SafeCompareTag(other, "Player") || SafeCompareTag(other, "Partner")) return;
 
         if (IsEnemyOrBossCollider(other) || IsBlockingTerrainCollider(other))
         {
@@ -248,9 +272,6 @@ public class Bullet : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 配置 3.4 功能彈或普攻彈參數
-    /// </summary>
     public void ConfigureFunctionalBullet(
         FunctionalBulletType type,
         float baseDmg,
@@ -324,7 +345,7 @@ public class Bullet : MonoBehaviour
             homingDetectRadius = detectRadius;
         }
 
-        homingTarget = (forcedTarget != null && forcedTarget.gameObject.activeInHierarchy)
+        homingTarget = (forcedTarget != null && forcedTarget.gameObject.activeInHierarchy && !PartnerController.IsUntargetableCandidate(forcedTarget.gameObject))
             ? forcedTarget
             : FindNearestHomingTarget();
     }
@@ -340,8 +361,11 @@ public class Bullet : MonoBehaviour
 
         foreach (var col in candidates)
         {
-            if (col == null) continue;
-            if (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            if (col == null || PartnerController.IsUntargetableCandidate(col.gameObject)) continue;
+            if (SafeCompareTag(col, "Enemy")
+                || SafeCompareTag(col, "Boss")
+                || col.GetComponentInParent<BossController>() != null
+                || col.GetComponentInParent<MinionController>() != null)
             {
                 float d = Vector2.Distance(transform.position, col.transform.position);
                 if (d < minDist)
@@ -402,12 +426,16 @@ public class Bullet : MonoBehaviour
     {
         if (isHoming)
         {
-            if (homingTarget == null || !homingTarget.gameObject.activeInHierarchy)
+            if (homingTarget == null || !homingTarget.gameObject.activeInHierarchy || PartnerController.IsUntargetableCandidate(homingTarget.gameObject))
             {
-                homingTarget = null;
-                isHoming = false;
+                homingTarget = FindNearestHomingTarget();
+                if (homingTarget == null)
+                {
+                    isHoming = false;
+                }
             }
-            else
+
+            if (isHoming && homingTarget != null)
             {
                 Vector2 desiredDir = ((Vector2)homingTarget.position - (Vector2)transform.position).normalized;
                 float currentAngle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
@@ -465,7 +493,7 @@ public class Bullet : MonoBehaviour
         {
             if (col == null) continue;
             if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) continue;
-            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+            if (SafeCompareTag(col, "Player") || SafeCompareTag(col, "Partner")) continue;
 
             Vector2 hitPos = col.ClosestPoint(transform.position);
             if (TryHandleDestructibleHit(col, hitPos, out bool shouldDestroyBullet))
@@ -504,12 +532,14 @@ public class Bullet : MonoBehaviour
     private void TriggerPursuitIfEligibleOnHit(GameObject target)
     {
         if (hasTriggeredPursuit || target == null) return;
+        if (PartnerController.IsUntargetableCandidate(target)) return;
         if (partnerRef != null && partnerRef.IsRecalledOrRecalling) return;
         if (ownerShooting != null && !ownerShooting.gameObject.activeInHierarchy) return;
 
-        bool isEnemyOrBoss = target.CompareTag("Enemy")
-            || target.CompareTag("Boss")
-            || target.GetComponentInParent<BossController>() != null;
+        bool isEnemyOrBoss = SafeCompareTag(target.transform, "Enemy")
+            || SafeCompareTag(target.transform, "Boss")
+            || target.GetComponentInParent<BossController>() != null
+            || target.GetComponentInParent<MinionController>() != null;
         if (!isEnemyOrBoss) return;
 
         bool isPursuitFunctionalShot = isFunctionalBullet && functionalType == FunctionalBulletType.Pursuit;

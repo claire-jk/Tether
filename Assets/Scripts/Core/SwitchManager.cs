@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using UnityEngine;
 
-// 定義雙機體狀態
 public enum GameControlState
 {
     Deployed,   // 放出狀態（夥伴球飛出與展開、遠程/協同模式）
@@ -36,17 +35,15 @@ public class SwitchManager : MonoBehaviour
     private bool hasDeployedInAir = false;
     private Coroutine switchSequenceCoroutine;
 
-    // 模式切換事件
     public event Action OnPartnerDeployedStarted;
     public event Action OnPartnerDeployedExpanded;
     public event Action OnPartnerRecalled;
     public event Action<Transform> OnPartnerRecalledWithTarget;
     public event Action<GameObject, Vector2> OnWeakPointBroken;
 
-
-    // 外部程式存取
     public bool IsSwitchStunned => switchStunTimer > 0f;
-    public bool IsPlayerHitStunned => playerController != null && playerController.IsHitStunned;
+    public bool IsPlayerStunned => playerController != null && playerController.IsStunned;
+    public bool IsPlayerHitStunned => playerController != null && (playerController.IsHitStunned || playerController.IsStunned);
     public bool IsSwitchOnCooldown => CooldownManager.Instance != null
         && CooldownManager.Instance.IsOnCooldown(SwitchCooldownKey);
     public float SwitchCooldownRemaining => CooldownManager.Instance != null
@@ -99,9 +96,6 @@ public class SwitchManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 2.1 空中放出限一次：角色落地時重置空中已放出狀態
-    /// </summary>
     public void NotifyLandedOnGround()
     {
         if (hasDeployedInAir)
@@ -110,9 +104,6 @@ public class SwitchManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// GM 專用：立即將切換冷卻（Switch_E）歸零
-    /// </summary>
     public void ResetSwitchCooldown()
     {
         CooldownManager.Instance?.StartCooldown(SwitchCooldownKey, 0f);
@@ -137,11 +128,14 @@ public class SwitchManager : MonoBehaviour
         Debug.Log($"<color=yellow>[System] 切換冷卻中！剩餘 {remainingCD:F1} 秒</color>");
     }
 
-    /// <summary>
-    /// 供 PlayerController 透過統一輸入流程呼叫執行 E 切換；若在受擊硬直、冷卻中或空中已放出則不切換
-    /// </summary>
     public bool ExecuteSwitchCommand()
     {
+        if (IsPlayerStunned)
+        {
+            Debug.Log("<color=yellow>[System] 暈眩中，禁止執行 E 切換！</color>");
+            return false;
+        }
+
         if (IsPlayerHitStunned)
         {
             Debug.Log("<color=yellow>[System] 受擊硬直中，無法執行 E 切換！</color>");
@@ -163,11 +157,14 @@ public class SwitchManager : MonoBehaviour
         return true;
     }
 
-    /// <summary>
-    /// 嘗試執行狀態切換與冷卻檢查
-    /// </summary>
     private void TrySwitchState(string triggerSource = "ToggleState")
     {
+        if (IsPlayerStunned)
+        {
+            Debug.Log("<color=yellow>[System] 暈眩中，禁止執行狀態切換！</color>");
+            return;
+        }
+
         if (IsPlayerHitStunned)
         {
             Debug.Log("<color=yellow>[System] 受擊硬直中，無法執行狀態切換！</color>");
@@ -187,10 +184,8 @@ public class SwitchManager : MonoBehaviour
 
         GameControlState previousState = currentState;
 
-        // 發出 E 切換中斷通知（連段歸零、Q 讀條取消）
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.SwitchE);
 
-        // 套用共用切換硬直（0.1s）與共用切換冷卻（1.5s）
         switchStunTimer = Mathf.Max(switchStunTimer, switchStunDuration);
         CooldownManager.Instance?.StartCooldown(SwitchCooldownKey, switchCooldown);
 
@@ -207,7 +202,6 @@ public class SwitchManager : MonoBehaviour
             currentState = GameControlState.Recalled;
             Transform targetBeforeRecall = partnerCtrl != null ? partnerCtrl.CurrentTarget : null;
 
-            // 先通知收回前目標（避免 StartRecalling 清空 currentTarget 後遺失），再結算追擊與關閉獨立 Hitbox
             if (partnerCtrl != null)
             {
                 partnerCtrl.PrepareRecallTarget(targetBeforeRecall);
@@ -260,7 +254,6 @@ public class SwitchManager : MonoBehaviour
             }
         }
 
-        // 飛行 0.5s
         float flyTimer = 0f;
         while (flyTimer < deployFlyDuration)
         {
@@ -272,7 +265,6 @@ public class SwitchManager : MonoBehaviour
             yield return null;
         }
 
-        // 展開延遲 0.5s
         float expandTimer = 0f;
         while (expandTimer < deployExpandDelay)
         {
@@ -293,9 +285,6 @@ public class SwitchManager : MonoBehaviour
         switchSequenceCoroutine = null;
     }
 
-    /// <summary>
-    /// 供放出階段觸發弱點破壞事件
-    /// </summary>
     public void NotifyWeakPointBroken(GameObject target, Vector2 hitPoint)
     {
         string targetName = target != null ? target.name : "None";
@@ -309,9 +298,6 @@ public class SwitchManager : MonoBehaviour
         Debug.Log($"<color=magenta>[Switch/WeakPoint] 觸發弱點破壞事件！目標：{targetName}</color>");
     }
 
-    /// <summary>
-    /// 切換 Recalled 與 Deployed 狀態（供外部被動觸發，例如停機時自動收回）
-    /// </summary>
     public void ToggleState()
     {
         TrySwitchState("ToggleState");

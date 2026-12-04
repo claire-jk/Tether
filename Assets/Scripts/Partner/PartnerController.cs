@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Tether.Boss;
 using Tether.Core;
 using UnityEngine;
@@ -56,6 +57,11 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float maxUnreachableTime = 3f;      // 無法到達 3s 暫時排除
     [SerializeField] private float unreachableExcludeDuration = 3f;// 排除保底時長（若重新可到達會立即恢復）
     [SerializeField] private float deployAttackStartDelay = 0.5f; // 展開後攻擊延遲 0.5s
+
+    [Header("過載與不可被指定設定 (23 規格)")]
+    [SerializeField] private bool isOvercharged = false;
+    [SerializeField] private float overchargeSearchRadius = 16f;
+    [SerializeField] private float highAirBagHeightThreshold = 2.5f;
 
     [Header("追擊衝刺設定 (04 規格：25 unit/s / 0.12s / 必中)")]
     [SerializeField] private float pursuitDashSpeed = 25f;        // 追擊衝刺速度 25 unit/s
@@ -181,7 +187,15 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsExpandingDeploy => isExpandingDeploy;
     public bool IsControllingPartner => isControllingPartner;
     public bool IsPursuitDashing => isPursuitDashing;
+    public bool IsOvercharged => isOvercharged;
     public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
+
+    /// <summary>
+    /// 諾拉是否處於攻擊模式（放出／部署在場且正在攻擊、追擊衝刺或索敵追擊中）
+    /// </summary>
+    public bool IsAttackMode => !IsRecalledOrRecalling &&
+        (isAttacking || isPursuitDashing || currentState == PartnerAIState.AttackTarget || currentState == PartnerAIState.ChaseTarget);
+
     public RemembranceConfig ActiveRemembrance => activeRemembrance;
     public PartnerAIState CurrentAIState => currentState;
     public Transform CurrentTarget => currentTarget;
@@ -207,6 +221,184 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private GameControlState lastControlState;
     private readonly List<Transform> expiredExcludeKeys = new List<Transform>();
+
+    public void SetOvercharged(bool overcharged)
+    {
+        isOvercharged = overcharged;
+        if (isOvercharged && !IsRecalledOrRecalling)
+        {
+            Transform nearest = FindNearestEnemyForOvercharge();
+            if (nearest != null)
+            {
+                SetCurrentTarget(nearest);
+                if (isBallFlying || isExpandingDeploy)
+                {
+                    StartOverchargeBallFlightToTarget(nearest);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 供死亡之勾（HookShot）呼叫：若諾拉處於攻擊模式，不會被死亡之勾勾中
+    /// </summary>
+    public bool IsHookBlockedByPartner(GameObject hookTarget = null)
+    {
+        if (hookTarget != null && hookTarget != gameObject && !hookTarget.transform.IsChildOf(transform))
+        {
+            return false;
+        }
+        return IsAttackMode;
+    }
+
+    public static bool IsHalfAirBoss(BossController boss)
+    {
+        if (boss == null) return false;
+
+        string[] boolNames = { "IsHalfAir", "IsMidAir", "IsInAir", "IsAirborne", "isHalfAir", "isMidAir", "isInAir", "isAirborne" };
+        System.Type type = boss.GetType();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        for (int i = 0; i < boolNames.Length; i++)
+        {
+            PropertyInfo prop = type.GetProperty(boolNames[i], flags);
+            if (prop != null && prop.PropertyType == typeof(bool))
+            {
+                if ((bool)prop.GetValue(boss)) return true;
+            }
+
+            FieldInfo field = type.GetField(boolNames[i], flags);
+            if (field != null && field.FieldType == typeof(bool))
+            {
+                if ((bool)field.GetValue(boss)) return true;
+            }
+        }
+
+        DestructibleProp propComp = boss.GetComponent<DestructibleProp>() ?? boss.GetComponentInChildren<DestructibleProp>();
+        if (propComp != null && propComp.PlacementMode == DestructibleProp.PropPlacementMode.HighAir)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool IsHighAirBag(OC_Bag bag, float heightThreshold = 2.5f)
+    {
+        if (bag == null) return false;
+
+        DestructibleProp propComp = bag.GetComponent<DestructibleProp>() ?? bag.GetComponentInParent<DestructibleProp>();
+        if (propComp != null && propComp.PlacementMode == DestructibleProp.PropPlacementMode.HighAir)
+        {
+            return true;
+        }
+
+        string[] boolNames = { "IsHighAir", "isHighAir", "isAirborne", "IsAirborne" };
+        System.Type type = bag.GetType();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        for (int i = 0; i < boolNames.Length; i++)
+        {
+            PropertyInfo prop = type.GetProperty(boolNames[i], flags);
+            if (prop != null && prop.PropertyType == typeof(bool) && (bool)prop.GetValue(bag))
+            {
+                return true;
+            }
+            FieldInfo field = type.GetField(boolNames[i], flags);
+            if (field != null && field.FieldType == typeof(bool) && (bool)field.GetValue(bag))
+            {
+                return true;
+            }
+        }
+
+        return bag.transform.position.y >= heightThreshold;
+    }
+
+    public static bool IsUntargetableCandidate(GameObject obj, float highAirThreshold = 2.5f)
+    {
+        if (obj == null) return true;
+
+        BossController boss = obj.GetComponent<BossController>() ?? obj.GetComponentInParent<BossController>();
+        if (boss != null && IsHalfAirBoss(boss))
+        {
+            return true;
+        }
+
+        OC_Bag bag = obj.GetComponent<OC_Bag>() ?? obj.GetComponentInParent<OC_Bag>();
+        if (bag != null && IsHighAirBag(bag, highAirThreshold))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private Transform FindNearestEnemyForOvercharge()
+    {
+        float searchRadius = Mathf.Max(detectionRadius, overchargeSearchRadius);
+        Collider2D[] hits = enemyLayer.value != 0
+            ? Physics2D.OverlapCircleAll(transform.position, searchRadius, enemyLayer)
+            : FindObjectsByType<Collider2D>();
+
+        Transform nearest = null;
+        float minDist = Mathf.Infinity;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i];
+            if (col == null) continue;
+            if (!IsEnemyOrBossCandidate(col.gameObject)) continue;
+            if (!IsValidPursuitTargetTransform(col.transform)) continue;
+
+            float d = Vector2.Distance(transform.position, col.transform.position);
+            if (d < minDist)
+            {
+                minDist = d;
+                nearest = col.transform;
+            }
+        }
+
+        if (nearest == null)
+        {
+            MinionController[] minions = FindObjectsByType<MinionController>();
+            for (int i = 0; i < minions.Length; i++)
+            {
+                MinionController m = minions[i];
+                if (m == null || !m.IsAlive || IsUntargetableCandidate(m.gameObject, highAirBagHeightThreshold)) continue;
+                float d = Vector2.Distance(transform.position, m.transform.position);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    nearest = m.transform;
+                }
+            }
+        }
+
+        if (nearest == null && IsValidPursuitTargetTransform(bossTransform))
+        {
+            nearest = bossTransform;
+        }
+
+        return nearest;
+    }
+
+    private void StartOverchargeBallFlightToTarget(Transform target)
+    {
+        if (target == null) return;
+        Vector2 dir = (Vector2)target.position - (Vector2)transform.position;
+        if (dir.sqrMagnitude <= 0.0001f) return;
+
+        isExpandingDeploy = false;
+        isBallFlying = true;
+        ballFlyDirection = dir.normalized;
+        currentBallSpeed = defaultBallFlySpeed;
+        ballFlyTimer = Mathf.Max(defaultBallFlyDuration, dir.magnitude / Mathf.Max(1f, currentBallSpeed));
+
+        if (rb != null)
+        {
+            rb.gravityScale = 0f;
+            rb.linearVelocity = ballFlyDirection * currentBallSpeed;
+        }
+    }
 
     private RemembranceConfig GetEffectiveRemembrance()
     {
@@ -526,7 +718,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             }
         }
 
-        // 等待所有尚未命中或銷毀的追蹤屍塊完成追蹤與結算
         while (activeChunks.Count > 0)
         {
             for (int i = activeChunks.Count - 1; i >= 0; i--)
@@ -635,6 +826,17 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         targetPos = transform.position;
 
+        if (isOvercharged)
+        {
+            Transform nearestOverchargeTarget = FindNearestEnemyForOvercharge();
+            if (nearestOverchargeTarget != null)
+            {
+                SetCurrentTarget(nearestOverchargeTarget);
+                targetPos = nearestOverchargeTarget.position;
+                return true;
+            }
+        }
+
         if (IsTargetStillValidForCurrentLock(currentTarget))
         {
             targetPos = currentTarget.position;
@@ -659,7 +861,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (IsTargetExcluded(candidate)) return false;
 
         float dist = Vector2.Distance(transform.position, candidate.position);
-        if (dist > detectionRadius) return false;
+        float maxRadius = isOvercharged ? Mathf.Max(detectionRadius, overchargeSearchRadius) : detectionRadius;
+        if (dist > maxRadius) return false;
 
         bool blocked = Physics2D.Linecast(transform.position, candidate.position, obstacleLayer);
         return !blocked;
@@ -672,7 +875,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (IsTargetExcluded(target)) return false;
 
         float dist = Vector2.Distance(transform.position, target.position);
-        if (dist > detectionRadius) return false;
+        float maxRadius = isOvercharged ? Mathf.Max(detectionRadius, overchargeSearchRadius) : detectionRadius;
+        if (dist > maxRadius) return false;
 
         return true;
     }
@@ -681,10 +885,11 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         Transform bestTarget = null;
         float closestDistance = Mathf.Infinity;
+        float searchRadius = isOvercharged ? Mathf.Max(detectionRadius, overchargeSearchRadius) : detectionRadius;
 
         Collider2D[] candidates = enemyLayer.value != 0
-            ? Physics2D.OverlapCircleAll(transform.position, detectionRadius, enemyLayer)
-            : Physics2D.OverlapCircleAll(transform.position, detectionRadius);
+            ? Physics2D.OverlapCircleAll(transform.position, searchRadius, enemyLayer)
+            : Physics2D.OverlapCircleAll(transform.position, searchRadius);
 
         foreach (var col in candidates)
         {
@@ -815,10 +1020,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 供 PlayerController.ApplyHit 在確認裝備 NM_Parry 且處於收回格擋視窗內時呼叫；
-    /// 同一次收回最多僅觸發一次追擊。
-    /// </summary>
     public bool TryTriggerRecallParryCounterOnce(GameObject attacker)
     {
         if (!HasEquippedParryRemembrance || !IsRecallParryWindowActive)
@@ -952,6 +1153,18 @@ public class PartnerController : MonoBehaviour, IDamageable
 
             if (isBallFlying)
             {
+                if (isOvercharged)
+                {
+                    Transform nearest = FindNearestEnemyForOvercharge();
+                    if (nearest != null)
+                    {
+                        Vector2 dir = (Vector2)nearest.position - (Vector2)transform.position;
+                        if (dir.sqrMagnitude > 0.0001f)
+                        {
+                            ballFlyDirection = dir.normalized;
+                        }
+                    }
+                }
                 HandleBallFlightUpdate();
                 lastControlState = switchManager.currentState;
                 return;
@@ -1100,7 +1313,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             Transform candidate = pair.Key;
             float expireTime = pair.Value;
 
-            if (candidate == null || !candidate.gameObject.activeInHierarchy || Time.time >= expireTime)
+            if (candidate == null || !candidate.gameObject.activeInHierarchy || Time.time >= expireTime || IsUntargetableCandidate(candidate.gameObject, highAirBagHeightThreshold))
             {
                 expiredExcludeKeys.Add(candidate);
                 continue;
@@ -1286,6 +1499,18 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private void SearchAndSelectTarget()
     {
+        if (isOvercharged)
+        {
+            Transform nearestOvercharge = FindNearestEnemyForOvercharge();
+            if (nearestOvercharge != null)
+            {
+                SetCurrentTarget(nearestOvercharge);
+                float dist = Vector2.Distance(transform.position, currentTarget.position);
+                currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+                return;
+            }
+        }
+
         if (IsTargetStillValidForCurrentLock(currentTarget))
         {
             float dist = Vector2.Distance(transform.position, currentTarget.position);
@@ -1310,8 +1535,10 @@ public class PartnerController : MonoBehaviour, IDamageable
     private bool IsEnemyOrBossCandidate(GameObject obj)
     {
         if (obj == null) return false;
+        if (IsUntargetableCandidate(obj, highAirBagHeightThreshold)) return false;
+
         if (obj.CompareTag("Enemy") || obj.CompareTag("Boss")) return true;
-        return obj.GetComponentInParent<BossController>() != null;
+        return obj.GetComponentInParent<BossController>() != null || obj.GetComponentInParent<MinionController>() != null;
     }
 
     private bool IsValidPursuitTargetTransform(Transform target)
@@ -1321,8 +1548,20 @@ public class PartnerController : MonoBehaviour, IDamageable
             return false;
         }
 
+        // 追擊略過半空老卡爾與高空屍袋
+        if (IsUntargetableCandidate(target.gameObject, highAirBagHeightThreshold))
+        {
+            return false;
+        }
+
         BossController boss = target.GetComponent<BossController>() ?? target.GetComponentInParent<BossController>();
         if (boss != null && boss.CurrentHealth <= 0f)
+        {
+            return false;
+        }
+
+        MinionController minion = target.GetComponent<MinionController>() ?? target.GetComponentInParent<MinionController>();
+        if (minion != null && !minion.IsAlive)
         {
             return false;
         }
@@ -1481,9 +1720,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
     }
 
-    /// <summary>
-    /// 4.3 追擊觸發：鎖定事件中被命中的敵人與觸發來源；防禦模式格擋反擊直接結算不位移
-    /// </summary>
     public void TriggerCoopAttack(GameObject hitTarget, PursuitTriggerSource source)
     {
         if (hitTarget == null || !IsValidPursuitTargetTransform(hitTarget.transform))
@@ -1908,9 +2144,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     }
 }
 
-/// <summary>
-/// 06 屠夫追蹤屍塊元件：追蹤目標並在命中時造成單顆 60 傷
-/// </summary>
 public class HomingCorpseChunk : MonoBehaviour
 {
     private Transform target;
@@ -1918,7 +2151,7 @@ public class HomingCorpseChunk : MonoBehaviour
     private float speed = 18f;
     private float turnSpeed = 540f;
     private float damage = 60f;
-    private float poiseDamage = 32f; // 60 / 1.875 = 32
+    private float poiseDamage = 32f;
     private GameObject owner;
     private LayerMask enemyLayer;
     private float lifeTimer = 4f;
@@ -1956,7 +2189,7 @@ public class HomingCorpseChunk : MonoBehaviour
             return;
         }
 
-        if (target != null && target.gameObject.activeInHierarchy)
+        if (target != null && target.gameObject.activeInHierarchy && !PartnerController.IsUntargetableCandidate(target.gameObject))
         {
             Vector2 desired = ((Vector2)target.position - (Vector2)transform.position).normalized;
             if (desired.sqrMagnitude > 0.001f)
@@ -1980,9 +2213,12 @@ public class HomingCorpseChunk : MonoBehaviour
         if (hasHit || other == null) return;
         if (owner != null && (other.gameObject == owner || other.transform.IsChildOf(owner.transform))) return;
         if (other.CompareTag("Player")) return;
+        if (PartnerController.IsUntargetableCandidate(other.gameObject)) return;
 
         bool isEnemy = enemyLayer.value != 0 && ((enemyLayer.value & (1 << other.gameObject.layer)) != 0);
-        if (isEnemy || other.CompareTag("Enemy") || other.CompareTag("Boss") || other.GetComponentInParent<BossController>() != null)
+        if (isEnemy || other.CompareTag("Enemy") || other.CompareTag("Boss")
+            || other.GetComponentInParent<BossController>() != null
+            || other.GetComponentInParent<MinionController>() != null)
         {
             HitTarget(other.gameObject);
         }
