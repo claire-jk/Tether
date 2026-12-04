@@ -58,7 +58,7 @@ namespace Tether.Boss
             if (boss.ProjectilePrefab != null)
             {
                 string prefabBaseName = boss.ProjectilePrefab.name;
-                MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
+                MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
                 for (int i = 0; i < allBehaviours.Length; i++)
                 {
                     MonoBehaviour mb = allBehaviours[i];

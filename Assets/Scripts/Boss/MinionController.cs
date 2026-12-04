@@ -327,6 +327,12 @@ namespace Tether.Boss
                 Destroy(vfx, 1.5f);
             }
 
+            DevToolsGMAndCsvLogger.Instance?.LogMinionDied(
+                minionName: gameObject.name,
+                cause: reason,
+                detail: $"Pos=({transform.position.x:F2},{transform.position.y:F2})"
+            );
+
             Debug.Log($"<color=red>[Minion] {name} 死亡！原因：{reason}</color>");
             Destroy(gameObject);
         }

@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
+using Tether.Boss;
 using Tether.Player;
 using UnityEngine;
 
@@ -20,6 +23,23 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [Header("05 機制物件 GM 生成設定")]
     [SerializeField] private DestructibleProp destructiblePropPrefab;
     [SerializeField] private float cursorInspectRadius = 1.2f;
+
+    [Header("06 Boss 專用 GM 設定")]
+    [SerializeField] private BossController bossController;
+    [SerializeField] private OC_Bag gmCorpseBagPrefab;
+    [SerializeField] private MinionController gmMinionPrefab;
+    [SerializeField] private float gmTargetPoiseValue = 100f;
+    [SerializeField] private float gmTargetHpValue = 500f;
+    [SerializeField]
+    private string[] gmBossSkillNames =
+    {
+        "Angry_Slam",
+        "Angry_Barrage",
+        "DeathHook",
+        "WorkshopCorpseDisposal",
+        "WholesaleCorpse",
+        "Duck2"
+    };
 
     [Header("GM 快捷鍵與面板設定（僅 Editor / Development Build 生效）")]
     [SerializeField] private KeyCode toggleGmPanelKey = KeyCode.BackQuote; // ` / ~ 鍵
@@ -54,7 +74,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private float baseFixedDeltaTime = 0.02f;
     private Vector2 inputLogScrollPos = Vector2.zero;
     private Vector2 gmMainScrollPos = Vector2.zero;
-    private Rect gmPanelRect = new Rect(20f, 20f, 470f, 740f);
+    private Rect gmPanelRect = new Rect(20f, 20f, 490f, 760f);
 
     private bool isBossBattleActive = false;
     private string currentBossId = "FreeRoam";
@@ -70,6 +90,328 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [Header("06 清單解鎖 GM 操作")]
     [SerializeField] private InventoryData gmTargetInventory;
     [SerializeField] private RemembranceConfig gmParryRemembrance;
+
+    private int gmSelectedSkillIndex = 0;
+    private string gmTimelineSummaryCache = "尚未查詢時間軸";
+
+    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise)
+    {
+        LogEvent("06_Boss", "FormChanged", $"From={fromForm},To={toForm},IsPhase2={isPhase2},Hp={hp:F0}/{maxHp:F0},Poise={poise:F0}/{maxPoise:F0}");
+    }
+
+    public void LogBossPhaseChanged(string fromPhase, string toPhase, float hp, float maxHp, string triggerReason)
+    {
+        LogEvent("06_Boss", "PhaseChanged", $"From={fromPhase},To={toPhase},Hp={hp:F0}/{maxHp:F0},Reason={triggerReason}");
+    }
+
+    public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2)
+    {
+        LogEvent("06_Boss", "TimelineAdvanced", $"Milestone={milestone},ElapsedSec={elapsedSec:F2},Form={evaluatedForm},IsPhase2={isPhase2}");
+    }
+
+    public void LogBossAngrySkill(string skillName, string phase, bool interruptedByBreakdown, string detail = "")
+    {
+        string extra = string.IsNullOrWhiteSpace(detail) ? string.Empty : $",{detail}";
+        LogEvent("06_Boss", "AngrySkill", $"Skill={skillName},Phase={phase},InterruptedByBreakdown={interruptedByBreakdown}{extra}");
+    }
+
+    public void LogHybridMechanicResult(string mechanicName, string outcome, float value = 0f, string detail = "")
+    {
+        string extra = string.IsNullOrWhiteSpace(detail) ? string.Empty : $",{detail}";
+        LogEvent("06_Boss", "HybridMechanicResult", $"Mechanic={mechanicName},Result={outcome},Value={value:F2}{extra}");
+    }
+
+    public void LogMinionDied(string minionName, string cause = "", string detail = "")
+    {
+        string causePart = string.IsNullOrWhiteSpace(cause) ? string.Empty : $",Cause={cause}";
+        string extra = string.IsNullOrWhiteSpace(detail) ? string.Empty : $",{detail}";
+        LogEvent("06_Boss", "MinionDied", $"Minion={minionName}{causePart}{extra}");
+    }
+
+    public void LogCorpseBagEnded(string bagId, string endReason, int remainingBags = -1, float damageDealt = 0f)
+    {
+        string remPart = remainingBags >= 0 ? $",RemainingBags={remainingBags}" : string.Empty;
+        LogEvent("06_Boss", "CorpseBagEnded", $"BagId={bagId},Reason={endReason}{remPart},Damage={damageDealt:F1}");
+    }
+
+    public void LogDeathHook(string phaseOrAction, string targetName = "", bool hit = false, float damage = 0f, string detail = "")
+    {
+        string targetPart = string.IsNullOrWhiteSpace(targetName) ? string.Empty : $",Target={targetName}";
+        string extra = string.IsNullOrWhiteSpace(detail) ? string.Empty : $",{detail}";
+        LogEvent("06_Boss", "DeathHook", $"Action={phaseOrAction}{targetPart},Hit={hit},Damage={damage:F1}{extra}");
+    }
+
+    private BossController ResolveBossController()
+    {
+        if (bossController == null)
+        {
+            bossController = FindAnyObjectByType<BossController>();
+        }
+        return bossController;
+    }
+
+    public void GM_JumpToBossForm(BossFormType targetForm)
+    {
+        BossController boss = ResolveBossController();
+        if (boss == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到 BossController，無法跳轉型態！</color>");
+            return;
+        }
+
+        boss.GM_JumpToForm(targetForm);
+        LogEvent("06_Boss_GM", "JumpToForm", $"TargetForm={targetForm}");
+        LogInput($"Boss Form -> {targetForm}");
+    }
+
+    public void GM_SetBossPoise(float poiseValue)
+    {
+        BossController boss = ResolveBossController();
+        if (boss == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到 BossController，無法設定韌性！</color>");
+            return;
+        }
+
+        boss.GM_SetPoise(poiseValue);
+        LogEvent("06_Boss_GM", "SetPoise", $"Poise={poiseValue:F1}");
+        LogInput($"Boss Poise -> {poiseValue:F1}");
+    }
+
+    public void GM_SetBossHp(float hpValue)
+    {
+        BossController boss = ResolveBossController();
+        if (boss == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到 BossController，無法設定血量！</color>");
+            return;
+        }
+
+        boss.GM_SetHealth(hpValue);
+        LogEvent("06_Boss_GM", "SetHp", $"Hp={hpValue:F1}");
+        LogInput($"Boss HP -> {hpValue:F1}");
+    }
+
+    public string GM_ShowBossTimeline()
+    {
+        BossController boss = ResolveBossController();
+        if (boss == null)
+        {
+            gmTimelineSummaryCache = "找不到 BossController";
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到 BossController，無法顯示時間軸！</color>");
+            return gmTimelineSummaryCache;
+        }
+
+        gmTimelineSummaryCache = boss.GM_GetTimelineSummary();
+        LogEvent("06_Boss_GM", "ShowTimeline", gmTimelineSummaryCache);
+        LogInput($"Timeline -> {gmTimelineSummaryCache}");
+        Debug.Log($"<color=cyan>[06_Boss_GM][Timeline] {gmTimelineSummaryCache}</color>");
+        return gmTimelineSummaryCache;
+    }
+
+    public void GM_CastBossSkill(string skillName)
+    {
+        if (string.IsNullOrWhiteSpace(skillName)) return;
+
+        BossController boss = ResolveBossController();
+        bool triggered = false;
+
+        if (boss != null)
+        {
+            triggered = TryInvokeAnyMethod(
+                boss,
+                new[] { "CastSkillByName", "TriggerSkill", "ExecuteSkill", "ForceCastSkill", "CastAngrySkill" },
+                new object[] { skillName }
+            );
+        }
+
+        if (!triggered && skillName.IndexOf("Workshop", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            MX_WorkshopCorpseDisposal disposal = FindAnyObjectByType<MX_WorkshopCorpseDisposal>();
+            if (disposal != null)
+            {
+                disposal.StartCorpseDisposal();
+                triggered = true;
+            }
+        }
+
+        if (!triggered && skillName.IndexOf("Wholesale", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            MX_WholesaleCorpse wholesale = FindAnyObjectByType<MX_WholesaleCorpse>();
+            if (wholesale != null)
+            {
+                wholesale.StartWholesaleSettlement();
+                triggered = true;
+            }
+        }
+
+        if (!triggered && skillName.IndexOf("Duck2", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            MX_Duck2 duck2 = FindAnyObjectByType<MX_Duck2>();
+            if (duck2 != null)
+            {
+                duck2.StartDuck2();
+                triggered = true;
+            }
+        }
+
+        LogEvent("06_Boss_GM", "CastSkill", $"Skill={skillName},Triggered={triggered}");
+        LogInput($"Cast Skill -> {skillName} ({(triggered ? "OK" : "Fallback/NotFound")})");
+        Debug.Log($"<color=magenta>[06_Boss_GM] 施放招式 {skillName}：{(triggered ? "已觸發" : "未找到對應方法或機制")}</color>");
+    }
+
+    public OC_Bag GM_SpawnCorpseBagAtCursor()
+    {
+        Vector2? cursorWorld = TryGetCursorWorld2D();
+        if (!cursorWorld.HasValue)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到主相機 Camera.main，無法生成屍袋！</color>");
+            return null;
+        }
+
+        Vector3 spawnPos = new Vector3(cursorWorld.Value.x, cursorWorld.Value.y, 0f);
+        OC_Bag spawnedBag;
+
+        if (gmCorpseBagPrefab != null)
+        {
+            spawnedBag = Instantiate(gmCorpseBagPrefab, spawnPos, Quaternion.identity);
+            spawnedBag.name = $"{gmCorpseBagPrefab.name}_GM";
+        }
+        else
+        {
+            GameObject bagObj = new GameObject("GM_CorpseBag");
+            bagObj.transform.position = spawnPos;
+
+            SpriteRenderer sr = bagObj.AddComponent<SpriteRenderer>();
+            sr.color = new Color(0.65f, 0.25f, 0.35f, 0.95f);
+            bagObj.transform.localScale = new Vector3(0.9f, 0.9f, 1f);
+
+            CircleCollider2D col = bagObj.AddComponent<CircleCollider2D>();
+            col.radius = 0.5f;
+
+            spawnedBag = bagObj.AddComponent<OC_Bag>();
+        }
+
+        LogEvent("06_Boss_GM", "SpawnCorpseBagAtCursor", $"Name={spawnedBag.name},Pos=({spawnPos.x:F2},{spawnPos.y:F2})");
+        LogInput($"Spawn Bag @ ({spawnPos.x:F1},{spawnPos.y:F1})");
+        Debug.Log($"<color=magenta>[06_Boss_GM] 已於游標 ({spawnPos.x:F2}, {spawnPos.y:F2}) 生成屍袋 {spawnedBag.name}</color>");
+        return spawnedBag;
+    }
+
+    public MinionController GM_SpawnMinionAtCursor()
+    {
+        Vector2? cursorWorld = TryGetCursorWorld2D();
+        if (!cursorWorld.HasValue)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到主相機 Camera.main，無法生成小怪！</color>");
+            return null;
+        }
+
+        Vector3 spawnPos = new Vector3(cursorWorld.Value.x, cursorWorld.Value.y, 0f);
+        MinionController spawnedMinion;
+
+        if (gmMinionPrefab != null)
+        {
+            spawnedMinion = Instantiate(gmMinionPrefab, spawnPos, Quaternion.identity);
+            spawnedMinion.name = $"{gmMinionPrefab.name}_GM";
+        }
+        else
+        {
+            GameObject minionObj = new GameObject("GM_Minion");
+            minionObj.transform.position = spawnPos;
+
+            SpriteRenderer sr = minionObj.AddComponent<SpriteRenderer>();
+            sr.color = new Color(1f, 0.45f, 0.35f, 0.95f);
+            minionObj.transform.localScale = new Vector3(0.9f, 1.2f, 1f);
+
+            BoxCollider2D col = minionObj.AddComponent<BoxCollider2D>();
+            col.size = new Vector2(0.8f, 1.1f);
+
+            spawnedMinion = minionObj.AddComponent<MinionController>();
+        }
+
+        LogEvent("06_Boss_GM", "SpawnMinionAtCursor", $"Name={spawnedMinion.name},Pos=({spawnPos.x:F2},{spawnPos.y:F2})");
+        LogInput($"Spawn Minion @ ({spawnPos.x:F1},{spawnPos.y:F1})");
+        Debug.Log($"<color=magenta>[06_Boss_GM] 已於游標 ({spawnPos.x:F2}, {spawnPos.y:F2}) 生成小怪 {spawnedMinion.name}</color>");
+        return spawnedMinion;
+    }
+
+    private static bool TryInvokeAnyMethod(object target, string[] methodNames, object[] args)
+    {
+        if (target == null || methodNames == null) return false;
+        Type type = target.GetType();
+        BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        for (int i = 0; i < methodNames.Length; i++)
+        {
+            MethodInfo method = type.GetMethod(methodNames[i], flags);
+            if (method != null && method.GetParameters().Length == args.Length)
+            {
+                method.Invoke(target, args);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string TryInvokeStringMethod(object target, string[] methodNames)
+    {
+        if (target == null || methodNames == null) return null;
+        Type type = target.GetType();
+        BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        for (int i = 0; i < methodNames.Length; i++)
+        {
+            MethodInfo method = type.GetMethod(methodNames[i], flags, null, Type.EmptyTypes, null);
+            if (method != null && method.ReturnType == typeof(string))
+            {
+                return method.Invoke(target, null) as string;
+            }
+        }
+        return null;
+    }
+
+    private static object TryGetMemberValue(object target, string[] memberNames)
+    {
+        if (target == null || memberNames == null) return null;
+        Type type = target.GetType();
+        BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        for (int i = 0; i < memberNames.Length; i++)
+        {
+            PropertyInfo prop = type.GetProperty(memberNames[i], flags);
+            if (prop != null && prop.CanRead) return prop.GetValue(target);
+
+            FieldInfo field = type.GetField(memberNames[i], flags);
+            if (field != null) return field.GetValue(target);
+        }
+        return null;
+    }
+
+    private static bool TrySetMemberValue(object target, string[] memberNames, object value)
+    {
+        if (target == null || memberNames == null) return false;
+        Type type = target.GetType();
+        BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        for (int i = 0; i < memberNames.Length; i++)
+        {
+            PropertyInfo prop = type.GetProperty(memberNames[i], flags);
+            if (prop != null && prop.CanWrite && prop.PropertyType.IsInstanceOfType(value))
+            {
+                prop.SetValue(target, value);
+                return true;
+            }
+
+            FieldInfo field = type.GetField(memberNames[i], flags);
+            if (field != null && field.FieldType.IsInstanceOfType(value))
+            {
+                field.SetValue(target, value);
+                return true;
+            }
+        }
+        return false;
+    }
 
     private InventoryData ResolveTargetInventory()
     {
@@ -169,6 +511,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         if (switchManager == null) switchManager = FindAnyObjectByType<SwitchManager>();
         if (healthSystem == null) healthSystem = FindAnyObjectByType<HealthSystem>();
         if (activeDummy == null) activeDummy = FindAnyObjectByType<GMTargetDummy>();
+        if (bossController == null) bossController = FindAnyObjectByType<BossController>();
 
         ResetBattleBuffer("FreeRoam", startNow: false);
         LogEvent("System", "Init", "DevToolsGMAndCsvLogger initialized (per-boss-battle CSV mode)");
@@ -885,6 +1228,61 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         gmMainScrollPos = GUILayout.BeginScrollView(gmMainScrollPos);
         GUILayout.BeginVertical();
 
+        // 06 Boss 專用 GM 指令
+        GUILayout.Label("06 Boss 專用 GM 指令");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("型態:Calm")) GM_JumpToBossForm(BossFormType.Calm);
+        if (GUILayout.Button("型態:Berserk")) GM_JumpToBossForm(BossFormType.Berserk);
+        if (GUILayout.Button("型態:Angry")) GM_JumpToBossForm(BossFormType.Angry);
+        if (GUILayout.Button("型態:Breakdown")) GM_JumpToBossForm(BossFormType.Breakdown);
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("設定韌性:", GUILayout.Width(65f));
+        if (float.TryParse(GUILayout.TextField(gmTargetPoiseValue.ToString("0.#"), GUILayout.Width(60f)), out float parsedPoise))
+        {
+            gmTargetPoiseValue = parsedPoise;
+        }
+        if (GUILayout.Button("套用韌性")) GM_SetBossPoise(gmTargetPoiseValue);
+
+        GUILayout.Label("血量:", GUILayout.Width(40f));
+        if (float.TryParse(GUILayout.TextField(gmTargetHpValue.ToString("0.#"), GUILayout.Width(65f)), out float parsedHp))
+        {
+            gmTargetHpValue = parsedHp;
+        }
+        if (GUILayout.Button("套用血量")) GM_SetBossHp(gmTargetHpValue);
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("顯示時間軸")) GM_ShowBossTimeline();
+        if (GUILayout.Button("游標生屍袋")) GM_SpawnCorpseBagAtCursor();
+        if (GUILayout.Button("游標生小怪")) GM_SpawnMinionAtCursor();
+        GUILayout.EndHorizontal();
+
+        if (gmBossSkillNames != null && gmBossSkillNames.Length > 0)
+        {
+            gmSelectedSkillIndex = Mathf.Clamp(gmSelectedSkillIndex, 0, gmBossSkillNames.Length - 1);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("<", GUILayout.Width(28f)))
+            {
+                gmSelectedSkillIndex = (gmSelectedSkillIndex - 1 + gmBossSkillNames.Length) % gmBossSkillNames.Length;
+            }
+            if (GUILayout.Button(">", GUILayout.Width(28f)))
+            {
+                gmSelectedSkillIndex = (gmSelectedSkillIndex + 1) % gmBossSkillNames.Length;
+            }
+            string currentSkill = gmBossSkillNames[gmSelectedSkillIndex];
+            if (GUILayout.Button($"單獨施放招式：{currentSkill}"))
+            {
+                GM_CastBossSkill(currentSkill);
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        GUILayout.Label($"時間軸狀態：{gmTimelineSummaryCache}");
+
+        GUILayout.Space(6f);
+
         // 02 模式與切換冷卻狀態顯示
         GUILayout.Label($"目前模式：{GetCurrentModeSummary()}");
         GUILayout.BeginHorizontal();
@@ -1130,5 +1528,20 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public void LogInput(string message) { }
     public void LogEvent(string category, string eventName, string detail) { }
     public string ExportCsvLog() => string.Empty;
+    public void GM_JumpToBossForm(BossFormType targetForm) { }
+    public void GM_SetBossPoise(float poiseValue) { }
+    public void GM_SetBossHp(float hpValue) { }
+    public string GM_ShowBossTimeline() => string.Empty;
+    public void GM_CastBossSkill(string skillName) { }
+    public OC_Bag GM_SpawnCorpseBagAtCursor() => null;
+    public MinionController GM_SpawnMinionAtCursor() => null;
+    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise) { }
+    public void LogBossPhaseChanged(string fromPhase, string toPhase, float hp, float maxHp, string triggerReason) { }
+    public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2) { }
+    public void LogBossAngrySkill(string skillName, string phase, bool interruptedByBreakdown, string detail = "") { }
+    public void LogHybridMechanicResult(string mechanicName, string outcome, float value = 0f, string detail = "") { }
+    public void LogMinionDied(string minionName, string cause = "", string detail = "") { }
+    public void LogCorpseBagEnded(string bagId, string endReason, int remainingBags = -1, float damageDealt = 0f) { }
+    public void LogDeathHook(string phaseOrAction, string targetName = "", bool hit = false, float damage = 0f, string detail = "") { }
 #endif
 }

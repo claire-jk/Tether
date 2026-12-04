@@ -1,3 +1,4 @@
+using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,20 +19,26 @@ namespace Tether.Boss
         [SerializeField] private CanvasGroup panelCanvasGroup;
 
         [Header("顯示設定")]
+        [SerializeField] private string bossDisplayName = "";
         [SerializeField] private string fallbackBossName = "BOSS";
         [SerializeField] private bool hideWhenNoBoss = false;
 
         [Header("4 型態顏色設定")]
-        [SerializeField] private Color calmColor = new Color(0.5f, 0f, 0f);           // Calm
-        [SerializeField] private Color berserkColor = new Color(0.1f, 0.2f, 0.5f);    // Berserk
-        [SerializeField] private Color angryColor = new Color(1f, 0.1f, 0.1f);        // Angry
-        [SerializeField] private Color breakdownColor = new Color(0.5f, 0.5f, 0.5f);  // Breakdown
+        [SerializeField] private Color calmColor = new Color(0.5f, 0f, 0f);           // Calm（平靜暗紅）
+        [SerializeField] private Color berserkColor = new Color(0.1f, 0.2f, 0.5f);    // Berserk（狂暴藍黑）
+        [SerializeField] private Color angryColor = new Color(1f, 0.1f, 0.1f);        // Angry（憤怒亮紅）
+        [SerializeField] private Color breakdownColor = new Color(0.5f, 0.5f, 0.5f);  // Breakdown（爆條灰）
 
         private void Awake()
         {
             if (bossController == null)
             {
                 bossController = FindAnyObjectByType<BossController>();
+            }
+
+            if (angerFillImage == null && angerSlider != null && angerSlider.fillRect != null)
+            {
+                angerFillImage = angerSlider.fillRect.GetComponent<Image>();
             }
         }
 
@@ -101,11 +108,7 @@ namespace Tether.Boss
 
         private void RefreshBossName()
         {
-            string displayName = fallbackBossName;
-            if (bossController != null && !string.IsNullOrWhiteSpace(bossController.gameObject.name))
-            {
-                displayName = bossController.gameObject.name;
-            }
+            string displayName = ResolveBossDisplayName();
 
             if (bossNameTextTMP != null)
             {
@@ -115,6 +118,53 @@ namespace Tether.Boss
             {
                 bossNameTextLegacy.text = displayName;
             }
+        }
+
+        private string ResolveBossDisplayName()
+        {
+            // 1. 優先讀取 BossController 上的 bossDisplayName / BossDisplayName（若存在）
+            if (bossController != null)
+            {
+                string fromController = TryGetDisplayNameFromController(bossController);
+                if (!string.IsNullOrWhiteSpace(fromController))
+                {
+                    return fromController;
+                }
+            }
+
+            // 2. 其次讀取 BossUIController Inspector 上設定的 bossDisplayName
+            if (!string.IsNullOrWhiteSpace(bossDisplayName))
+            {
+                return bossDisplayName;
+            }
+
+            // 3. 最後才退回物件名稱或預設值
+            if (bossController != null && !string.IsNullOrWhiteSpace(bossController.gameObject.name))
+            {
+                return bossController.gameObject.name;
+            }
+
+            return fallbackBossName;
+        }
+
+        private static string TryGetDisplayNameFromController(BossController boss)
+        {
+            var type = boss.GetType();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+            var prop = type.GetProperty("BossDisplayName", flags) ?? type.GetProperty("bossDisplayName", flags);
+            if (prop != null && prop.PropertyType == typeof(string))
+            {
+                return prop.GetValue(boss) as string;
+            }
+
+            var field = type.GetField("bossDisplayName", flags) ?? type.GetField("BossDisplayName", flags);
+            if (field != null && field.FieldType == typeof(string))
+            {
+                return field.GetValue(boss) as string;
+            }
+
+            return null;
         }
 
         private void SyncCurrentState()

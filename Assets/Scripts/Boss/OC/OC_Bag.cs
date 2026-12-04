@@ -122,8 +122,14 @@ namespace Tether.Boss
                 Destroy(vfx, 2.0f);
             }
 
+            float blastDamage = radialDamage;
+            string endReason = "FuseDetonated_Radial";
+
             if (explosionShape == ExplosionShape.StraightBeam)
             {
+                blastDamage = beamDamage;
+                endReason = "FuseDetonated_StraightBeam";
+
                 Vector2 dir = beamDirection.sqrMagnitude > 0.0001f ? beamDirection.normalized : Vector2.right;
                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
                 Vector2 center = (Vector2)transform.position + dir * (beamLength * 0.5f);
@@ -137,6 +143,13 @@ namespace Tether.Boss
                 ApplyBlastDamage(hits, radialDamage, Vector2.zero);
                 Debug.Log($"<color=red>[OC_Bag] 半徑 {radialRadius} 爆炸完成！傷害 {radialDamage}</color>");
             }
+
+            DevToolsGMAndCsvLogger.Instance?.LogCorpseBagEnded(
+                bagId: gameObject.name,
+                endReason: endReason,
+                remainingBags: -1,
+                damageDealt: blastDamage
+            );
 
             Destroy(gameObject);
         }
