@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -11,11 +10,11 @@ namespace Tether.Boss
         public enum BerserkMilestone
         {
             None = 0,
-            M1_PlatformAndBags = 1,
-            M2_SpawnMinions = 2,
-            M3_TripleSaw = 3,
-            M4_SweepObstacle = 4,
-            M5_SecondBagsWave = 5,
+            M1_PlatformRaise = 1,
+            M2_MinionsAndBagsDrop = 2,
+            M3_CarlMidAir = 3,
+            M4_TripleSaw = 4,
+            M5_PlatformAndObstacle = 5,
             M6_ArenaEndReentry = 6
         }
 
@@ -27,29 +26,44 @@ namespace Tether.Boss
             public BerserkMilestone targetMilestone;
         }
 
+        private static readonly float[] MilestoneBaseTimes =
+        {
+            0f,     // None
+            0f,     // M1: 平台升起／演出起點
+            1.5f,   // M2: 小怪 + 屍袋降下
+            6.5f,   // M3: 老卡爾降到半空
+            13.0f,  // M4: 圓鋸三連（門檻 900）
+            21.7f,  // M5: 平台上升 + 障礙物（門檻 750）
+            26.7f   // M6: 盡頭出場（門檻 600）
+        };
+
         [Header("核心引用")]
         [SerializeField] private BossController bossController;
+        [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
-        [SerializeField] private Transform[] berserkPlatforms;      // 狂暴升降平台
+        [SerializeField] private Transform[] berserkPlatforms;      // 狂暴升降平台（請於 SampleScene 放入平台物件）
         [SerializeField] private float platformRaiseOffsetY = 3.5f;   // 平台升起高度差
         [SerializeField] private float platformMoveSpeed = 4.0f;
 
-        [Header("老卡爾半空與 M6 場地盡頭出場設定")]
+        [Header("老卡爾升出畫面（1.5s）、半空降下（1s）與 M6 盡頭出場")]
         [SerializeField] private float groundReferenceY = 0f;
+        [SerializeField] private float offscreenRiseHeight = 10.0f;   // 站上升出畫面的目標高度
+        [SerializeField] private float carlRiseDuration = 1.5f;       // 老卡爾站上升出畫面耗時 1.5s
         [SerializeField] private float halfAirHeight = 7.0f;          // 老卡爾半空高度 7
+        [SerializeField] private float carlMidAirDropDuration = 1.0f; // M3 降到半空耗時 1s
         [SerializeField] private float bossAscendSpeed = 10.0f;
         [SerializeField] private Transform arenaLeftEndPoint;         // 場地左盡頭（M6 出場點）
         [SerializeField] private Transform arenaRightEndPoint;        // 場地右盡頭（M6 出場點）
         [SerializeField] private bool m6SpawnFromRightEnd = true;
 
-        [Header("M1 / M5：屍袋降下（3 個、不重複隨機）")]
+        [Header("M2：屍袋降下（3 個、不重複隨機、降下 1 秒不傷害）")]
         [SerializeField] private GameObject bagPrefab;                // 掛有 OC_Bag + DestructibleProp 的 Prefab
         [SerializeField] private Transform[] bagDropPoints;           // 候選落點（至少 3 個）
         [SerializeField] private int bagsPerWave = 3;
-        [SerializeField] private float highAirMinY = 2.5f;
+        [SerializeField] private float bagDropDuration = 1.0f;
 
-        [Header("M4 屍袋閃爍爆炸設定")]
-        [SerializeField] private float bagFlashDuration = 0.65f;
+        [Header("屍袋閃爍爆炸設定（M4 / 引爆閃爍 0.5 秒）")]
+        [SerializeField] private float bagFlashDuration = 0.5f;
         [SerializeField] private float bagFlashInterval = 0.08f;
 
         [Header("M2：小怪 2 隻（狂暴結束後留場）")]
@@ -57,7 +71,7 @@ namespace Tether.Boss
         [SerializeField] private Transform[] minionSpawnPoints;
         [SerializeField] private int minionSpawnCount = 2;
 
-        [Header("M3：圓鋸三連（總時長 8.7 秒）")]
+        [Header("M4：圓鋸三連（總時長 8.7 秒，基礎時間 13.0s）")]
         [SerializeField] private GameObject sawPrefab;                // 掛有 OC_Saw 的 Prefab
         [SerializeField] private Transform sawSpawnPointLeft;
         [SerializeField] private Transform sawSpawnPointRight;
@@ -65,31 +79,34 @@ namespace Tether.Boss
         [SerializeField] private int sawComboCount = 3;
         [SerializeField] private float sawTotalDuration = 8.7f;       // 圓鋸三連 8.7 秒
 
-        [Header("M4：障礙物（4 秒）")]
+        [Header("M5：平台上升 + 障礙物（4 秒，基礎時間 21.7s）")]
         [SerializeField] private GameObject sweepDebrisPrefab;        // 掛有 OC_SweepDebris 的 Prefab
         [SerializeField] private Transform debrisSpawnPointLeft;
         [SerializeField] private Transform debrisSpawnPointRight;
         [SerializeField] private float obstaclePhaseDuration = 4.0f;  // 障礙物階段 4 秒
 
-        [Header("M1~M6 基礎時間軸間隔設定（秒）")]
-        [SerializeField] private float m1ToM2Delay = 3.0f;
-        [SerializeField] private float m2ToM3Delay = 2.5f;
-        [SerializeField] private float m4ToM5Delay = 3.0f;
-        [SerializeField] private float m5ToM6Delay = 3.5f;
+        [Header("M1~M6 基礎時間軸節點（秒）：0 / 1.5 / 6.5 / 13.0 / 21.7 / 26.7")]
+        [SerializeField] private float m1BaseTime = 0f;
+        [SerializeField] private float m2BaseTime = 1.5f;
+        [SerializeField] private float m3BaseTime = 6.5f;
+        [SerializeField] private float m4BaseTime = 13.0f;
+        [SerializeField] private float m5BaseTime = 21.7f;
+        [SerializeField] private float m6BaseTime = 26.7f;
 
-        [Header("雙軸韌性門檻設定（900 / 750 / 600）")]
+        [Header("雙軸韌性門檻設定（900->M4 / 750->M5 / 600->M6）")]
         [SerializeField] private bool enablePostureAxis = true;
         [SerializeField]
         private PostureThresholdEntry[] postureThresholds = new[]
         {
-            new PostureThresholdEntry { label = "門檻 900 -> M3 圓鋸三連", postureThreshold = 900f, targetMilestone = BerserkMilestone.M3_TripleSaw },
-            new PostureThresholdEntry { label = "門檻 750 -> M4 障礙物掃場", postureThreshold = 750f, targetMilestone = BerserkMilestone.M4_SweepObstacle },
-            new PostureThresholdEntry { label = "門檻 600 -> M5 第二波屍袋", postureThreshold = 600f, targetMilestone = BerserkMilestone.M5_SecondBagsWave }
+            new PostureThresholdEntry { label = "門檻 900 -> M4 圓鋸三連", postureThreshold = 900f, targetMilestone = BerserkMilestone.M4_TripleSaw },
+            new PostureThresholdEntry { label = "門檻 750 -> M5 平台上升+障礙物", postureThreshold = 750f, targetMilestone = BerserkMilestone.M5_PlatformAndObstacle },
+            new PostureThresholdEntry { label = "門檻 600 -> M6 盡頭出場", postureThreshold = 600f, targetMilestone = BerserkMilestone.M6_ArenaEndReentry }
         };
 
         private bool isBerserkActive = false;
         private bool isHalfAir = false;
         private bool hasTriggeredZeroPostureBreak = false;
+        private float timelineElapsed = 0f;
         private BerserkMilestone currentMilestone = BerserkMilestone.None;
 
         private Coroutine mainAxisCoroutine;
@@ -106,6 +123,7 @@ namespace Tether.Boss
         public bool IsHalfAir => isHalfAir;
         public bool IsMidAir => isHalfAir;
         public bool IsBerserkActive => isBerserkActive;
+        public float TimelineElapsed => timelineElapsed;
         public BerserkMilestone CurrentMilestone => currentMilestone;
 
         public event Action<BerserkMilestone> OnMilestoneReached;
@@ -119,6 +137,13 @@ namespace Tether.Boss
             {
                 bossController = GetComponent<BossController>() ?? GetComponentInParent<BossController>();
             }
+            if (directionResolver == null)
+            {
+                directionResolver = GetComponent<BossDirectionResolver>()
+                    ?? GetComponentInParent<BossDirectionResolver>()
+                    ?? (bossController != null ? bossController.GetComponent<BossDirectionResolver>() : null)
+                    ?? FindAnyObjectByType<BossDirectionResolver>();
+            }
             if (bossTransform == null)
             {
                 bossTransform = bossController != null ? bossController.transform : transform;
@@ -130,6 +155,8 @@ namespace Tether.Boss
         private void Update()
         {
             if (!isBerserkActive) return;
+
+            timelineElapsed += Time.deltaTime;
 
             if (!TryGetCurrentPosture(out float currentPosture))
             {
@@ -172,8 +199,39 @@ namespace Tether.Boss
             if (selectedIndex >= 0)
             {
                 BerserkMilestone target = postureThresholds[selectedIndex].targetMilestone;
-                Debug.Log($"<color=orange>[BossBerserkTimeline] 韌性 {currentPosture:F0} 觸發門檻（取最低 {lowestThreshold:F0}）-> 推進至 {target}</color>");
+                Debug.Log($"<color=orange>[BossBerserkTimeline] 韌性 {currentPosture:F0} 觸發門檻（取最低 {lowestThreshold:F0}）-> 推進至 {target}（同步基礎時間 {GetMilestoneBaseTime(target):F1}s）</color>");
                 JumpToMilestone(target);
+            }
+        }
+
+        private float GetMilestoneBaseTime(BerserkMilestone milestone)
+        {
+            return milestone switch
+            {
+                BerserkMilestone.M1_PlatformRaise => m1BaseTime,
+                BerserkMilestone.M2_MinionsAndBagsDrop => m2BaseTime,
+                BerserkMilestone.M3_CarlMidAir => m3BaseTime,
+                BerserkMilestone.M4_TripleSaw => m4BaseTime,
+                BerserkMilestone.M5_PlatformAndObstacle => m5BaseTime,
+                BerserkMilestone.M6_ArenaEndReentry => m6BaseTime,
+                _ => MilestoneBaseTimes[Mathf.Clamp((int)milestone, 0, MilestoneBaseTimes.Length - 1)]
+            };
+        }
+
+        private void SyncTimelineToBaseTime(BerserkMilestone milestone)
+        {
+            float targetBaseTime = GetMilestoneBaseTime(milestone);
+            if (timelineElapsed < targetBaseTime)
+            {
+                timelineElapsed = targetBaseTime;
+            }
+        }
+
+        private IEnumerator WaitUntilBaseTime(float targetBaseTime)
+        {
+            while (isBerserkActive && timelineElapsed < targetBaseTime)
+            {
+                yield return null;
             }
         }
 
@@ -194,28 +252,28 @@ namespace Tether.Boss
             if (isBerserkActive) return;
 
             StopAllActiveRoutines();
+            CachePlatformInitialPositions();
 
             isBerserkActive = true;
             hasTriggeredZeroPostureBreak = false;
+            timelineElapsed = m1BaseTime;
             currentMilestone = BerserkMilestone.None;
             triggeredThresholdIndices.Clear();
             executedMilestones.Clear();
 
             OnBerserkStarted?.Invoke();
-            Debug.Log("<color=magenta>[BossBerserkTimeline] 進入狂暴階段，啟動雙軸時間軸（時間軸 × 韌性門檻）！</color>");
+            Debug.Log("<color=magenta>[BossBerserkTimeline] 進入狂暴階段，啟動基礎時間軸（0 / 1.5 / 6.5 / 13.0 / 21.7 / 26.7s）× 韌性門檻（900 / 750 / 600）！</color>");
 
-            mainAxisCoroutine = StartCoroutine(RunTimelineFrom(BerserkMilestone.M1_PlatformAndBags));
+            mainAxisCoroutine = StartCoroutine(RunTimelineFrom(BerserkMilestone.M1_PlatformRaise));
         }
 
-        /// <summary>
-        /// 雙軸推進入口：取消未放出的多段招式（已飛行的圓鋸會自然跑完），並從指定節點接續執行。
-        /// </summary>
         public void JumpToMilestone(BerserkMilestone targetMilestone)
         {
             if (!isBerserkActive || targetMilestone == BerserkMilestone.None) return;
             if (targetMilestone <= currentMilestone) return;
 
             CancelPendingMultiHitSkills();
+            SyncTimelineToBaseTime(targetMilestone);
 
             if (mainAxisCoroutine != null)
             {
@@ -246,6 +304,7 @@ namespace Tether.Boss
             }
 
             isBerserkActive = false;
+            timelineElapsed = 0f;
             currentMilestone = BerserkMilestone.None;
             OnBerserkEnded?.Invoke();
             Debug.Log("<color=magenta>[BossBerserkTimeline] 狂暴結束（場上小怪保留不清除）。</color>");
@@ -269,6 +328,7 @@ namespace Tether.Boss
             }
 
             isBerserkActive = false;
+            timelineElapsed = 0f;
             currentMilestone = BerserkMilestone.None;
 
             NotifyBossPoiseBreak();
@@ -280,33 +340,13 @@ namespace Tether.Boss
         {
             if (bossController == null) return;
 
-            string[] candidateMethods =
+            if (bossController is IBossStaggerable staggerable)
             {
-                "BreakPoise",
-                "TriggerPoiseBreak",
-                "OnPoiseBroken",
-                "EnterStagger",
-                "TriggerStagger",
-                "OnStagger"
-            };
-
-            Type bossType = bossController.GetType();
-            for (int i = 0; i < candidateMethods.Length; i++)
-            {
-                MethodInfo method = bossType.GetMethod(
-                    candidateMethods[i],
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    Type.EmptyTypes,
-                    null
-                );
-
-                if (method != null)
-                {
-                    method.Invoke(bossController, null);
-                    return;
-                }
+                staggerable.ApplyStagger(0f);
+                return;
             }
+
+            bossController.GM_JumpToForm(BossFormType.Breakdown);
         }
 
         private bool TryGetCurrentPosture(out float posture)
@@ -314,50 +354,14 @@ namespace Tether.Boss
             posture = 1f;
             if (bossController == null) return false;
 
-            Type bossType = bossController.GetType();
-            string[] memberNames =
+            if (bossController is IPostureProvider postureProvider)
             {
-                "CurrentPosture", "currentPosture",
-                "Posture", "posture",
-                "CurrentPoise", "currentPoise",
-                "Poise", "poise",
-                "CurrentStagger", "currentStagger"
-            };
-
-            for (int i = 0; i < memberNames.Length; i++)
-            {
-                PropertyInfo prop = bossType.GetProperty(
-                    memberNames[i],
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-                );
-                if (prop != null && TryConvertToFloat(prop.GetValue(bossController), out posture))
-                {
-                    return true;
-                }
-
-                FieldInfo field = bossType.GetField(
-                    memberNames[i],
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
-                );
-                if (field != null && TryConvertToFloat(field.GetValue(bossController), out posture))
-                {
-                    return true;
-                }
+                posture = postureProvider.CurrentPosture;
+                return true;
             }
 
-            return false;
-        }
-
-        private static bool TryConvertToFloat(object rawValue, out float value)
-        {
-            value = 0f;
-            if (rawValue == null) return false;
-
-            if (rawValue is float f) { value = f; return true; }
-            if (rawValue is int i) { value = i; return true; }
-            if (rawValue is double d) { value = (float)d; return true; }
-            if (rawValue is long l) { value = l; return true; }
-            return false;
+            posture = bossController.CurrentPoise;
+            return true;
         }
 
         private void CancelPendingMultiHitSkills()
@@ -391,66 +395,77 @@ namespace Tether.Boss
 
         private IEnumerator RunTimelineFrom(BerserkMilestone startMilestone)
         {
-            if (startMilestone <= BerserkMilestone.M1_PlatformAndBags && !executedMilestones.Contains(BerserkMilestone.M1_PlatformAndBags))
+            // M1（0.0s）：平台降下 -> 老卡爾站上升出畫面（1.5s）
+            if (startMilestone <= BerserkMilestone.M1_PlatformRaise && !executedMilestones.Contains(BerserkMilestone.M1_PlatformRaise))
             {
-                executedMilestones.Add(BerserkMilestone.M1_PlatformAndBags);
-                EnterMilestone(BerserkMilestone.M1_PlatformAndBags);
-                MovePlatforms(raise: true);
-                SetHalfAirState(true);
-                MoveBossToHeight(groundReferenceY + halfAirHeight);
-                SpawnUniqueRandomBags(bagsPerWave);
-
-                yield return new WaitForSeconds(m1ToM2Delay);
+                SyncTimelineToBaseTime(BerserkMilestone.M1_PlatformRaise);
+                executedMilestones.Add(BerserkMilestone.M1_PlatformRaise);
+                EnterMilestone(BerserkMilestone.M1_PlatformRaise);
+                MovePlatforms(raise: false);
+                MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, carlRiseDuration);
             }
 
-            if (startMilestone <= BerserkMilestone.M2_SpawnMinions && !executedMilestones.Contains(BerserkMilestone.M2_SpawnMinions))
+            // M2（1.5s）：小怪 + 屍袋降下
+            if (startMilestone <= BerserkMilestone.M2_MinionsAndBagsDrop && !executedMilestones.Contains(BerserkMilestone.M2_MinionsAndBagsDrop))
             {
-                executedMilestones.Add(BerserkMilestone.M2_SpawnMinions);
-                EnterMilestone(BerserkMilestone.M2_SpawnMinions);
+                yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M2_MinionsAndBagsDrop));
+                SyncTimelineToBaseTime(BerserkMilestone.M2_MinionsAndBagsDrop);
+                executedMilestones.Add(BerserkMilestone.M2_MinionsAndBagsDrop);
+                EnterMilestone(BerserkMilestone.M2_MinionsAndBagsDrop);
                 SpawnMinions(minionSpawnCount);
-
-                yield return new WaitForSeconds(m2ToM3Delay);
+                SpawnUniqueRandomBags(bagsPerWave);
             }
 
-            if (startMilestone <= BerserkMilestone.M3_TripleSaw && !executedMilestones.Contains(BerserkMilestone.M3_TripleSaw))
+            // M3（6.5s）：老卡爾降到半空（1s）
+            if (startMilestone <= BerserkMilestone.M3_CarlMidAir && !executedMilestones.Contains(BerserkMilestone.M3_CarlMidAir))
             {
-                executedMilestones.Add(BerserkMilestone.M3_TripleSaw);
-                EnterMilestone(BerserkMilestone.M3_TripleSaw);
+                yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M3_CarlMidAir));
+                SyncTimelineToBaseTime(BerserkMilestone.M3_CarlMidAir);
+                executedMilestones.Add(BerserkMilestone.M3_CarlMidAir);
+                EnterMilestone(BerserkMilestone.M3_CarlMidAir);
+                SetHalfAirState(true);
+                MoveBossToHeightOverDuration(groundReferenceY + halfAirHeight, carlMidAirDropDuration);
+            }
+
+            // M4（13.0s）：圓鋸三連（韌性門檻 900）
+            if (startMilestone <= BerserkMilestone.M4_TripleSaw && !executedMilestones.Contains(BerserkMilestone.M4_TripleSaw))
+            {
+                yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M4_TripleSaw));
+                SyncTimelineToBaseTime(BerserkMilestone.M4_TripleSaw);
+                executedMilestones.Add(BerserkMilestone.M4_TripleSaw);
+                EnterMilestone(BerserkMilestone.M4_TripleSaw);
 
                 multiHitSkillCoroutine = StartCoroutine(ExecuteTripleSawRoutine());
                 yield return multiHitSkillCoroutine;
                 multiHitSkillCoroutine = null;
             }
 
-            if (startMilestone <= BerserkMilestone.M4_SweepObstacle && !executedMilestones.Contains(BerserkMilestone.M4_SweepObstacle))
+            // M5（21.7s）：平台上升 + 障礙物（韌性門檻 750；已移除第二波屍袋）
+            if (startMilestone <= BerserkMilestone.M5_PlatformAndObstacle && !executedMilestones.Contains(BerserkMilestone.M5_PlatformAndObstacle))
             {
-                executedMilestones.Add(BerserkMilestone.M4_SweepObstacle);
-                EnterMilestone(BerserkMilestone.M4_SweepObstacle);
+                yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M5_PlatformAndObstacle));
+                SyncTimelineToBaseTime(BerserkMilestone.M5_PlatformAndObstacle);
+                executedMilestones.Add(BerserkMilestone.M5_PlatformAndObstacle);
+                EnterMilestone(BerserkMilestone.M5_PlatformAndObstacle);
 
-                // 推進到 M4 時：現存屍袋全部閃爍爆炸
                 yield return StartCoroutine(FlashAndExplodeAllBagsRoutine());
-
+                MovePlatforms(raise: true);
                 SpawnSweepDebrisWave();
                 yield return new WaitForSeconds(obstaclePhaseDuration);
             }
 
-            if (startMilestone <= BerserkMilestone.M5_SecondBagsWave && !executedMilestones.Contains(BerserkMilestone.M5_SecondBagsWave))
-            {
-                executedMilestones.Add(BerserkMilestone.M5_SecondBagsWave);
-                EnterMilestone(BerserkMilestone.M5_SecondBagsWave);
-                SpawnUniqueRandomBags(bagsPerWave);
-
-                yield return new WaitForSeconds(m4ToM5Delay + m5ToM6Delay);
-            }
-
+            // M6（26.7s）：盡頭出場（韌性門檻 600）
             if (startMilestone <= BerserkMilestone.M6_ArenaEndReentry && !executedMilestones.Contains(BerserkMilestone.M6_ArenaEndReentry))
             {
+                yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M6_ArenaEndReentry));
+                SyncTimelineToBaseTime(BerserkMilestone.M6_ArenaEndReentry);
                 executedMilestones.Add(BerserkMilestone.M6_ArenaEndReentry);
                 EnterMilestone(BerserkMilestone.M6_ArenaEndReentry);
                 ExecuteM6ArenaEndReentry();
             }
 
             isBerserkActive = false;
+            timelineElapsed = 0f;
             mainAxisCoroutine = null;
             OnBerserkEnded?.Invoke();
             Debug.Log("<color=magenta>[BossBerserkTimeline] 狂暴時間軸完成，老卡爾已自場地盡頭出場，小怪留場。</color>");
@@ -460,7 +475,32 @@ namespace Tether.Boss
         {
             currentMilestone = milestone;
             OnMilestoneReached?.Invoke(milestone);
-            Debug.Log($"<color=cyan>[BossBerserkTimeline] 抵達節點：{milestone}</color>");
+            Debug.Log($"<color=cyan>[BossBerserkTimeline] 抵達節點：{milestone}（基礎時間 {GetMilestoneBaseTime(milestone):F1}s，當前時間 {timelineElapsed:F2}s）</color>");
+        }
+
+        private bool ResolveAwayFromPlayerSide(Vector3? customOrigin, out bool spawnFromLeft)
+        {
+            if (directionResolver == null)
+            {
+                directionResolver = GetComponent<BossDirectionResolver>()
+                    ?? GetComponentInParent<BossDirectionResolver>()
+                    ?? (bossController != null ? bossController.GetComponent<BossDirectionResolver>() : null)
+                    ?? FindAnyObjectByType<BossDirectionResolver>();
+            }
+
+            if (directionResolver != null)
+            {
+                WarningDirectionContext ctx = directionResolver.CaptureWarningContext(customOrigin);
+                float dx = ctx.playerPosAtWarning.x - ctx.warningOrigin.x;
+                if (Mathf.Abs(dx) > 0.001f)
+                {
+                    spawnFromLeft = dx > 0f;
+                    return true;
+                }
+            }
+
+            spawnFromLeft = UnityEngine.Random.value >= 0.5f;
+            return false;
         }
 
         private IEnumerator FlashAndExplodeAllBagsRoutine()
@@ -482,7 +522,7 @@ namespace Tether.Boss
                 yield break;
             }
 
-            Debug.Log($"<color=red>[BossBerserkTimeline] 推進至 M4，{activeBags.Count} 個屍袋開始閃爍並引爆！</color>");
+            Debug.Log($"<color=red>[BossBerserkTimeline] {activeBags.Count} 個屍袋開始閃爍並引爆！</color>");
 
             float elapsed = 0f;
             bool toggle = false;
@@ -521,30 +561,12 @@ namespace Tether.Boss
 
         private static void TryTriggerBagExplosion(GameObject bag)
         {
-            string[] explosionMethods = { "Explode", "Detonate", "TriggerExplosion", "BreakProp" };
-            MonoBehaviour[] behaviours = bag.GetComponents<MonoBehaviour>();
+            if (bag == null) return;
 
-            for (int i = 0; i < behaviours.Length; i++)
+            IExplodable explodable = bag.GetComponent<IExplodable>() ?? bag.GetComponentInChildren<IExplodable>();
+            if (explodable != null)
             {
-                MonoBehaviour comp = behaviours[i];
-                if (comp == null) continue;
-
-                Type compType = comp.GetType();
-                for (int m = 0; m < explosionMethods.Length; m++)
-                {
-                    MethodInfo method = compType.GetMethod(
-                        explosionMethods[m],
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                        null,
-                        Type.EmptyTypes,
-                        null
-                    );
-                    if (method != null)
-                    {
-                        method.Invoke(comp, null);
-                        return;
-                    }
-                }
+                explodable.Explode();
             }
         }
 
@@ -563,22 +585,28 @@ namespace Tether.Boss
             }
         }
 
-        private void MoveBossToHeight(float targetY)
+        private void MoveBossToHeightOverDuration(float targetY, float durationSec)
         {
             if (bossTransform == null) return;
             if (bossHeightCoroutine != null)
             {
                 StopCoroutine(bossHeightCoroutine);
             }
-            bossHeightCoroutine = StartCoroutine(MoveBossHeightRoutine(targetY));
+            bossHeightCoroutine = StartCoroutine(MoveBossHeightOverDurationRoutine(targetY, durationSec));
         }
 
-        private IEnumerator MoveBossHeightRoutine(float targetY)
+        private IEnumerator MoveBossHeightOverDurationRoutine(float targetY, float durationSec)
         {
-            while (bossTransform != null && Mathf.Abs(bossTransform.position.y - targetY) > 0.05f)
+            float startY = bossTransform.position.y;
+            float duration = Mathf.Max(0.05f, durationSec);
+            float elapsed = 0f;
+
+            while (bossTransform != null && elapsed < duration)
             {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
                 Vector3 pos = bossTransform.position;
-                pos.y = Mathf.MoveTowards(pos.y, targetY, bossAscendSpeed * Time.deltaTime);
+                pos.y = Mathf.Lerp(startY, targetY, t);
                 bossTransform.position = pos;
                 yield return null;
             }
@@ -594,7 +622,11 @@ namespace Tether.Boss
 
         private void MovePlatforms(bool raise)
         {
-            if (berserkPlatforms == null || berserkPlatforms.Length == 0) return;
+            if (berserkPlatforms == null || berserkPlatforms.Length == 0)
+            {
+                Debug.LogWarning("[BossBerserkTimeline] berserkPlatforms 尚未在場景指定平台物件，略過平台移動。");
+                return;
+            }
 
             for (int i = 0; i < platformCoroutines.Count; i++)
             {
@@ -650,17 +682,18 @@ namespace Tether.Boss
             for (int i = 0; i < spawnCount; i++)
             {
                 Transform dropPoint = bagDropPoints[pool[i]];
-                Vector3 spawnPos = dropPoint.position;
-                if (spawnPos.y < highAirMinY)
-                {
-                    spawnPos.y = highAirMinY;
-                }
+                Vector3 targetPos = dropPoint.position;
 
-                GameObject bagObj = Instantiate(bagPrefab, spawnPos, Quaternion.identity);
+                GameObject bagObj = Instantiate(bagPrefab, targetPos, Quaternion.identity);
+                OC_Bag bag = bagObj.GetComponent<OC_Bag>();
+                if (bag != null)
+                {
+                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false);
+                }
                 spawnedBags.Add(bagObj);
             }
 
-            Debug.Log($"<color=yellow>[BossBerserkTimeline] 已於 {spawnCount} 個不重複隨機點位降下屍袋。</color>");
+            Debug.Log($"<color=yellow>[BossBerserkTimeline] 已於 {spawnCount} 個不重複隨機候選點降下屍袋（降下 {bagDropDuration:F1}s、不傷害）。</color>");
         }
 
         private void SpawnMinions(int count)
@@ -695,9 +728,11 @@ namespace Tether.Boss
             int count = Mathf.Max(1, sawComboCount);
             float interval = count > 1 ? sawTotalDuration / count : sawTotalDuration;
 
+            ResolveAwayFromPlayerSide(null, out bool startFromLeft);
+
             for (int i = 0; i < count; i++)
             {
-                bool fromLeft = (i % 2 == 0);
+                bool fromLeft = startFromLeft ? (i % 2 == 0) : (i % 2 != 0);
                 SpawnSingleSaw(fromLeft);
                 yield return new WaitForSeconds(interval);
             }
@@ -719,40 +754,24 @@ namespace Tether.Boss
             GameObject ownerObj = bossController != null ? bossController.gameObject : gameObject;
 
             GameObject sawObj = Instantiate(sawPrefab, pos, Quaternion.identity);
-            OC_Saw saw = sawObj.GetComponent<OC_Saw>();
-            if (saw != null)
-            {
-                InitializeSawSafe(saw, dir, sawLaneBand, ownerObj);
-            }
+            InitializeSawSafe(sawObj, dir, sawLaneBand, ownerObj);
         }
 
-        private static void InitializeSawSafe(OC_Saw saw, Vector2 dir, OC_Saw.SawLaneBand laneBand, GameObject ownerObj)
+        private static void InitializeSawSafe(GameObject sawObj, Vector2 dir, OC_Saw.SawLaneBand laneBand, GameObject ownerObj)
         {
-            MethodInfo initMethod = typeof(OC_Saw).GetMethod(
-                "Initialize",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(Vector2), typeof(OC_Saw.SawLaneBand), typeof(GameObject) },
-                null
-            );
+            if (sawObj == null) return;
 
-            if (initMethod != null)
+            ISawInitializable initializable = sawObj.GetComponent<ISawInitializable>() ?? sawObj.GetComponentInChildren<ISawInitializable>();
+            if (initializable != null)
             {
-                initMethod.Invoke(saw, new object[] { dir, laneBand, ownerObj });
+                initializable.Initialize(dir, laneBand, ownerObj);
                 return;
             }
 
-            MethodInfo twoArgInit = typeof(OC_Saw).GetMethod(
-                "Initialize",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(Vector2), typeof(GameObject) },
-                null
-            );
-
-            if (twoArgInit != null)
+            OC_Saw saw = sawObj.GetComponent<OC_Saw>() ?? sawObj.GetComponentInChildren<OC_Saw>();
+            if (saw != null)
             {
-                twoArgInit.Invoke(saw, new object[] { dir, ownerObj });
+                saw.Initialize(dir, laneBand, ownerObj);
             }
         }
 
@@ -764,7 +783,10 @@ namespace Tether.Boss
                 return;
             }
 
-            bool fromRight = UnityEngine.Random.value >= 0.5f;
+            bool randomLeft = UnityEngine.Random.value >= 0.5f;
+            bool hasAwaySide = ResolveAwayFromPlayerSide(null, out bool awayFromLeft);
+            bool fromRight = hasAwaySide ? !awayFromLeft : !randomLeft;
+
             Transform point = fromRight ? debrisSpawnPointRight : debrisSpawnPointLeft;
             Vector3 pos = point != null
                 ? point.position
@@ -773,40 +795,24 @@ namespace Tether.Boss
             GameObject ownerObj = bossController != null ? bossController.gameObject : gameObject;
 
             GameObject debrisObj = Instantiate(sweepDebrisPrefab, pos, Quaternion.identity);
-            OC_SweepDebris debris = debrisObj.GetComponent<OC_SweepDebris>();
-            if (debris != null)
-            {
-                InitializeDebrisSafe(debris, dir, ownerObj);
-            }
+            InitializeDebrisSafe(debrisObj, dir, ownerObj);
         }
 
-        private static void InitializeDebrisSafe(OC_SweepDebris debris, Vector2 dir, GameObject ownerObj)
+        private static void InitializeDebrisSafe(GameObject debrisObj, Vector2 dir, GameObject ownerObj)
         {
-            MethodInfo twoArgInit = typeof(OC_SweepDebris).GetMethod(
-                "Initialize",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(Vector2), typeof(GameObject) },
-                null
-            );
+            if (debrisObj == null) return;
 
-            if (twoArgInit != null)
+            ISweepDebrisInitializable initializable = debrisObj.GetComponent<ISweepDebrisInitializable>() ?? debrisObj.GetComponentInChildren<ISweepDebrisInitializable>();
+            if (initializable != null)
             {
-                twoArgInit.Invoke(debris, new object[] { dir, ownerObj });
+                initializable.Initialize(dir, ownerObj);
                 return;
             }
 
-            MethodInfo oneArgInit = typeof(OC_SweepDebris).GetMethod(
-                "Initialize",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(Vector2) },
-                null
-            );
-
-            if (oneArgInit != null)
+            OC_SweepDebris debris = debrisObj.GetComponent<OC_SweepDebris>() ?? debrisObj.GetComponentInChildren<OC_SweepDebris>();
+            if (debris != null)
             {
-                oneArgInit.Invoke(debris, new object[] { dir });
+                debris.Initialize(dir, ownerObj);
             }
         }
 

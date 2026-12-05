@@ -1,27 +1,24 @@
 using System;
 using System.Collections;
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
 {
-    public class MX_Duck2 : MonoBehaviour
+    public class MX_Duck2 : MX_Duck
     {
-        [Header("核心與方位引用")]
-        [SerializeField] private MX_Duck baseDuck;
-        [SerializeField] private BossDirectionResolver directionResolver;
-        [SerializeField] private Transform bossTransform;
-
-        [Header("死亡之勾（Death Hook）設定")]
-        [SerializeField] private float hookWindupDuration = 0.8f;
-        [SerializeField] private float hookPullSpeed = 16f;
-        [SerializeField] private float hookDamage = 15f;
-        [SerializeField] private GameObject hookVisualPrefab;
+        [Header("MX_Duck2 死亡之勾設定（3.0s 施放）")]
+        [SerializeField] private BossController bossController;
+        [SerializeField] private float deathHookTriggerTime = 3.0f;
+        [SerializeField] private float hookPullSpeed = 15f;
+        [SerializeField] private float hookStopDistance = 1.5f;
+        [SerializeField] private float hookSlashDamage = 20f;
+        [SerializeField] private float hookStunDuration = 0.8f;
 
         private bool isDuck2Active = false;
         private bool hasLoggedDuck2Result = false;
-        private bool hookHitAnyTarget = false;
-        private Coroutine duck2Routine;
+        private bool hookTriggered = false;
+        private Coroutine duck2HookCoroutine;
+        private BossHarpoonPullState harpoonRunner;
 
         public bool IsDuck2Active => isDuck2Active;
         public event Action OnDuck2Started;
@@ -30,48 +27,43 @@ namespace Tether.Boss
 
         private void Awake()
         {
-            if (baseDuck == null) baseDuck = GetComponent<MX_Duck>();
-            if (directionResolver == null) directionResolver = GetComponent<BossDirectionResolver>() ?? GetComponentInParent<BossDirectionResolver>();
-            if (bossTransform == null)
+            if (bossController == null)
             {
-                BossController boss = GetComponent<BossController>() ?? GetComponentInParent<BossController>();
-                if (boss != null) bossTransform = boss.transform;
+                bossController = GetComponent<BossController>() ?? GetComponentInParent<BossController>();
             }
         }
 
-        [ContextMenu("測試：啟動 Duck2（含死亡之勾）")]
+        [ContextMenu("測試：啟動 Duck2（繼承 MX_Duck + 3.0s 完整死亡之勾）")]
         public void StartDuck2()
         {
             StopDuck2();
+
             isDuck2Active = true;
             hasLoggedDuck2Result = false;
-            hookHitAnyTarget = false;
+            hookTriggered = false;
             OnDuck2Started?.Invoke();
 
-            if (directionResolver != null)
-            {
-                directionResolver.CaptureWarningContext();
-            }
-
-            if (baseDuck != null)
-            {
-                baseDuck.StartDuckGame();
-            }
-
-            duck2Routine = StartCoroutine(Duck2HookRoutine());
+            StartDuckGame();
+            duck2HookCoroutine = StartCoroutine(Duck2TimedDeathHookRoutine());
         }
 
         public void StopDuck2()
         {
-            if (duck2Routine != null)
+            if (duck2HookCoroutine != null)
             {
-                StopCoroutine(duck2Routine);
-                duck2Routine = null;
+                StopCoroutine(duck2HookCoroutine);
+                duck2HookCoroutine = null;
             }
 
-            if (baseDuck != null && baseDuck.IsRunning)
+            if (harpoonRunner != null)
             {
-                baseDuck.StopDuckGame();
+                harpoonRunner.Exit();
+                harpoonRunner = null;
+            }
+
+            if (IsRunning)
+            {
+                StopDuckGame();
             }
 
             if (isDuck2Active)
@@ -82,71 +74,69 @@ namespace Tether.Boss
             }
         }
 
-        private IEnumerator Duck2HookRoutine()
+        private IEnumerator Duck2TimedDeathHookRoutine()
         {
-            yield return new WaitForSeconds(hookWindupDuration);
-
-            Vector3 origin = bossTransform != null ? bossTransform.position : transform.position;
-            Vector3 targetPos = GetHookTargetPosition();
-            OnDeathHookLaunched?.Invoke(targetPos);
-
-            if (hookVisualPrefab != null)
+            float elapsed = 0f;
+            while (elapsed < deathHookTriggerTime)
             {
-                Instantiate(hookVisualPrefab, origin, Quaternion.identity);
+                if (!IsRunning) yield break;
+                elapsed += Time.deltaTime;
+                yield return null;
             }
 
-            Transform player = FindPlayerTransform();
-            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
-                phaseOrAction: "Launch",
-                targetName: player != null ? player.name : "None",
-                hit: false,
-                damage: 0f,
-                detail: $"Origin=({origin.x:F2},{origin.y:F2}),TargetPos=({targetPos.x:F2},{targetPos.y:F2})"
-            );
+            if (!IsRunning) yield break;
 
-            if (player != null)
+            hookTriggered = true;
+            Vector3 launchOrigin = bossController != null ? bossController.transform.position : transform.position;
+            OnDeathHookLaunched?.Invoke(launchOrigin);
+
+            if (bossController != null)
             {
-                float timer = 0f;
-                while (timer < 0.35f && player != null)
+                harpoonRunner = new BossHarpoonPullState(bossController);
+                harpoonRunner.ConfigureParameters(
+                    pullSpeedValue: hookPullSpeed,
+                    stopDistanceValue: hookStopDistance,
+                    slashDamageValue: hookSlashDamage,
+                    stunDurationValue: hookStunDuration
+                );
+                harpoonRunner.Enter();
+
+                while (harpoonRunner != null && !harpoonRunner.IsFinished)
                 {
-                    timer += Time.deltaTime;
-                    player.position = Vector3.MoveTowards(player.position, targetPos, hookPullSpeed * Time.deltaTime);
+                    if (!IsRunning)
+                    {
+                        harpoonRunner.Exit();
+                        harpoonRunner = null;
+                        yield break;
+                    }
+                    harpoonRunner.LogicUpdate();
                     yield return null;
                 }
 
-                if (player != null)
+                if (harpoonRunner != null)
                 {
-                    hookHitAnyTarget = true;
-                    ApplyDamageSafe(player.gameObject, hookDamage);
-                    DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
-                        phaseOrAction: "HitAndPull",
-                        targetName: player.name,
-                        hit: true,
-                        damage: hookDamage,
-                        detail: $"EndPos=({player.position.x:F2},{player.position.y:F2})"
-                    );
+                    harpoonRunner.Exit();
+                    harpoonRunner = null;
                 }
             }
-            else
-            {
-                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
-                    phaseOrAction: "Missed",
-                    targetName: "None",
-                    hit: false,
-                    damage: 0f,
-                    detail: $"TargetPos=({targetPos.x:F2},{targetPos.y:F2})"
-                );
-            }
 
-            while (baseDuck != null && baseDuck.IsRunning)
+            while (IsRunning)
             {
                 yield return null;
             }
 
             isDuck2Active = false;
-            duck2Routine = null;
-            RecordDuck2Result(hookHitAnyTarget ? "HookHit" : "HookMissed");
+            duck2HookCoroutine = null;
+            RecordDuck2Result("HookExecuted");
             OnDuck2Ended?.Invoke();
+        }
+
+        private void FixedUpdate()
+        {
+            if (harpoonRunner != null && !harpoonRunner.IsFinished)
+            {
+                harpoonRunner.PhysicsUpdate();
+            }
         }
 
         private void RecordDuck2Result(string outcome)
@@ -157,50 +147,9 @@ namespace Tether.Boss
             DevToolsGMAndCsvLogger.Instance?.LogHybridMechanicResult(
                 mechanicName: "MX_Duck2",
                 outcome: outcome,
-                value: hookHitAnyTarget ? hookDamage : 0f,
-                detail: $"HookHit={hookHitAnyTarget},PullSpeed={hookPullSpeed:F1}"
+                value: hookTriggered ? hookSlashDamage : 0f,
+                detail: $"HookTriggered={hookTriggered},PullSpeed={hookPullSpeed:F1},SlashDamage={hookSlashDamage:F1},Stun={hookStunDuration:F1}"
             );
-        }
-
-        private Vector3 GetHookTargetPosition()
-        {
-            if (directionResolver != null)
-            {
-                return directionResolver.GetPositionForSide(RelativeSide.Near, nearOffset: 1.5f);
-            }
-            return bossTransform != null ? bossTransform.position : transform.position;
-        }
-
-        private static Transform FindPlayerTransform()
-        {
-            GameObject[] objs = UnityEngine.Object.FindObjectsByType<GameObject>();
-            for (int i = 0; i < objs.Length; i++)
-            {
-                if (objs[i] == null) continue;
-                string lower = objs[i].name.ToLowerInvariant();
-                if (lower.Contains("player") || lower.Contains("penelope") || lower.Contains("佩妮洛普"))
-                {
-                    return objs[i].transform;
-                }
-            }
-            return null;
-        }
-
-        private static void ApplyDamageSafe(GameObject target, float damage)
-        {
-            if (target == null) return;
-            MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>();
-            for (int i = 0; i < behaviours.Length; i++)
-            {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
-                MethodInfo m = mb.GetType().GetMethod("TakeDamage", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(float) }, null);
-                if (m != null)
-                {
-                    m.Invoke(mb, new object[] { damage });
-                    return;
-                }
-            }
         }
     }
 }

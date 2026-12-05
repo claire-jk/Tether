@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using System.Reflection;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -15,8 +15,15 @@ namespace Tether.Boss
         [Header("過載扣栓槍參數")]
         [SerializeField] private float chargeDuration = 4.0f;       // 蓄力 4 秒
         [SerializeField] private float stunDuration = 3.0f;         // 中斷後僵直 3 秒
+        [SerializeField] private float recoveryDuration = 1.0f;     // 結束後 1 秒後搖
         [SerializeField] private float shockwaveDamage = 35f;       // 全場衝擊波 35 傷害
         [SerializeField] private float weakPointRadius = 1.2f;
+
+        [Header("左右兩端小怪生成設定")]
+        [SerializeField] private GameObject minionPrefab;
+        [SerializeField] private float leftSpawnOffsetX = -8.0f;
+        [SerializeField] private float rightSpawnOffsetX = 8.0f;
+        [SerializeField] private float spawnYOffset = 0f;
 
         [Header("弱點視覺表現（選填）")]
         [SerializeField] private GameObject weakPointVisual;
@@ -26,6 +33,7 @@ namespace Tether.Boss
         private bool isWeakPointBroken = false;
         private float chargeTimer = 0f;
         private Coroutine chargeCoroutine;
+        private readonly List<GameObject> spawnedMinions = new List<GameObject>();
 
         public bool IsCharging => isCharging;
         public float ChargeProgress => chargeDuration > 0f ? Mathf.Clamp01(chargeTimer / chargeDuration) : 0f;
@@ -63,9 +71,10 @@ namespace Tether.Boss
             isWeakPointBroken = false;
             chargeTimer = 0f;
 
+            SpawnMinionsOnBothSides();
             SetWeakPointActive(true);
             OnChargeStarted?.Invoke();
-            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），弱點僅可被夥伴球破壞！</color>");
+            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
 
             chargeCoroutine = StartCoroutine(ChargeRoutine());
         }
@@ -79,6 +88,33 @@ namespace Tether.Boss
             }
             isCharging = false;
             SetWeakPointActive(false);
+        }
+
+        private void SpawnMinionsOnBothSides()
+        {
+            Vector3 anchor = bossTransform != null ? bossTransform.position : transform.position;
+            Vector3 leftPos = anchor + new Vector3(leftSpawnOffsetX, spawnYOffset, 0f);
+            Vector3 rightPos = anchor + new Vector3(rightSpawnOffsetX, spawnYOffset, 0f);
+
+            SpawnSingleMinion("MX_Overcharge_Minion_Left", leftPos);
+            SpawnSingleMinion("MX_Overcharge_Minion_Right", rightPos);
+        }
+
+        private void SpawnSingleMinion(string defaultName, Vector3 worldPos)
+        {
+            GameObject minion;
+            if (minionPrefab != null)
+            {
+                minion = Instantiate(minionPrefab, worldPos, Quaternion.identity);
+            }
+            else
+            {
+                minion = new GameObject(defaultName);
+                minion.transform.position = worldPos;
+                BoxCollider2D col = minion.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+            }
+            spawnedMinions.Add(minion);
         }
 
         private void SetWeakPointActive(bool active)
@@ -96,10 +132,10 @@ namespace Tether.Boss
         /// <summary>
         /// 外部碰撞／夥伴球命中弱點時呼叫此方法。只有「夥伴球」能破壞弱點。
         /// </summary>
-        public bool TryHitWeakPoint(GameObject attacker)
+        public bool TryHitWeakPoint(GameObject attacker, DestructionSourceFlags sourceFlag = DestructionSourceFlags.PartnerBallFlight)
         {
             if (!isCharging || isWeakPointBroken) return false;
-            if (!IsPartnerOrb(attacker))
+            if (!IsPartnerBallSource(attacker, sourceFlag))
             {
                 Debug.Log("<color=gray>[MX_Overcharge] 弱點只能被夥伴球破壞，其他攻擊無效。</color>");
                 return false;
@@ -118,7 +154,7 @@ namespace Tether.Boss
             OnWeakPointInterrupted?.Invoke();
             Debug.Log($"<color=green>[MX_Overcharge] 弱點被夥伴球擊破！中斷蓄力並進入 {stunDuration:F1} 秒僵直。</color>");
 
-            chargeCoroutine = StartCoroutine(StunRoutine());
+            chargeCoroutine = StartCoroutine(StunAndRecoveryRoutine());
             return true;
         }
 
@@ -126,7 +162,7 @@ namespace Tether.Boss
         {
             if (other != null)
             {
-                TryHitWeakPoint(other.gameObject);
+                TryHitWeakPoint(other.gameObject, DestructionSourceFlags.PartnerBallFlight);
             }
         }
 
@@ -134,30 +170,26 @@ namespace Tether.Boss
         {
             if (collision != null && collision.gameObject != null)
             {
-                TryHitWeakPoint(collision.gameObject);
+                TryHitWeakPoint(collision.gameObject, DestructionSourceFlags.PartnerBallFlight);
             }
         }
 
-        private static bool IsPartnerOrb(GameObject obj)
+        private static bool IsPartnerBallSource(GameObject obj, DestructionSourceFlags sourceFlag)
         {
-            if (obj == null) return false;
-
-            string nameLower = obj.name.ToLowerInvariant();
-            if (nameLower.Contains("partner") || nameLower.Contains("orb") || nameLower.Contains("nora") || nameLower.Contains("夥伴"))
+            if ((sourceFlag & DestructionSourceFlags.PartnerBallFlight) != 0)
             {
-                return true;
-            }
-
-            MonoBehaviour[] behaviours = obj.GetComponentsInParent<MonoBehaviour>();
-            for (int i = 0; i < behaviours.Length; i++)
-            {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
-                string typeName = mb.GetType().Name.ToLowerInvariant();
-                if (typeName.Contains("partner") || typeName.Contains("orb") || typeName.Contains("overcharge"))
+                if (obj == null) return true;
+                if (obj.GetComponent<OC_Overcharge>() != null || obj.GetComponentInParent<OC_Overcharge>() != null)
                 {
                     return true;
                 }
+            }
+
+            if (obj == null) return false;
+
+            if (obj.GetComponent<PartnerController>() != null || obj.GetComponentInParent<PartnerController>() != null)
+            {
+                return true;
             }
 
             return false;
@@ -180,110 +212,96 @@ namespace Tether.Boss
 
             isCharging = false;
             SetWeakPointActive(false);
-            chargeCoroutine = null;
 
-            TriggerFullArenaShockwave();
+            TriggerShockwaveOnControlledTarget();
             OnShockwaveTriggered?.Invoke();
+
+            yield return StartCoroutine(PostActionRecoveryRoutine());
+
+            chargeCoroutine = null;
             OnSequenceFinished?.Invoke();
         }
 
-        private IEnumerator StunRoutine()
+        private IEnumerator StunAndRecoveryRoutine()
         {
             ApplyBossStun(stunDuration);
             yield return new WaitForSeconds(stunDuration);
 
+            yield return StartCoroutine(PostActionRecoveryRoutine());
+
             chargeCoroutine = null;
             OnSequenceFinished?.Invoke();
         }
 
-        private void TriggerFullArenaShockwave()
+        private IEnumerator PostActionRecoveryRoutine()
         {
-            Debug.Log($"<color=red>[MX_Overcharge] 蓄力逾時未中斷！釋放全場衝擊波，造成 {shockwaveDamage} 傷害！</color>");
-
-            GameObject[] candidates = FindObjectsByType<GameObject>();
-            for (int i = 0; i < candidates.Length; i++)
+            float rec = Mathf.Max(0f, recoveryDuration);
+            if (rec > 0f)
             {
-                GameObject go = candidates[i];
-                if (go == null) continue;
+                Debug.Log($"<color=yellow>[MX_Overcharge] 進入結束後搖（{rec:F1}s）</color>");
+                yield return new WaitForSeconds(rec);
+            }
+        }
 
-                string lower = go.name.ToLowerInvariant();
-                if (lower.Contains("player") || lower.Contains("penelope") || lower.Contains("佩妮洛普"))
+        private GameObject ResolveControlledTarget()
+        {
+            SwitchManager switchMgr = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
+            if (switchMgr != null && switchMgr.currentState == GameControlState.Deployed)
+            {
+                PartnerController partner = UnityEngine.Object.FindAnyObjectByType<PartnerController>();
+                if (partner != null && partner.gameObject.activeInHierarchy)
                 {
-                    ApplyDamageToTarget(go, shockwaveDamage);
+                    IDamageable partnerDamageable = partner.GetComponent<IDamageable>() ?? partner.GetComponentInParent<IDamageable>();
+                    if (partnerDamageable != null && partnerDamageable.IsAlive)
+                    {
+                        return partnerDamageable is Component pComp ? pComp.gameObject : partner.gameObject;
+                    }
                 }
             }
+
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            if (player != null && player.gameObject.activeInHierarchy)
+            {
+                IDamageable playerDamageable = player.GetComponent<IDamageable>() ?? player.GetComponentInParent<IDamageable>();
+                if (playerDamageable != null && playerDamageable.IsAlive)
+                {
+                    return playerDamageable is Component cComp ? cComp.gameObject : player.gameObject;
+                }
+            }
+
+            return null;
+        }
+
+        private void TriggerShockwaveOnControlledTarget()
+        {
+            Debug.Log($"<color=red>[MX_Overcharge] 蓄力逾時未中斷！釋放衝擊波，對操控角色造成 {shockwaveDamage} 傷害！</color>");
+
+            GameObject target = ResolveControlledTarget();
+            if (target == null) return;
+
+            GameObject attacker = bossTransform != null ? bossTransform.gameObject : gameObject;
+            CombatHitInfo hitInfo = new CombatHitInfo(
+                damage: shockwaveDamage,
+                poiseDamage: 0f,
+                hitStunDuration: 0.2f,
+                sourceType: DamageSourceType.EnemyAttack,
+                attacker: attacker,
+                hitDirection: Vector2.zero,
+                canBeParried: true,
+                attackId: "MX_OVERCHARGE_SHOCKWAVE",
+                hitPosition: target.transform.position
+            );
+            CombatHitUtility.SendHit(target, hitInfo);
         }
 
         private void ApplyBossStun(float duration)
         {
             if (bossController == null) return;
 
-            Type t = bossController.GetType();
-            string[] stunMethods = { "ApplyStun", "SetStunned", "EnterStagger", "TriggerStagger" };
-
-            for (int i = 0; i < stunMethods.Length; i++)
+            bossController.ApplyStun(duration);
+            if (bossController is IBossStaggerable staggerable)
             {
-                MethodInfo mFloat = t.GetMethod(
-                    stunMethods[i],
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    new[] { typeof(float) },
-                    null
-                );
-                if (mFloat != null)
-                {
-                    mFloat.Invoke(bossController, new object[] { duration });
-                    return;
-                }
-
-                MethodInfo mVoid = t.GetMethod(
-                    stunMethods[i],
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    Type.EmptyTypes,
-                    null
-                );
-                if (mVoid != null)
-                {
-                    mVoid.Invoke(bossController, null);
-                    return;
-                }
-            }
-        }
-
-        private static void ApplyDamageToTarget(GameObject target, float damage)
-        {
-            MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>();
-            for (int i = 0; i < behaviours.Length; i++)
-            {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
-
-                MethodInfo takeDmgFloat = mb.GetType().GetMethod(
-                    "TakeDamage",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    new[] { typeof(float) },
-                    null
-                );
-                if (takeDmgFloat != null)
-                {
-                    takeDmgFloat.Invoke(mb, new object[] { damage });
-                    return;
-                }
-
-                MethodInfo takeDmgInt = mb.GetType().GetMethod(
-                    "TakeDamage",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null,
-                    new[] { typeof(int) },
-                    null
-                );
-                if (takeDmgInt != null)
-                {
-                    takeDmgInt.Invoke(mb, new object[] { Mathf.RoundToInt(damage) });
-                    return;
-                }
+                staggerable.ApplyStagger(duration);
             }
         }
 

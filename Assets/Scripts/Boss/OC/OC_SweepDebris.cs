@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Tether.Boss
 {
     [RequireComponent(typeof(DestructibleProp))]
-    public class OC_SweepDebris : MonoBehaviour, IDamageable
+    public class OC_SweepDebris : MonoBehaviour, IDamageable, ISweepDebrisInitializable
     {
         [Header("障礙物掃場設定（21 規格）")]
         [SerializeField] private float obstacleHeight = 10.0f;
@@ -76,7 +76,7 @@ namespace Tether.Boss
             destructibleProp.SetAllowedSources(requiredBreakSource);
         }
 
-        public void Initialize(Vector2 direction, GameObject bossOwner = null)
+        public void Initialize(Vector2 direction, GameObject bossOwner)
         {
             moveDirection = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.left;
             ownerBoss = bossOwner;

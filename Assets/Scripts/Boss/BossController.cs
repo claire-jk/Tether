@@ -1,17 +1,17 @@
+using System;
 using System.Collections.Generic;
-using UnityEditor.Search;
 using UnityEngine;
 
 namespace Tether.Boss
 {
     /// <summary>
-    /// Boss 型態枚舉（由戰鬥時間軸、階段與韌性破防驅動）
+    /// Boss 型態枚舉（由事件驅動、階段與韌性破防驅動）
     /// </summary>
     public enum BossFormType
     {
         Calm,       // 常態／平靜型態（僅一階段使用）
-        Berserk,    // 進階型態 I（僅一階段使用）
-        Angry,      // 進階型態 II / 二階段主型態
+        Berserk,    // 狂暴／進階型態 I（平靜時間到進入）
+        Angry,      // 憤怒／進階型態 II / M6 結束或二階段主型態
         Breakdown   // 破防／爆條型態（韌性歸 0 觸發）
     }
 
@@ -27,18 +27,27 @@ namespace Tether.Boss
         DashAttack,
         Backhand,
         HarpoonPull,
+        Hook,
         Butcher,
         BloodSeek,
-        Harvest
+        Harvest,
+        MX_Overcharge,
+        MX_Duck,
+        MX_Workshop,
+        MX_Duck2,
+        MX_Material,
+        MX_Wholesale,
+        MX_Disposal
     }
 
-    public class BossController : MonoBehaviour, IDamageable
+    public class BossController : MonoBehaviour, IDamageable, IBossStaggerable, IPostureProvider
     {
         [Header("核心組件引用")]
         [SerializeField] private Transform playerTransform;
         [SerializeField] private Transform partnerTransform;
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private InventoryData inventoryData;
+        [SerializeField] private BossBerserkTimeline berserkTimeline;
 
         [Header("06 首領身分與擊敗解鎖")]
         [SerializeField] private BossEncounterType encounterType = BossEncounterType.OldCarl;
@@ -61,33 +70,46 @@ namespace Tether.Boss
         private bool battleStartedLogged = false;
         private bool battleEndedLogged = false;
         private float battleStartTime = -1f;
+        private float bossStunTimer = 0f;
 
         private bool isCompletingBreakdown = false;
 
         private string lastTimelineMilestone = string.Empty;
         private string activeAngrySkillName = string.Empty;
         private bool activeSkillIsAngry = false;
+        private bool calmEndedTriggered = false;
+        private bool m6EndedTriggered = false;
+        private bool berserkTimelineStarted = false;
 
-        [Header("開場連招設定（OC_Charge -> OC_Bolt -> OC_Backhand）")]
-        [SerializeField] private bool playOpeningComboOnBattleStart = false;
+        [Header("開場連招與近身揮砍設定（Charge -> Bolt -> Backhand，之後走向玩家 < 2 unit 用 OC_Swing）")]
+        [SerializeField] private bool playOpeningComboOnBattleStart = true;
+        [SerializeField] private float swingTriggerRange = 2.0f;
         private bool isRunningOpeningCombo = false;
+        private bool openingComboCompleted = false;
 
-        [Header("固定招式循環設定（間隔 1s，以 2 unit/s 走向玩家）")]
+        [Header("固定招式循環設定（一階段 6 招／二階段 8 招）")]
         [SerializeField]
         private List<BossSequenceSkill> phase1Sequence = new List<BossSequenceSkill>
         {
             BossSequenceSkill.Butcher,
+            BossSequenceSkill.MX_Overcharge,
             BossSequenceSkill.Harvest,
-            BossSequenceSkill.DashAttack
+            BossSequenceSkill.MX_Duck,
+            BossSequenceSkill.Hook,
+            BossSequenceSkill.MX_Workshop
         };
 
         [SerializeField]
         private List<BossSequenceSkill> phase2Sequence = new List<BossSequenceSkill>
         {
             BossSequenceSkill.BloodSeek,
-            BossSequenceSkill.DashAttack,
-            BossSequenceSkill.Backhand,
-            BossSequenceSkill.HarpoonPull
+            BossSequenceSkill.MX_Duck2,
+            BossSequenceSkill.Harvest,
+            BossSequenceSkill.MX_Material,
+            BossSequenceSkill.BloodSeek,
+            BossSequenceSkill.MX_Wholesale,
+            BossSequenceSkill.Hook,
+            BossSequenceSkill.MX_Disposal
         };
 
         private int currentSequenceIndex = 0;
@@ -97,15 +119,11 @@ namespace Tether.Boss
         [Header("頭頂 UI 血條")]
         [SerializeField] private EnemyHealthBar healthBar; // 拖入 UI 血條組件
 
-        [Header("型態狀態機（平靜 + 時間軸 + 爆條破防）")]
-        [Tooltip("平靜型態持續秒數（含開場連招）")]
+        [Header("型態狀態機（平靜時間到 → 狂暴；M6 結束 → 憤怒；爆條破防）")]
+        [Tooltip("平靜型態持續秒數（含開場連招），時間到轉為狂暴 Berserk")]
         [SerializeField] private float calmDurationSec = 10f;
         [Tooltip("平靜型態每秒韌性回復量")]
         [SerializeField] private float calmPoiseRegenPerSec = 200f;
-        [Tooltip("一階段進入進階型態 I 的戰鬥經過秒數")]
-        [SerializeField] private float phase1TimelineSec = 25f;
-        [Tooltip("一階段進入進階型態 II 的戰鬥經過秒數")]
-        [SerializeField] private float phase2TimelineSec = 55f;
         [Tooltip("韌性歸 0 進入破防／爆條跪下秒數")]
         [SerializeField] private float breakdownDurationSec = 5f;
         [Tooltip("爆條結束起身震退半徑")]
@@ -129,6 +147,13 @@ namespace Tether.Boss
         public BossButcherState ButcherState { get; private set; }
         public BossBloodSeekState BloodSeekState { get; private set; }
         public BossHarvestState HarvestState { get; private set; }
+        public BossMXOverchargeState MXOverchargeState { get; private set; }
+        public BossMXDuckState MXDuckState { get; private set; }
+        public BossMXDuck2State MXDuck2State { get; private set; }
+        public BossMXBecomeMaterialState MXBecomeMaterialState { get; private set; }
+        public BossMXWholesaleCorpseState MXWholesaleCorpseState { get; private set; }
+        public BossMXWorkshopState MXWorkshopState { get; private set; }
+        public BossMXWorkshopCorpseDisposalState MXWorkshopCorpseDisposalState { get; private set; }
         public BossPhaseTransitionState PhaseTransitionState { get; private set; }
         public BossBreakdownState BreakdownState { get; private set; }
 
@@ -138,6 +163,7 @@ namespace Tether.Boss
         public System.Action<BossFormType, BossFormType> OnFormChanged;
         public System.Action<bool> OnPhaseChanged;
         public System.Action OnPoiseBroken;
+        public event Action OnM6Ended;
 
         // FSM 狀態機
         public BossStateMachine StateMachine { get; private set; }
@@ -149,17 +175,46 @@ namespace Tether.Boss
         public float CurrentHealth => currentHealth;
         public float MaxHealth => maxHealth;
         public float CurrentPoise => currentPoise;
+        public float CurrentPosture => currentPoise;
         public float MaxPoise => maxPoise;
         public BossFormType CurrentForm => currentForm;
         public bool IsPhase2 => isPhase2;
         public bool IsInvulnerable => isTransitionInvulnerable;
         public bool IsFacingLocked => isFacingLocked;
+        public bool IsStunned => bossStunTimer > 0f;
         public bool HasPendingPhaseTransition => pendingPhaseTransition;
         public bool IsInBreakdown => isBreakdownActive || currentForm == BossFormType.Breakdown;
+        public bool HasCalmEnded => calmEndedTriggered;
+        public bool HasM6Ended => m6EndedTriggered;
+        public bool HasCompletedOpeningCombo => openingComboCompleted;
+        public float SwingTriggerRange => Mathf.Max(0.1f, swingTriggerRange);
         public float BattleElapsedSec => battleStartTime >= 0f ? Mathf.Max(0f, Time.time - battleStartTime) : 0f;
         public Transform PlayerTransform => playerTransform;
         public Transform PartnerTransform => partnerTransform;
         public SpriteRenderer SpriteRenderer => spriteRenderer;
+
+        public void ApplyStun(float duration)
+        {
+            if (!IsAlive || isTransitionInvulnerable) return;
+            float clampedDuration = Mathf.Max(0.05f, duration);
+            bossStunTimer = Mathf.Max(bossStunTimer, clampedDuration);
+            LogBossBattleStart();
+            Debug.Log($"<color=yellow>[Boss] 受到僵直／暈眩 {clampedDuration:F2}s！</color>");
+        }
+
+        public void ApplyStagger(float duration)
+        {
+            if (!IsAlive || isTransitionInvulnerable) return;
+            LogBossBattleStart();
+            if (!isBreakdownActive)
+            {
+                EnterBreakdownState();
+            }
+            else
+            {
+                SetForm(BossFormType.Breakdown, forceNotify: true);
+            }
+        }
 
         private void Awake()
         {
@@ -170,6 +225,7 @@ namespace Tether.Boss
             pendingBerserkAfterAttack = false;
             isFacingLocked = false;
             isRunningOpeningCombo = false;
+            openingComboCompleted = false;
             currentSequenceIndex = 0;
             interruptedNextSequenceIndex = 0;
             activeSequenceAttackState = null;
@@ -180,13 +236,24 @@ namespace Tether.Boss
             battleStartedLogged = false;
             battleEndedLogged = false;
             battleStartTime = -1f;
+            bossStunTimer = 0f;
             lastTimelineMilestone = string.Empty;
             activeAngrySkillName = string.Empty;
             activeSkillIsAngry = false;
+            calmEndedTriggered = false;
+            m6EndedTriggered = false;
+            berserkTimelineStarted = false;
 
             if (spriteRenderer == null)
             {
                 spriteRenderer = GetComponent<SpriteRenderer>();
+            }
+
+            if (berserkTimeline == null)
+            {
+                berserkTimeline = GetComponent<BossBerserkTimeline>()
+                    ?? GetComponentInChildren<BossBerserkTimeline>()
+                    ?? FindAnyObjectByType<BossBerserkTimeline>();
             }
 
             if (inventoryData == null)
@@ -206,7 +273,6 @@ namespace Tether.Boss
                 breakdownShockwaveRadius,
                 breakdownShockwavePush);
 
-            // 規格招式、新招式與開場連招狀態
             DashAttackState = new BossDashAttackState(this);
             BoltState = new BossBoltState(this);
             BackhandState = new BossBackhandState(this);
@@ -214,6 +280,30 @@ namespace Tether.Boss
             ButcherState = new BossButcherState(this);
             BloodSeekState = new BossBloodSeekState(this);
             HarvestState = new BossHarvestState(this);
+            MXOverchargeState = new BossMXOverchargeState(this);
+            MXDuckState = new BossMXDuckState(this);
+            MXDuck2State = new BossMXDuck2State(this);
+            MXBecomeMaterialState = new BossMXBecomeMaterialState(this);
+            MXWholesaleCorpseState = new BossMXWholesaleCorpseState(this);
+            MXWorkshopState = new BossMXWorkshopState(this);
+            MXWorkshopCorpseDisposalState = new BossMXWorkshopCorpseDisposalState(this);
+        }
+
+        private void OnEnable()
+        {
+            if (berserkTimeline != null)
+            {
+                berserkTimeline.OnBerserkEnded -= HandleBerserkEnded;
+                berserkTimeline.OnBerserkEnded += HandleBerserkEnded;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (berserkTimeline != null)
+            {
+                berserkTimeline.OnBerserkEnded -= HandleBerserkEnded;
+            }
         }
 
         private void Start()
@@ -238,6 +328,11 @@ namespace Tether.Boss
                 OnHealthChanged -= healthBar.UpdateHealth;
             }
 
+            if (berserkTimeline != null)
+            {
+                berserkTimeline.OnBerserkEnded -= HandleBerserkEnded;
+            }
+
             if (battleStartedLogged && !battleEndedLogged)
             {
                 NotifyBossBattleEnded("DestroyedOrUnloaded");
@@ -250,6 +345,12 @@ namespace Tether.Boss
 
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
+                return;
+            }
+
+            if (bossStunTimer > 0f)
+            {
+                bossStunTimer = Mathf.Max(0f, bossStunTimer - Time.deltaTime);
                 return;
             }
 
@@ -266,7 +367,6 @@ namespace Tether.Boss
 
             HandleFacing();
 
-            // =================【新招式、既有招式與開場連招測試按鍵】=================
             if (Input.GetKeyDown(KeyCode.Alpha1)) StartSequenceSkill(ButcherState);
             if (Input.GetKeyDown(KeyCode.Alpha2)) StartSequenceSkill(HarvestState);
             if (Input.GetKeyDown(KeyCode.Alpha3) && isPhase2) StartSequenceSkill(BloodSeekState);
@@ -285,22 +385,44 @@ namespace Tether.Boss
                 return;
             }
 
+            if (IsStunned) return;
+
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.PhysicsUpdate();
         }
 
-        #region 開場連招、階段固定招式循環與憤怒招式追蹤
+        #region 開場連招、近身揮砍與憤怒招式追蹤
 
         private string GetSkillLabel(BossState state)
         {
+            if (state == AttackState) return "OC_Swing";
             if (state == ButcherState) return BossSequenceSkill.Butcher.ToString();
             if (state == BloodSeekState) return BossSequenceSkill.BloodSeek.ToString();
             if (state == HarvestState) return BossSequenceSkill.Harvest.ToString();
             if (state == DashAttackState) return BossSequenceSkill.DashAttack.ToString();
             if (state == BackhandState) return BossSequenceSkill.Backhand.ToString();
             if (state == HarpoonPullState) return BossSequenceSkill.HarpoonPull.ToString();
+            if (state == MXOverchargeState) return BossSequenceSkill.MX_Overcharge.ToString();
+            if (state == MXDuckState) return BossSequenceSkill.MX_Duck.ToString();
+            if (state == MXDuck2State) return BossSequenceSkill.MX_Duck2.ToString();
+            if (state == MXBecomeMaterialState) return BossSequenceSkill.MX_Material.ToString();
+            if (state == MXWholesaleCorpseState) return BossSequenceSkill.MX_Wholesale.ToString();
+            if (state == MXWorkshopState) return BossSequenceSkill.MX_Workshop.ToString();
+            if (state == MXWorkshopCorpseDisposalState) return BossSequenceSkill.MX_Disposal.ToString();
             if (state == BoltState) return "Bolt";
             return state != null ? state.GetType().Name : "UnknownSkill";
+        }
+
+        private bool IsMxSkillState(BossState state)
+        {
+            if (state == null) return false;
+            return state == MXOverchargeState
+                || state == MXDuckState
+                || state == MXDuck2State
+                || state == MXBecomeMaterialState
+                || state == MXWholesaleCorpseState
+                || state == MXWorkshopState
+                || state == MXWorkshopCorpseDisposalState;
         }
 
         private void TrackSkillStart(BossState targetState, string skillLabel)
@@ -311,14 +433,14 @@ namespace Tether.Boss
 
         public void StartOpeningCombo()
         {
-            if (!IsAlive || isBreakdownActive) return;
+            if (!IsAlive || isBreakdownActive || IsStunned) return;
 
             LogBossBattleStart();
             isRunningOpeningCombo = true;
             BoltState.SetChainToBackhand(true);
             activeSequenceAttackState = DashAttackState;
             TrackSkillStart(DashAttackState, GetSkillLabel(DashAttackState));
-            Debug.Log("<color=yellow>[Boss 開場連招] 啟動：OC_Charge -> OC_Bolt -> OC_Backhand</color>");
+            Debug.Log("<color=yellow>[Boss 開場連招] 啟動：Charge -> Bolt -> Backhand</color>");
             StateMachine.ChangeState(DashAttackState);
         }
 
@@ -328,8 +450,20 @@ namespace Tether.Boss
             BoltState.SetChainToBackhand(false);
             activeSequenceAttackState = BackhandState;
             TrackSkillStart(BackhandState, GetSkillLabel(BackhandState));
-            Debug.Log("<color=yellow>[Boss 開場連招] OC_Bolt 完成，固定接出 OC_Backhand</color>");
+            Debug.Log("<color=yellow>[Boss 開場連招] Bolt 完成，固定接出 Backhand</color>");
             StateMachine.ChangeState(BackhandState);
+        }
+
+        public void StartSwingAttack()
+        {
+            if (!IsAlive || pendingPhaseTransition || isTransitionInvulnerable || isBreakdownActive || IsStunned) return;
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return;
+            if (StateMachine.CurrentState == PhaseTransitionState || StateMachine.CurrentState == BreakdownState) return;
+
+            LogBossBattleStart();
+            activeSequenceAttackState = AttackState;
+            TrackSkillStart(AttackState, GetSkillLabel(AttackState));
+            StateMachine.ChangeState(AttackState);
         }
 
         private List<BossSequenceSkill> GetCurrentPhaseSequence()
@@ -338,8 +472,26 @@ namespace Tether.Boss
             if (seq == null || seq.Count == 0)
             {
                 return isPhase2
-                    ? new List<BossSequenceSkill> { BossSequenceSkill.BloodSeek, BossSequenceSkill.DashAttack, BossSequenceSkill.Backhand, BossSequenceSkill.HarpoonPull }
-                    : new List<BossSequenceSkill> { BossSequenceSkill.Butcher, BossSequenceSkill.Harvest, BossSequenceSkill.DashAttack };
+                    ? new List<BossSequenceSkill>
+                    {
+                        BossSequenceSkill.BloodSeek,
+                        BossSequenceSkill.MX_Duck2,
+                        BossSequenceSkill.Harvest,
+                        BossSequenceSkill.MX_Material,
+                        BossSequenceSkill.BloodSeek,
+                        BossSequenceSkill.MX_Wholesale,
+                        BossSequenceSkill.Hook,
+                        BossSequenceSkill.MX_Disposal
+                    }
+                    : new List<BossSequenceSkill>
+                    {
+                        BossSequenceSkill.Butcher,
+                        BossSequenceSkill.MX_Overcharge,
+                        BossSequenceSkill.Harvest,
+                        BossSequenceSkill.MX_Duck,
+                        BossSequenceSkill.Hook,
+                        BossSequenceSkill.MX_Workshop
+                    };
             }
             return seq;
         }
@@ -349,11 +501,19 @@ namespace Tether.Boss
             switch (skill)
             {
                 case BossSequenceSkill.Butcher: return ButcherState;
-                case BossSequenceSkill.BloodSeek: return isPhase2 ? BloodSeekState : ButcherState;
+                case BossSequenceSkill.MX_Overcharge: return MXOverchargeState;
                 case BossSequenceSkill.Harvest: return HarvestState;
+                case BossSequenceSkill.MX_Duck: return MXDuckState;
+                case BossSequenceSkill.Hook:
+                case BossSequenceSkill.HarpoonPull: return HarpoonPullState;
+                case BossSequenceSkill.MX_Workshop: return MXWorkshopState;
+                case BossSequenceSkill.BloodSeek: return isPhase2 ? BloodSeekState : ButcherState;
+                case BossSequenceSkill.MX_Duck2: return MXDuck2State;
+                case BossSequenceSkill.MX_Material: return MXBecomeMaterialState;
+                case BossSequenceSkill.MX_Wholesale: return MXWholesaleCorpseState;
+                case BossSequenceSkill.MX_Disposal: return MXWorkshopCorpseDisposalState;
                 case BossSequenceSkill.DashAttack: return DashAttackState;
                 case BossSequenceSkill.Backhand: return BackhandState;
-                case BossSequenceSkill.HarpoonPull: return HarpoonPullState;
                 default: return ButcherState;
             }
         }
@@ -373,7 +533,7 @@ namespace Tether.Boss
 
         public void StartSequenceSkill(BossState skillState)
         {
-            if (skillState == null || !IsAlive || isBreakdownActive) return;
+            if (skillState == null || !IsAlive || isBreakdownActive || IsStunned) return;
             if (skillState == BloodSeekState && !isPhase2) return;
 
             LogBossBattleStart();
@@ -414,9 +574,14 @@ namespace Tether.Boss
             {
                 activeSequenceAttackState = BoltState;
                 TrackSkillStart(BoltState, GetSkillLabel(BoltState));
-                Debug.Log("<color=yellow>[Boss 開場連招] OC_Charge 完成，接續 OC_Bolt</color>");
+                Debug.Log("<color=yellow>[Boss 開場連招] Charge 完成，接續 Bolt</color>");
                 StateMachine.ChangeState(BoltState);
                 return;
+            }
+
+            if (completedState == BackhandState && isRunningOpeningCombo)
+            {
+                openingComboCompleted = true;
             }
 
             isRunningOpeningCombo = false;
@@ -425,43 +590,28 @@ namespace Tether.Boss
             if (activeSequenceAttackState == completedState)
             {
                 activeSequenceAttackState = null;
-                List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
-                currentSequenceIndex = (currentSequenceIndex + 1) % seq.Count;
             }
 
-            if (pendingBerserkAfterAttack && !isPhase2 && !isBreakdownActive && currentForm == BossFormType.Calm)
-            {
-                pendingBerserkAfterAttack = false;
-                SetForm(BossFormType.Berserk, forceNotify: false);
-            }
+            TryStartBerserkTimelineIfReady();
         }
 
         public void ExecuteNextSequenceAttack()
         {
-            if (!IsAlive || pendingPhaseTransition || isTransitionInvulnerable || isBreakdownActive) return;
+            if (!IsAlive || pendingPhaseTransition || isTransitionInvulnerable || isBreakdownActive || IsStunned) return;
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return;
             if (StateMachine.CurrentState == PhaseTransitionState || StateMachine.CurrentState == BreakdownState) return;
 
             bool isFirstActionOfBattle = !battleStartedLogged;
             LogBossBattleStart();
 
-            if (isFirstActionOfBattle && playOpeningComboOnBattleStart)
+            if ((isFirstActionOfBattle && playOpeningComboOnBattleStart) || (!openingComboCompleted && playOpeningComboOnBattleStart))
             {
                 StartOpeningCombo();
                 return;
             }
 
-            List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
-            if (currentSequenceIndex < 0 || currentSequenceIndex >= seq.Count)
-            {
-                currentSequenceIndex = 0;
-            }
-
-            BossSequenceSkill nextSkill = seq[currentSequenceIndex];
-            BossState targetState = ResolveSkillState(nextSkill);
-            activeSequenceAttackState = targetState;
-            TrackSkillStart(targetState, nextSkill.ToString());
-            Debug.Log($"<color=green>[Boss 循環] 階段 {(isPhase2 ? 2 : 1)} 第 {currentSequenceIndex + 1}/{seq.Count} 招：{nextSkill}</color>");
-            StateMachine.ChangeState(targetState);
+            openingComboCompleted = true;
+            StartSwingAttack();
         }
 
         #endregion
@@ -513,6 +663,10 @@ namespace Tether.Boss
             battleEndedLogged = false;
             battleStartTime = Time.time;
             lastTimelineMilestone = string.Empty;
+            calmEndedTriggered = false;
+            m6EndedTriggered = false;
+            berserkTimelineStarted = false;
+            openingComboCompleted = false;
 
             if (currentForm == BossFormType.Calm && maxPoise > 0f)
             {
@@ -532,6 +686,11 @@ namespace Tether.Boss
         {
             if (battleEndedLogged) return;
             battleEndedLogged = true;
+
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
+            {
+                berserkTimeline.StopBerserkTimeline(snapBossToArenaEnd: false);
+            }
 
             float durationSec = battleStartTime >= 0f ? Mathf.Max(0f, Time.time - battleStartTime) : 0f;
             string effectiveId = GetEffectiveBossId();
@@ -654,13 +813,23 @@ namespace Tether.Boss
 
             if (targetForm == BossFormType.Angry)
             {
-                isPhase2 = true;
+                m6EndedTriggered = true;
             }
-            else if (targetForm == BossFormType.Calm || targetForm == BossFormType.Berserk)
+            else if (targetForm == BossFormType.Berserk)
             {
                 isPhase2 = false;
                 pendingPhaseTransition = false;
-                if (targetForm == BossFormType.Calm && battleStartTime >= 0f && calmDurationSec > 0f && BattleElapsedSec >= calmDurationSec)
+                calmEndedTriggered = true;
+                TryStartBerserkTimelineIfReady();
+            }
+            else if (targetForm == BossFormType.Calm)
+            {
+                isPhase2 = false;
+                pendingPhaseTransition = false;
+                calmEndedTriggered = false;
+                m6EndedTriggered = false;
+                berserkTimelineStarted = false;
+                if (battleStartTime >= 0f)
                 {
                     battleStartTime = Time.time;
                 }
@@ -708,36 +877,36 @@ namespace Tether.Boss
         public string GM_GetTimelineSummary()
         {
             float elapsed = BattleElapsedSec;
-            string nextMilestone = "None";
-            if (!isPhase2)
-            {
-                if (calmDurationSec > 0f && elapsed < calmDurationSec)
-                    nextMilestone = $"CalmEnd@{calmDurationSec:F1}s";
-                else if (phase1TimelineSec > 0f && elapsed < phase1TimelineSec)
-                    nextMilestone = $"P1Berserk@{phase1TimelineSec:F1}s";
-                else if (phase2TimelineSec > 0f && elapsed < phase2TimelineSec)
-                    nextMilestone = $"P2Angry@{phase2TimelineSec:F1}s";
-            }
+            string calmStatus = calmEndedTriggered
+                ? $"CalmEnded(TimelineStarted={berserkTimelineStarted})"
+                : (calmDurationSec > 0f ? $"CalmRemaining:{Mathf.Max(0f, calmDurationSec - elapsed):F1}s" : "CalmNoDuration");
+            string m6Status = m6EndedTriggered ? "M6Ended->Angry" : "M6Pending";
 
             List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
             string seqSkill = seq.Count > 0 ? seq[Mathf.Clamp(currentSequenceIndex, 0, seq.Count - 1)].ToString() : "None";
-            return $"Started={battleStartedLogged} | Elapsed={elapsed:F2}s | Form={currentForm} | Phase2={isPhase2} | Next={nextMilestone} | Seq[{currentSequenceIndex}]={seqSkill}";
+            return $"Started={battleStartedLogged} | Elapsed={elapsed:F2}s | Form={currentForm} | Phase2={isPhase2} | {calmStatus} | {m6Status} | Seq[{currentSequenceIndex}]={seqSkill}";
         }
 
         public bool GM_CastSkillByName(string skillName)
         {
-            if (!IsAlive || isBreakdownActive || string.IsNullOrWhiteSpace(skillName)) return false;
+            if (!IsAlive || isBreakdownActive || IsStunned || string.IsNullOrWhiteSpace(skillName)) return false;
 
             LogBossBattleStart();
             string trimmed = skillName.Trim();
 
-            if (trimmed.Equals("OpeningCombo", System.StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Equals("OpeningCombo", StringComparison.OrdinalIgnoreCase))
             {
                 StartOpeningCombo();
                 return true;
             }
 
-            if (trimmed.Equals("Bolt", System.StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Equals("Swing", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("OC_Swing", StringComparison.OrdinalIgnoreCase))
+            {
+                StartSwingAttack();
+                return true;
+            }
+
+            if (trimmed.Equals("Bolt", StringComparison.OrdinalIgnoreCase))
             {
                 activeSequenceAttackState = BoltState;
                 TrackSkillStart(BoltState, "Bolt");
@@ -745,7 +914,7 @@ namespace Tether.Boss
                 return true;
             }
 
-            if (trimmed.Equals("BloodSeek", System.StringComparison.OrdinalIgnoreCase))
+            if (trimmed.Equals("BloodSeek", StringComparison.OrdinalIgnoreCase))
             {
                 activeSequenceAttackState = BloodSeekState;
                 TrackSkillStart(BloodSeekState, BossSequenceSkill.BloodSeek.ToString());
@@ -753,7 +922,7 @@ namespace Tether.Boss
                 return true;
             }
 
-            if (System.Enum.TryParse<BossSequenceSkill>(trimmed, true, out BossSequenceSkill parsedSkill))
+            if (Enum.TryParse<BossSequenceSkill>(trimmed, true, out BossSequenceSkill parsedSkill))
             {
                 BossState targetState = ResolveSkillState(parsedSkill);
                 activeSequenceAttackState = targetState;
@@ -766,6 +935,22 @@ namespace Tether.Boss
         }
 
         #endregion
+
+        public void NotifyM6Ended()
+        {
+            if (!IsAlive) return;
+            LogBossBattleStart();
+
+            m6EndedTriggered = true;
+            OnM6Ended?.Invoke();
+
+            CheckTimelineMilestone();
+
+            if (!isBreakdownActive && currentForm != BossFormType.Breakdown)
+            {
+                SetForm(BossFormType.Angry, forceNotify: false);
+            }
+        }
 
         public void SetTransitionInvulnerable(bool invulnerable)
         {
@@ -792,7 +977,32 @@ namespace Tether.Boss
             OnPhaseChanged?.Invoke(true);
             DevToolsGMAndCsvLogger.Instance?.LogBossPhaseChanged("Phase1", "Phase2", currentHealth, maxHealth, "TransitionCompleted");
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "Phase2Entered", $"Hp={currentHealth}/{maxHealth},ElapsedSec={BattleElapsedSec:F2}");
-            Debug.Log("<color=red>[Boss 階段] 轉場結束，正式進入第二階段（無 Calm 與 Berserk），重置循環至第 1 招！</color>");
+            Debug.Log("<color=red>[Boss 階段] 轉場結束，正式進入第二階段，切至憤怒型態！</color>");
+        }
+
+        private bool IsMixedRoutineInProgress()
+        {
+            if (isRunningOpeningCombo) return true;
+            if (pendingBerserkAfterAttack) return true;
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return true;
+            return false;
+        }
+
+        private bool IsExecutingAnyAttackOrMxSkill()
+        {
+            if (activeSequenceAttackState != null) return true;
+            if (IsMxSkillState(activeSequenceAttackState)) return true;
+
+            BossState current = StateMachine.CurrentState;
+            if (current != null)
+            {
+                if (current.StateType == BossStateType.Attack || IsMxSkillState(current))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void TryEnterPendingPhaseTransition()
@@ -800,16 +1010,13 @@ namespace Tether.Boss
             if (!pendingPhaseTransition || isPhase2 || !IsAlive) return;
             if (StateMachine.CurrentState == PhaseTransitionState) return;
 
-            if (IsInBreakdown) return;
+            if (IsInBreakdown || isCompletingBreakdown) return;
+            if (IsMixedRoutineInProgress()) return;
+            if (IsExecutingAnyAttackOrMxSkill()) return;
 
-            if (activeSequenceAttackState != null) return;
-            if (StateMachine.CurrentState != null)
+            if (StateMachine.CurrentState != null && StateMachine.CurrentState.StateType == BossStateType.BreakdownPBR)
             {
-                BossStateType currentType = StateMachine.CurrentState.StateType;
-                if (currentType == BossStateType.Attack || currentType == BossStateType.BreakdownPBR)
-                {
-                    return;
-                }
+                return;
             }
 
             pendingPhaseTransition = false;
@@ -818,56 +1025,94 @@ namespace Tether.Boss
 
         private bool IsCurrentlyExecutingAttack()
         {
-            if (activeSequenceAttackState != null) return true;
-            if (StateMachine.CurrentState != null && StateMachine.CurrentState.StateType == BossStateType.Attack)
-            {
-                return true;
-            }
+            if (IsExecutingAnyAttackOrMxSkill()) return true;
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return true;
             return false;
+        }
+
+        private void TryStartBerserkTimelineIfReady()
+        {
+            if (!IsAlive || isPhase2 || isBreakdownActive) return;
+            if (!calmEndedTriggered || berserkTimelineStarted) return;
+            if (IsCurrentlyExecutingAttack())
+            {
+                pendingBerserkAfterAttack = true;
+                return;
+            }
+
+            pendingBerserkAfterAttack = false;
+            berserkTimelineStarted = true;
+            SetForm(BossFormType.Berserk, forceNotify: false);
+
+            if (berserkTimeline != null)
+            {
+                berserkTimeline.StartBerserkTimeline();
+            }
+            else
+            {
+                Debug.LogWarning("[BossController] 平靜結束且招式做完，但未找到 BossBerserkTimeline，直接切至 Angry。");
+                HandleBerserkEnded();
+            }
+        }
+
+        private void HandleBerserkEnded()
+        {
+            if (!IsAlive) return;
+
+            pendingBerserkAfterAttack = false;
+            currentSequenceIndex = 0;
+            interruptedNextSequenceIndex = 0;
+
+            if (isPhase2)
+            {
+                SetForm(BossFormType.Angry, forceNotify: true);
+                return;
+            }
+
+            m6EndedTriggered = true;
+            CheckTimelineMilestone();
+
+            if (!isBreakdownActive && currentForm != BossFormType.Breakdown)
+            {
+                SetForm(BossFormType.Angry, forceNotify: true);
+            }
+
+            if (!pendingPhaseTransition && !isTransitionInvulnerable && StateMachine.CurrentState != PhaseTransitionState && StateMachine.CurrentState != BreakdownState)
+            {
+                StateMachine.ChangeState(IdleState);
+            }
         }
 
         private BossFormType EvaluateTimelineForm()
         {
-            if (isPhase2)
+            if (isPhase2 || m6EndedTriggered)
             {
                 return BossFormType.Angry;
             }
 
-            if (!battleStartedLogged || battleStartTime < 0f)
-            {
-                return BossFormType.Calm;
-            }
-
-            float elapsed = BattleElapsedSec;
-            if (phase2TimelineSec > 0f && elapsed >= phase2TimelineSec)
-            {
-                return BossFormType.Angry;
-            }
-            if (phase1TimelineSec > 0f && elapsed >= phase1TimelineSec)
+            if (calmEndedTriggered)
             {
                 return BossFormType.Berserk;
             }
-            if (calmDurationSec > 0f && elapsed < calmDurationSec)
-            {
-                return BossFormType.Calm;
-            }
 
-            return BossFormType.Berserk;
+            return BossFormType.Calm;
         }
 
         private void CheckTimelineMilestone()
         {
-            if (!battleStartedLogged || battleStartTime < 0f || isPhase2) return;
+            if (!battleStartedLogged || battleStartTime < 0f) return;
 
             float elapsed = BattleElapsedSec;
             string milestone = null;
 
-            if (phase2TimelineSec > 0f && elapsed >= phase2TimelineSec)
-                milestone = $"Phase2Timeline_{phase2TimelineSec:F1}s";
-            else if (phase1TimelineSec > 0f && elapsed >= phase1TimelineSec)
-                milestone = $"Phase1Timeline_{phase1TimelineSec:F1}s";
-            else if (calmDurationSec > 0f && elapsed >= calmDurationSec)
+            if (m6EndedTriggered && lastTimelineMilestone != "M6Ended")
+            {
+                milestone = "M6Ended";
+            }
+            else if (calmEndedTriggered && string.IsNullOrEmpty(lastTimelineMilestone))
+            {
                 milestone = $"CalmEnd_{calmDurationSec:F1}s";
+            }
 
             if (!string.IsNullOrEmpty(milestone) && milestone != lastTimelineMilestone)
             {
@@ -895,6 +1140,14 @@ namespace Tether.Boss
 
         private void UpdateFormStateMachine()
         {
+            if (battleStartedLogged && battleStartTime >= 0f && !calmEndedTriggered && calmDurationSec > 0f)
+            {
+                if (BattleElapsedSec >= calmDurationSec)
+                {
+                    calmEndedTriggered = true;
+                }
+            }
+
             if (isBreakdownActive || currentForm == BossFormType.Breakdown)
             {
                 return;
@@ -903,14 +1156,19 @@ namespace Tether.Boss
             CheckTimelineMilestone();
             UpdateCalmPoiseRegen();
 
-            BossFormType targetForm = EvaluateTimelineForm();
-
-            if (currentForm == BossFormType.Calm && targetForm == BossFormType.Berserk && IsCurrentlyExecutingAttack())
+            if (currentForm == BossFormType.Calm && calmEndedTriggered && !isPhase2)
             {
-                pendingBerserkAfterAttack = true;
+                if (IsCurrentlyExecutingAttack())
+                {
+                    pendingBerserkAfterAttack = true;
+                    return;
+                }
+
+                TryStartBerserkTimelineIfReady();
                 return;
             }
 
+            BossFormType targetForm = EvaluateTimelineForm();
             pendingBerserkAfterAttack = false;
             if (targetForm != currentForm)
             {
@@ -949,6 +1207,11 @@ namespace Tether.Boss
         private void EnterBreakdownState()
         {
             if (isBreakdownActive) return;
+
+            if (StateMachine.CurrentState != null && StateMachine.CurrentState != BreakdownState)
+            {
+                StateMachine.CurrentState.Exit();
+            }
 
             if (activeSkillIsAngry && !string.IsNullOrEmpty(activeAngrySkillName))
             {
@@ -1016,13 +1279,13 @@ namespace Tether.Boss
             BossFormType nextForm = EvaluateTimelineForm();
             SetForm(nextForm, forceNotify: true);
 
-            Debug.Log($"<color=yellow>[Boss 爆條結束] 起身震退（半徑 {radius:F1}、推 {pushDistance:F1}、不傷害），韌性補滿，從第 {currentSequenceIndex + 1} 招繼續！</color>");
+            Debug.Log($"<color=yellow>[Boss 爆條結束] 起身震退（半徑 {radius:F1}、推 {pushDistance:F1}、不傷害），韌性補滿，回到行動狀態！</color>");
 
             try
             {
                 if (!pendingPhaseTransition && !isTransitionInvulnerable && IsAlive)
                 {
-                    ExecuteNextSequenceAttack();
+                    StateMachine.ChangeState(IdleState);
                 }
                 else if (IsAlive && StateMachine.CurrentState != PhaseTransitionState)
                 {
@@ -1139,7 +1402,7 @@ namespace Tether.Boss
                         $"HpLock<={phase1HealthLock}"
                     );
                 }
-                Debug.Log($"<color=orange>[Boss] 一階段鎖血生效！血量鎖定在 {currentHealth}/{maxHealth}（超出部分不扣血），等待當前招式與爆條結束後進轉場</color>");
+                Debug.Log($"<color=orange>[Boss] 一階段鎖血生效！血量鎖定在 {currentHealth}/{maxHealth}（超出部分不扣血），等待當前招式、混合機制與爆條結束後進轉場</color>");
                 return;
             }
 
@@ -1199,6 +1462,12 @@ namespace Tether.Boss
         {
             LogBossBattleStart();
             TakeDamage(currentHealth);
+        }
+
+        [ContextMenu("測試：M6 結束 → 憤怒型態")]
+        private void TestNotifyM6Ended()
+        {
+            NotifyM6Ended();
         }
 
         #endregion

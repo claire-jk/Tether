@@ -32,7 +32,7 @@ public interface IHealReceiver
     HealResult RequestHeal(HealRequest request);
 }
 
-public class HealthSystem : MonoBehaviour, IHealReceiver
+public class HealthSystem : MonoBehaviour, IDamageable, IHealReceiver
 {
     [Header("01 戰鬥基礎規則：血量與 Q 回復")]
     [SerializeField] private float maxHealth = 100f;
@@ -48,6 +48,7 @@ public class HealthSystem : MonoBehaviour, IHealReceiver
     public int MaxHealCharges => maxHealCharges;
     public int CurrentHealCharges => currentHealCharges;
     public bool IsDead => isDead;
+    public bool IsAlive => !isDead && currentHealth > 0f;
     public bool CanReceiveHeal => !isDead;
 
     public event Action<float, float> OnHealthChanged;           // (current, max)
@@ -60,6 +61,11 @@ public class HealthSystem : MonoBehaviour, IHealReceiver
         currentHealth = maxHealth;
         currentHealCharges = maxHealCharges;
         isDead = false;
+    }
+
+    public void ApplyHit(CombatHitInfo hitInfo)
+    {
+        TakeDamage(hitInfo.Damage);
     }
 
     public void TakeDamage(float amount)

@@ -5,14 +5,22 @@ namespace Tether.Boss
 {
     public class BossBackhandState : BossState
     {
-        private readonly float attackDelay = 0.2f;       // 預警／出招延遲 0.2s
-        private readonly float recoveryDuration = 0.4f; // 後搖時間 0.4s
-        private readonly float hitRadius = 2.5f;        // 判定半徑 2.5
-        private readonly float backhandDamage = 20f;    // 傷害 20
-        private readonly float knockbackDistance = 2.5f;
+        private enum BackhandPhase
+        {
+            Warning,    // 預警 0.3 秒
+            Active,     // 判定 0.2 秒（背後 2x2）
+            Recovery    // 後搖 2.0 秒
+        }
 
-        private float timer;
-        private bool hitChecked = false;
+        private readonly float warningDuration = 0.3f;    // 預警 0.3 秒
+        private readonly float activeDuration = 0.2f;     // 判定 0.2 秒
+        private readonly float recoveryDuration = 2.0f;   // 後搖 2.0 秒
+        private readonly Vector2 hitBoxSize = new Vector2(2f, 2f); // 背後 2x2
+        private readonly float backhandDamage = 20f;      // 傷害 20
+
+        private BackhandPhase currentPhase;
+        private float phaseTimer;
+        private float facingDirX = 1f;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
         public BossBackhandState(BossController boss) : base(boss, BossStateType.Attack) { }
@@ -20,25 +28,38 @@ namespace Tether.Boss
         public override void Enter()
         {
             base.Enter();
-            timer = 0f;
-            hitChecked = false;
+            currentPhase = BackhandPhase.Warning;
+            phaseTimer = 0f;
             damagedTargets.Clear();
+
             boss.SetFacingLocked(true);
-            Debug.Log($"<color=orange>[Boss][OC_Backhand] 發動屠夫擊／回手掏！鎖定轉向，延遲 {attackDelay:F1}s 後判定半徑 {hitRadius:F1}，傷害 {backhandDamage}</color>");
+            facingDirX = ResolveFacingDirectionX();
+
+            Debug.Log($"<color=orange>[Boss][OC_Backhand] 預警開始 ({warningDuration:F1}s)，判定 {activeDuration:F1}s（背後 2x2），後搖 {recoveryDuration:F1}s，傷害 {backhandDamage}</color>");
         }
 
         public override void LogicUpdate()
         {
             base.LogicUpdate();
-            timer += Time.deltaTime;
+            phaseTimer += Time.deltaTime;
 
-            if (timer >= attackDelay && !hitChecked)
+            if (currentPhase == BackhandPhase.Warning && phaseTimer >= warningDuration)
             {
-                hitChecked = true;
-                ExecuteBackhandHit();
+                currentPhase = BackhandPhase.Active;
+                phaseTimer = 0f;
+                Debug.Log($"<color=orange>[Boss][OC_Backhand] 進入判定階段 ({activeDuration:F1}s)，中心 {GetBackHitBoxCenter()}，範圍 2x2</color>");
+                PerformBackhandHitCheck();
             }
-
-            if (timer >= attackDelay + recoveryDuration)
+            else if (currentPhase == BackhandPhase.Active)
+            {
+                PerformBackhandHitCheck();
+                if (phaseTimer >= activeDuration)
+                {
+                    currentPhase = BackhandPhase.Recovery;
+                    phaseTimer = 0f;
+                }
+            }
+            else if (currentPhase == BackhandPhase.Recovery && phaseTimer >= recoveryDuration)
             {
                 boss.NotifyAttackCompleted(this);
                 if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
@@ -54,10 +75,23 @@ namespace Tether.Boss
             boss.SetFacingLocked(false);
         }
 
-        private void ExecuteBackhandHit()
+        private float ResolveFacingDirectionX()
         {
-            Vector2 origin = boss.transform.position;
-            Collider2D[] hits = Physics2D.OverlapCircleAll(origin, hitRadius);
+            float sign = boss.GetFacingSignX();
+            return Mathf.Abs(sign) > 0.01f ? Mathf.Sign(sign) : 1f;
+        }
+
+        private Vector2 GetBackHitBoxCenter()
+        {
+            float backDirX = -facingDirX;
+            return (Vector2)boss.transform.position + new Vector2(backDirX * (hitBoxSize.x * 0.5f + 0.5f), 0f);
+        }
+
+        private void PerformBackhandHitCheck()
+        {
+            Vector2 center = GetBackHitBoxCenter();
+            Vector2 backDir = new Vector2(-facingDirX, 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -74,40 +108,20 @@ namespace Tether.Boss
 
                 damagedTargets.Add(targetRoot);
 
-                Vector2 dir = (Vector2)targetRoot.transform.position - origin;
-                if (dir.sqrMagnitude <= 0.0001f)
-                {
-                    dir = new Vector2(boss.GetFacingSignX(), 0f);
-                }
-                else
-                {
-                    dir.Normalize();
-                }
-
-                Rigidbody2D targetRb = col.attachedRigidbody != null ? col.attachedRigidbody : targetRoot.GetComponent<Rigidbody2D>();
-                if (targetRb != null)
-                {
-                    targetRb.position += dir * knockbackDistance;
-                }
-                else
-                {
-                    targetRoot.transform.position += (Vector3)(dir * knockbackDistance);
-                }
-
                 CombatHitInfo hitInfo = new CombatHitInfo(
                     damage: backhandDamage,
                     poiseDamage: 0f,
                     hitStunDuration: 0.2f,
                     sourceType: DamageSourceType.EnemyAttack,
                     attacker: boss.gameObject,
-                    hitDirection: dir,
+                    hitDirection: backDir,
                     canBeParried: true,
                     attackId: "OC_BACKHAND",
                     hitPosition: targetRoot.transform.position
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>★★ [OC_Backhand] 透過 CombatHitUtility 命中 {targetRoot.name}！造成 {backhandDamage} 傷害與 {knockbackDistance:F1} 擊退 ★★</color>");
+                Debug.Log($"<color=red>★★ [OC_Backhand] 背後 2x2 命中 {targetRoot.name}！造成 {backhandDamage} 傷害 ★★</color>");
             }
         }
     }

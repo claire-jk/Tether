@@ -594,6 +594,18 @@ MonoBehaviour:
   gmTestLoadout: {fileID: 0}
   destructiblePropPrefab: {fileID: 0}
   cursorInspectRadius: 1.2
+  bossController: {fileID: 0}
+  gmCorpseBagPrefab: {fileID: 0}
+  gmMinionPrefab: {fileID: 0}
+  gmTargetPoiseValue: 100
+  gmTargetHpValue: 500
+  gmBossSkillNames:
+  - Angry_Slam
+  - Angry_Barrage
+  - DeathHook
+  - WorkshopCorpseDisposal
+  - WholesaleCorpse
+  - Duck2
   toggleGmPanelKey: 96
   toggleRestPointKey: 287
   triggerButcherKey: 288
@@ -1253,6 +1265,7 @@ GameObject:
   - component: {fileID: 235213633}
   - component: {fileID: 235213635}
   - component: {fileID: 235213636}
+  - component: {fileID: 235213637}
   m_Layer: 0
   m_Name: Boss_Test
   m_TagString: Boss
@@ -1398,6 +1411,7 @@ MonoBehaviour:
   partnerTransform: {fileID: 570418477}
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
+  berserkTimeline: {fileID: 235213635}
   encounterType: 0
   bossId: OldCarl
   bossDisplayName: OldCarl
@@ -1405,15 +1419,14 @@ MonoBehaviour:
   phase1HealthLock: 7500
   maxPoise: 1000
   phaseTransitionDuration: 2.5
-  playOpeningComboOnBattleStart: 0
-  phase1Sequence: 000000000100000002000000
-  phase2Sequence: 030000000400000005000000
+  playOpeningComboOnBattleStart: 1
+  swingTriggerRange: 2
+  phase1Sequence: 040000000700000006000000080000000300000009000000
+  phase2Sequence: 050000000a000000060000000b000000050000000c000000030000000d000000
   healthBar: {fileID: 1075084151}
   calmDurationSec: 10
   calmPoiseRegenPerSec: 200
-  phase1TimelineSec: 25
-  phase2TimelineSec: 55
-  breakdownDurationSec: 4
+  breakdownDurationSec: 5
   breakdownShockwaveRadius: 3
   breakdownShockwavePush: 4
   projectilePrefab: {fileID: 4762432832564653636, guid: 43eb5a953a0f92b4292fc88c26c1eb5b, type: 3}
@@ -1479,12 +1492,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.BossBerserkTimeline
   bossController: {fileID: 235213632}
+  directionResolver: {fileID: 0}
   bossTransform: {fileID: 235213630}
   berserkPlatforms: []
   platformRaiseOffsetY: 3.5
   platformMoveSpeed: 4
   groundReferenceY: 0
+  offscreenRiseHeight: 10
+  carlRiseDuration: 1.5
   halfAirHeight: 7
+  carlMidAirDropDuration: 1
   bossAscendSpeed: 10
   arenaLeftEndPoint: {fileID: 656551031}
   arenaRightEndPoint: {fileID: 1673416616}
@@ -1495,7 +1512,7 @@ MonoBehaviour:
   - {fileID: 1175748490}
   - {fileID: 1837491447}
   bagsPerWave: 3
-  highAirMinY: 2.5
+  bagDropDuration: 1
   bagFlashDuration: 0.65
   bagFlashInterval: 0.08
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
@@ -1513,10 +1530,12 @@ MonoBehaviour:
   debrisSpawnPointLeft: {fileID: 1616587874}
   debrisSpawnPointRight: {fileID: 919888185}
   obstaclePhaseDuration: 4
-  m1ToM2Delay: 3
-  m2ToM3Delay: 2.5
-  m4ToM5Delay: 3
-  m5ToM6Delay: 3.5
+  m1BaseTime: 0
+  m2BaseTime: 1.5
+  m3BaseTime: 6.5
+  m4BaseTime: 13
+  m5BaseTime: 21.7
+  m6BaseTime: 26.7
   enablePostureAxis: 1
   postureThresholds:
   - label: "\u9580\u6ABB 900 -> M3 \u5713\u92F8\u4E09\u9023"
@@ -1543,6 +1562,70 @@ MonoBehaviour:
   bossTransform: {fileID: 0}
   playerTransform: {fileID: 0}
   arenaCenterTransform: {fileID: 0}
+--- !u!114 &235213637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235213628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b04267b5493469449c8eaf045f96991, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.BossBerserkTimeline
+  bossController: {fileID: 235213632}
+  directionResolver: {fileID: 0}
+  bossTransform: {fileID: 235213630}
+  berserkPlatforms:
+  - {fileID: 235213630}
+  platformRaiseOffsetY: 3.5
+  platformMoveSpeed: 4
+  groundReferenceY: 0
+  offscreenRiseHeight: 10
+  carlRiseDuration: 1.5
+  halfAirHeight: 7
+  carlMidAirDropDuration: 1
+  bossAscendSpeed: 10
+  arenaLeftEndPoint: {fileID: 0}
+  arenaRightEndPoint: {fileID: 0}
+  m6SpawnFromRightEnd: 1
+  bagPrefab: {fileID: 0}
+  bagDropPoints: []
+  bagsPerWave: 3
+  bagDropDuration: 1
+  bagFlashDuration: 0.5
+  bagFlashInterval: 0.08
+  minionPrefab: {fileID: 0}
+  minionSpawnPoints: []
+  minionSpawnCount: 2
+  sawPrefab: {fileID: 0}
+  sawSpawnPointLeft: {fileID: 0}
+  sawSpawnPointRight: {fileID: 0}
+  sawLaneBand: 0
+  sawComboCount: 3
+  sawTotalDuration: 8.7
+  sweepDebrisPrefab: {fileID: 0}
+  debrisSpawnPointLeft: {fileID: 0}
+  debrisSpawnPointRight: {fileID: 0}
+  obstaclePhaseDuration: 4
+  m1BaseTime: 0
+  m2BaseTime: 1.5
+  m3BaseTime: 6.5
+  m4BaseTime: 13
+  m5BaseTime: 21.7
+  m6BaseTime: 26.7
+  enablePostureAxis: 1
+  postureThresholds:
+  - label: "\u9580\u6ABB 900 -> M4 \u5713\u92F8\u4E09\u9023"
+    postureThreshold: 900
+    targetMilestone: 4
+  - label: "\u9580\u6ABB 750 -> M5 \u5E73\u53F0\u4E0A\u5347+\u969C\u7919\u7269"
+    postureThreshold: 750
+    targetMilestone: 5
+  - label: "\u9580\u6ABB 600 -> M6 \u76E1\u982D\u51FA\u5834"
+    postureThreshold: 600
+    targetMilestone: 6
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -9177,15 +9260,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e098d7cce4427c249b1ff721b7ef6e58, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_WorkshopCorpseDisposal
-  workshop: {fileID: 0}
+  bossController: {fileID: 0}
   directionResolver: {fileID: 0}
-  processInterval: 0.35
-  maxDisposalsPerActivation: 6
-  corpseKeywords:
-  - bag
-  - corpse
-  - "\u5C4D\u888B"
-  - "\u5C4D\u9AD4"
+  bossTransform: {fileID: 0}
+  sawPrefab: {fileID: 0}
+  debrisPrefab: {fileID: 0}
+  totalDuration: 13
+  lowerSaw1Time: 0
+  upperSawTime: 1.5
+  debris1Time: 5
+  debris2Time: 7.5
+  lowerSaw2Time: 11
+  lowerSaw1Speed: 5
+  upperSawSpeed: 15
+  debrisSpeed: 6
+  lowerSaw2Speed: 15
+  lowerSawY: 1.2
+  upperSawY: 4.5
+  debrisY: 0
+  arenaHalfWidth: 10
 --- !u!114 &2049437896
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9198,9 +9291,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: eae8d0fd6137479469393822de8f9a16, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Workshop
-  fullPowerDuration: 8
-  cycleInterval: 2
-  workshopNodes: []
+  bossController: {fileID: 0}
+  directionResolver: {fileID: 0}
+  bossTransform: {fileID: 0}
+  totalDuration: 8
+  lowerSawWarningTime: 0
+  lowerSawLaunchTime: 0.8
+  debrisWarningTime: 2
+  debrisLaunchTime: 3
+  upperSawWarningTime: 5
+  upperSawLaunchTime: 5.8
+  farRetreatOffset: 7.5
+  farSpawnX: 9.5
+  lowerSawY: 1.2
+  debrisY: 0
+  upperSawY: 4.5
+  sawPrefab: {fileID: 0}
+  debrisPrefab: {fileID: 0}
   activeMachineryObjects: []
 --- !u!114 &2049437897
 MonoBehaviour:
@@ -9227,13 +9334,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 12dde29fa92530c4f8946f6f8fd8a825, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_WholesaleCorpse
+  bossController: {fileID: 0}
+  bagPrefab: {fileID: 0}
   settlementDuration: 18
+  waveDropTimes:
+  - 0
+  - 6
+  - 12
+  bagsPerWave: 5
   damagePerRemainingBag: 10
-  bagObjectKeywords:
-  - bag
-  - corpse
-  - "\u5C4D\u888B"
-  - OC_Bag
+  waveSpawnPoints: []
+  groundY: 0
+  waveStartX: -6
+  waveSpacingX: 3
+  overlapDetonateRadius: 1.1
+  bagDropDuration: 0.6
 --- !u!114 &2049437899
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9246,13 +9361,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f1d98448fcfeba489067f8b0a33af57, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Overcharge
-  bossController: {fileID: 0}
-  bossTransform: {fileID: 0}
+  bossController: {fileID: 235213632}
+  bossTransform: {fileID: 235213630}
   weakPointTransform: {fileID: 0}
   chargeDuration: 4
   stunDuration: 3
+  recoveryDuration: 1
   shockwaveDamage: 35
   weakPointRadius: 1.2
+  minionPrefab: {fileID: 0}
+  leftSpawnOffsetX: -8
+  rightSpawnOffsetX: 8
+  spawnYOffset: 0
   weakPointVisual: {fileID: 0}
   weakPointRenderer: {fileID: 0}
 --- !u!114 &2049437900
@@ -9280,13 +9400,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66c43eb6046c7dd45a5b7d7429e51b91, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Duck2
-  baseDuck: {fileID: 0}
-  directionResolver: {fileID: 0}
-  bossTransform: {fileID: 0}
-  hookWindupDuration: 0.8
+  dropDuration: 1
+  sharedFuseDuration: 8
+  breakFlashDuration: 0.5
+  flashInterval: 0.08
+  simultaneousExplodeTime: 9
+  sawSweepTime: 9.5
+  laneCount: 3
+  bagPrefab: {fileID: 0}
+  laneTopAnchors: []
+  laneGroundAnchors: []
+  laneExplosionWidth: 5.9
+  laneExplosionHeight: 20
+  laneExplosionDamage: 30
+  sawPrefab: {fileID: 0}
+  leftSawStartX: -10
+  rightSawStartX: 10
+  lowerSawY: 1.5
+  minionPrefab: {fileID: 0}
+  leftMinionX: -8.5
+  rightMinionX: 8.5
+  minionSpawnY: 0
+  bossController: {fileID: 0}
+  deathHookTriggerTime: 3
   hookPullSpeed: 16
-  hookDamage: 15
-  hookVisualPrefab: {fileID: 0}
+  hookStopDistance: 1.5
+  hookSlashDamage: 20
+  hookStunDuration: 0.8
 --- !u!114 &2049437902
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9299,14 +9439,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2cc2161658d032d4f9e442abd9be1fb8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Duck
+  dropDuration: 1
   sharedFuseDuration: 8
+  breakFlashDuration: 0.5
+  flashInterval: 0.08
+  simultaneousExplodeTime: 9
+  sawSweepTime: 9.5
   laneCount: 3
-  bagsPerLane: 2
   bagPrefab: {fileID: 0}
-  lane0Points: []
-  lane1Points: []
-  lane2Points: []
-  chainExplosionDelay: 0.08
+  laneTopAnchors: []
+  laneGroundAnchors: []
+  laneExplosionWidth: 5.9
+  laneExplosionHeight: 20
+  laneExplosionDamage: 30
+  sawPrefab: {fileID: 0}
+  leftSawStartX: -10
+  rightSawStartX: 10
+  lowerSawY: 1.5
+  minionPrefab: {fileID: 0}
+  leftMinionX: -8.5
+  rightMinionX: 8.5
+  minionSpawnY: 0
 --- !u!114 &2049437903
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9332,12 +9485,26 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 40953ce40ff06b74a9c1e4955cbe31d5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_BecomeMaterial
+  bossController: {fileID: 0}
   directionResolver: {fileID: 0}
   bossTransform: {fileID: 0}
-  telegraphDuration: 1.2
-  conversionDuration: 2.5
-  materialDamage: 20
-  materialMarkerPrefab: {fileID: 0}
+  hookAimDuration: 0.6
+  hookSpeed: 20
+  hookWidth: 0.5
+  hookRange: 20
+  hookPullSpeed: 15
+  hookStopDistance: 1.5
+  hookCollisionMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  sawPrefab: {fileID: 0}
+  sawMoveSpeed: 10
+  saw1SpawnTime: 2.5
+  saw2SpawnTime: 5.5
+  saw3SpawnTime: 8.5
+  lowerSawY: 1.2
+  leftArenaEdgeX: -10
+  rightArenaEdgeX: 10
 --- !u!1 &2078754939
 GameObject:
   m_ObjectHideFlags: 0

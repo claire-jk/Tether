@@ -7,30 +7,33 @@ namespace Tether.Boss
     {
         private enum SeekPhase
         {
-            BackHop,
+            HopWindup,
+            BackHopToFarWall,
             SlashWindup,
-            SlashDashing,
+            SlashActiveHit,
             SlashRecovery
         }
 
-        private readonly float backHopDistance = 3f;
-        private readonly float backHopSpeed = 12f;
+        private readonly float hopWindupDuration = 0.6f;
+        private readonly float backHopSpeed = 14f;
         private readonly int totalSlashes = 5;
         private readonly float slashDashDistance = 3f;
         private readonly float slashDashSpeed = 18f;
-        private readonly float slashWindup = 0.16f;
-        private readonly float slashRecovery = 0.16f;
-        private readonly float slashDamage = 18f;
+        private readonly float firstSlashWindup = 0.6f;
+        private readonly float followUpSlashWindup = 0.25f;
+        private readonly float hitDuration = 0.2f;
+        private readonly float slashRecovery = 1.0f;
+        private readonly float slashDamage = 15f;
         private readonly float wallCheckDistance = 0.35f;
+        private readonly float maxHopDistance = 50f;
         private readonly LayerMask wallLayerMask = ~0;
-        private readonly Vector2 hitBoxSize = new Vector2(2.8f, 1.8f);
+        private readonly Vector2 hitBoxSize = new Vector2(2.5f, 2.0f);
 
         private SeekPhase phase;
         private float timer;
         private float movedDistance;
         private float moveDirX;
         private int currentSlashIndex;
-        private bool hitExecutedThisSlash;
         private readonly HashSet<GameObject> hitTargetsThisSlash = new HashSet<GameObject>();
 
         public BossBloodSeekState(BossController boss) : base(boss, BossStateType.Attack) { }
@@ -48,15 +51,14 @@ namespace Tether.Boss
 
             boss.SetFacingLocked(true);
             currentSlashIndex = 0;
-            phase = SeekPhase.BackHop;
+            phase = SeekPhase.HopWindup;
             timer = 0f;
             movedDistance = 0f;
 
-            float faceDir = ResolveDirXTowardPlayerOrFacing();
-            ApplyFlipX(faceDir);
-            moveDirX = -faceDir; // 後跳往面向的反方向
+            moveDirX = ResolveFarWallDirectionX();
+            ApplyFlipX(-moveDirX);
 
-            Debug.Log($"<color=magenta>[Boss][BloodSeek P2] 尋血啟動：後跳 {backHopDistance:F1} unit -> {totalSlashes} 斬（各 {slashDashDistance:F1} unit，撞牆停位移）</color>");
+            Debug.Log($"<color=magenta>[Boss][BloodSeek P2] 尋血啟動：後跳預警 {hopWindupDuration:F1}s 後跳向遠側牆邊，隨後 {totalSlashes} 斬（各 {slashDamage} 傷）</color>");
         }
 
         public override void LogicUpdate()
@@ -64,17 +66,33 @@ namespace Tether.Boss
             base.LogicUpdate();
             timer += Time.deltaTime;
 
-            if (phase == SeekPhase.SlashWindup && timer >= slashWindup)
+            if (phase == SeekPhase.HopWindup && timer >= hopWindupDuration)
             {
-                phase = SeekPhase.SlashDashing;
+                phase = SeekPhase.BackHopToFarWall;
                 timer = 0f;
                 movedDistance = 0f;
-                hitExecutedThisSlash = false;
+                moveDirX = ResolveFarWallDirectionX();
+                ApplyFlipX(-moveDirX);
+            }
+            else if (phase == SeekPhase.SlashWindup && timer >= GetCurrentSlashWindup())
+            {
+                phase = SlashPhaseToActiveHit();
+                timer = 0f;
+                movedDistance = 0f;
                 hitTargetsThisSlash.Clear();
 
                 moveDirX = ResolveDirXTowardPlayerOrFacing();
                 ApplyFlipX(moveDirX);
                 ExecuteSlashHit();
+            }
+            else if (phase == SeekPhase.SlashActiveHit)
+            {
+                ExecuteSlashHit();
+                if (timer >= hitDuration)
+                {
+                    phase = SeekPhase.SlashRecovery;
+                    timer = 0f;
+                }
             }
             else if (phase == SeekPhase.SlashRecovery && timer >= slashRecovery)
             {
@@ -89,37 +107,45 @@ namespace Tether.Boss
             }
         }
 
+        private SeekPhase SlashPhaseToActiveHit() => SeekPhase.SlashActiveHit;
+
+        private float GetCurrentSlashWindup()
+        {
+            return currentSlashIndex == 0 ? firstSlashWindup : followUpSlashWindup;
+        }
+
         public override void PhysicsUpdate()
         {
             base.PhysicsUpdate();
 
-            if (phase == SeekPhase.BackHop)
+            if (phase == SeekPhase.BackHopToFarWall)
             {
-                if (IsWallAhead(moveDirX))
+                if (IsWallAhead(moveDirX) || movedDistance >= maxHopDistance)
                 {
                     StartNextSlash(0);
                     return;
                 }
 
-                float remainingHop = Mathf.Max(0f, backHopDistance - movedDistance);
-                float step = Mathf.Min(backHopSpeed * Time.fixedDeltaTime, remainingHop);
-                step = ClampStepAgainstWall(moveDirX, step);
+                float desiredStep = backHopSpeed * Time.fixedDeltaTime;
+                float step = ClampStepAgainstWall(moveDirX, desiredStep);
+                Vector3 nextPos = boss.transform.position + new Vector3(moveDirX * step, 0f, 0f);
 
-                boss.transform.position += new Vector3(moveDirX * step, 0f, 0f);
+                if (!IsSafePosition(nextPos))
+                {
+                    StartNextSlash(0);
+                    return;
+                }
+
+                boss.transform.position = nextPos;
                 movedDistance += step;
 
-                if (movedDistance >= backHopDistance - 0.0001f || step <= 0.0001f)
+                if (step <= 0.0001f || IsWallAhead(moveDirX))
                 {
                     StartNextSlash(0);
                 }
             }
-            else if (phase == SeekPhase.SlashDashing)
+            else if (phase == SeekPhase.SlashActiveHit)
             {
-                if (!hitExecutedThisSlash)
-                {
-                    ExecuteSlashHit();
-                }
-
                 if (IsWallAhead(moveDirX))
                 {
                     phase = SeekPhase.SlashRecovery;
@@ -128,10 +154,20 @@ namespace Tether.Boss
                 }
 
                 float remainingDash = Mathf.Max(0f, slashDashDistance - movedDistance);
-                float step = Mathf.Min(slashDashSpeed * Time.fixedDeltaTime, remainingDash);
-                step = ClampStepAgainstWall(moveDirX, step);
+                if (remainingDash <= 0.0001f) return;
 
-                boss.transform.position += new Vector3(moveDirX * step, 0f, 0f);
+                float desiredStep = Mathf.Min(slashDashSpeed * Time.fixedDeltaTime, remainingDash);
+                float step = ClampStepAgainstWall(moveDirX, desiredStep);
+                Vector3 nextPos = boss.transform.position + new Vector3(moveDirX * step, 0f, 0f);
+
+                if (!IsSafePosition(nextPos))
+                {
+                    phase = SeekPhase.SlashRecovery;
+                    timer = 0f;
+                    return;
+                }
+
+                boss.transform.position = nextPos;
                 movedDistance += step;
 
                 if (movedDistance >= slashDashDistance - 0.0001f || step <= 0.0001f)
@@ -148,7 +184,6 @@ namespace Tether.Boss
             phase = SeekPhase.SlashWindup;
             timer = 0f;
             movedDistance = 0f;
-            hitExecutedThisSlash = false;
             hitTargetsThisSlash.Clear();
 
             float faceDir = ResolveDirXTowardPlayerOrFacing();
@@ -168,6 +203,24 @@ namespace Tether.Boss
             {
                 boss.StateMachine.ChangeState(boss.IdleState);
             }
+        }
+
+        private static bool IsSafePosition(Vector3 pos)
+        {
+            return float.IsFinite(pos.x) && float.IsFinite(pos.y) && float.IsFinite(pos.z) && Mathf.Abs(pos.y) < 10000f;
+        }
+
+        private float ResolveFarWallDirectionX()
+        {
+            if (boss.PlayerTransform != null)
+            {
+                float dxFromPlayer = boss.transform.position.x - boss.PlayerTransform.position.x;
+                if (Mathf.Abs(dxFromPlayer) > 0.01f)
+                {
+                    return Mathf.Sign(dxFromPlayer);
+                }
+            }
+            return -boss.GetFacingSignX();
         }
 
         private float ResolveDirXTowardPlayerOrFacing()
@@ -235,7 +288,6 @@ namespace Tether.Boss
 
         private void ExecuteSlashHit()
         {
-            hitExecutedThisSlash = true;
             Vector2 center = (Vector2)boss.transform.position + new Vector2(moveDirX * (hitBoxSize.x * 0.45f), 0f);
             Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
 
@@ -245,9 +297,8 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
 
-                IDamageable damageable = col.GetComponent<IDamageable>();
-                if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable == null) continue;
+                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (damageable == null || !damageable.IsAlive) continue;
 
                 GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
                 if (hitTargetsThisSlash.Contains(targetRoot)) continue;

@@ -7,26 +7,29 @@ namespace Tether.Boss
     {
         private enum HarvestPhase
         {
-            DashingToStopPoint,
-            TurnAndAim,
-            BoltActionShot,
+            DashWindup,
+            Dashing,
+            BoltWarning,
+            BoltActiveHit,
             Recovery
         }
 
-        private readonly float stopDistanceInFrontOfPlayer = 1.5f; // 停在玩家前 1.5 unit
+        private readonly float dashWindupDuration = 0.5f;
+        private readonly float dashDuration = 0.4f;
         private readonly float dashSpeed = 16f;
-        private readonly float turnDuration = 0.2f;
-        private readonly float shotWindup = 0.25f;
-        private readonly float recoveryDuration = 0.35f;
+        private readonly float boltWarningDuration = 0.3f;
+        private readonly float boltHitDuration = 0.5f;
+        private readonly float recoveryDuration = 1.5f;
         private readonly float shotDamage = 25f;
-        private readonly Vector2 shotBoxSize = new Vector2(4.5f, 1.6f);
+        private readonly Vector2 boltBoxSize = new Vector2(3.0f, 2.0f);
+        private readonly Vector2 bagBreakBoxSize = new Vector2(1.8f, 1.8f);
 
         private HarvestPhase phase;
         private float timer;
         private float dashDirX;
         private float aimDirX;
-        private bool hasFiredShot;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
+        private readonly HashSet<GameObject> brokenBags = new HashSet<GameObject>();
 
         public BossHarvestState(BossController boss) : base(boss, BossStateType.Attack) { }
 
@@ -34,28 +37,16 @@ namespace Tether.Boss
         {
             base.Enter();
             timer = 0f;
-            hasFiredShot = false;
             damagedTargets.Clear();
+            brokenBags.Clear();
             boss.SetFacingLocked(true);
 
-            float targetStopX = GetStopTargetX();
-            float dx = targetStopX - boss.transform.position.x;
+            dashDirX = ResolveDirTowardPlayerX();
+            aimDirX = dashDirX;
+            ApplyFlipX(dashDirX);
+            phase = HarvestPhase.DashWindup;
 
-            if (Mathf.Abs(dx) > 0.05f)
-            {
-                dashDirX = Mathf.Sign(dx);
-                ApplyFlipX(dashDirX);
-                phase = HarvestPhase.DashingToStopPoint;
-                Debug.Log($"<color=orange>[Boss][Harvest] 材料採集衝刺中，目標停在玩家前 {stopDistanceInFrontOfPlayer:F1} unit</color>");
-            }
-            else
-            {
-                phase = HarvestPhase.TurnAndAim;
-                timer = 0f;
-                aimDirX = ResolveDirTowardPlayerX();
-                ApplyFlipX(aimDirX);
-                Debug.Log("<color=orange>[Boss][Harvest] 已在目標停點附近，準備轉身接扣栓槍</color>");
-            }
+            Debug.Log($"<color=orange>[Boss][Harvest] 材料採集啟動：衝刺預備 {dashWindupDuration:F1}s + 衝刺 {dashDuration:F1}s（撞破屍袋）-> OC_Bolt（預警 {boltWarningDuration:F1}s / 判定 {boltHitDuration:F1}s / {shotDamage} 傷 / {boltBoxSize.x}x{boltBoxSize.y}）-> 後搖 {recoveryDuration:F1}s</color>");
         }
 
         public override void LogicUpdate()
@@ -63,23 +54,39 @@ namespace Tether.Boss
             base.LogicUpdate();
             timer += Time.deltaTime;
 
-            if (phase == HarvestPhase.TurnAndAim && timer >= turnDuration)
+            if (phase == HarvestPhase.DashWindup && timer >= dashWindupDuration)
             {
+                phase = HarvestPhase.Dashing;
+                timer = 0f;
+                dashDirX = ResolveDirTowardPlayerX();
+                ApplyFlipX(dashDirX);
+                BreakOverlappingBags();
+            }
+            else if (phase == HarvestPhase.Dashing && timer >= dashDuration)
+            {
+                phase = HarvestPhase.BoltWarning;
+                timer = 0f;
                 aimDirX = ResolveDirTowardPlayerX();
                 ApplyFlipX(aimDirX);
-                phase = HarvestPhase.BoltActionShot;
-                timer = 0f;
-                Debug.Log("<color=yellow>[Boss][Harvest] 轉身完成，扣栓槍瞄準中...</color>");
+                Debug.Log($"<color=yellow>[Boss][Harvest] 衝刺結束，OC_Bolt 預警中（{boltWarningDuration:F1}s）...</color>");
             }
-            else if (phase == HarvestPhase.BoltActionShot && timer >= shotWindup)
+            else if (phase == HarvestPhase.BoltWarning && timer >= boltWarningDuration)
             {
-                if (!hasFiredShot)
-                {
-                    hasFiredShot = true;
-                    ExecuteBoltActionShot();
-                }
-                phase = HarvestPhase.Recovery;
+                phase = HarvestPhase.BoltActiveHit;
                 timer = 0f;
+                damagedTargets.Clear();
+                aimDirX = ResolveDirTowardPlayerX();
+                ApplyFlipX(aimDirX);
+                ExecuteBoltShot();
+            }
+            else if (phase == HarvestPhase.BoltActiveHit)
+            {
+                ExecuteBoltShot();
+                if (timer >= boltHitDuration)
+                {
+                    phase = HarvestPhase.Recovery;
+                    timer = 0f;
+                }
             }
             else if (phase == HarvestPhase.Recovery && timer >= recoveryDuration)
             {
@@ -95,23 +102,14 @@ namespace Tether.Boss
         {
             base.PhysicsUpdate();
 
-            if (phase != HarvestPhase.DashingToStopPoint) return;
+            if (phase != HarvestPhase.Dashing) return;
 
-            float targetStopX = GetStopTargetX();
-            float remaining = targetStopX - boss.transform.position.x;
+            float step = dashSpeed * Time.fixedDeltaTime;
+            Vector3 nextPos = boss.transform.position + new Vector3(dashDirX * step, 0f, 0f);
+            if (!IsSafePosition(nextPos)) return;
 
-            if (Mathf.Abs(remaining) <= 0.05f || Mathf.Sign(remaining) != dashDirX)
-            {
-                boss.transform.position = new Vector3(targetStopX, boss.transform.position.y, boss.transform.position.z);
-                phase = HarvestPhase.TurnAndAim;
-                timer = 0f;
-                aimDirX = ResolveDirTowardPlayerX();
-                ApplyFlipX(aimDirX);
-                return;
-            }
-
-            float step = Mathf.Min(dashSpeed * Time.fixedDeltaTime, Mathf.Abs(remaining));
-            boss.transform.position += new Vector3(dashDirX * step, 0f, 0f);
+            boss.transform.position = nextPos;
+            BreakOverlappingBags();
         }
 
         public override void Exit()
@@ -120,16 +118,33 @@ namespace Tether.Boss
             boss.SetFacingLocked(false);
         }
 
-        private float GetStopTargetX()
+        private static bool IsSafePosition(Vector3 pos)
         {
-            if (boss.PlayerTransform == null)
-            {
-                return boss.transform.position.x + boss.GetFacingSignX() * stopDistanceInFrontOfPlayer;
-            }
+            return float.IsFinite(pos.x) && float.IsFinite(pos.y) && float.IsFinite(pos.z) && Mathf.Abs(pos.y) < 10000f;
+        }
 
-            float playerX = boss.PlayerTransform.position.x;
-            float sideFromPlayer = boss.transform.position.x >= playerX ? 1f : -1f;
-            return playerX + sideFromPlayer * stopDistanceInFrontOfPlayer;
+        private void BreakOverlappingBags()
+        {
+            Collider2D[] hits = Physics2D.OverlapBoxAll(boss.transform.position, bagBreakBoxSize, 0f);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i];
+                if (col == null) continue;
+
+                OC_Bag bag = col.GetComponent<OC_Bag>() ?? col.GetComponentInParent<OC_Bag>();
+                if (bag == null || !bag.IsAlive || brokenBags.Contains(bag.gameObject)) continue;
+
+                brokenBags.Add(bag.gameObject);
+                if (bag is IExplodable explodable)
+                {
+                    explodable.Explode();
+                }
+                else
+                {
+                    bag.gameObject.SetActive(false);
+                }
+                Debug.Log($"<color=cyan>[Boss][Harvest] 衝刺撞破屍袋 {bag.gameObject.name}</color>");
+            }
         }
 
         private float ResolveDirTowardPlayerX()
@@ -153,15 +168,10 @@ namespace Tether.Boss
             }
         }
 
-        private void ExecuteBoltActionShot()
+        private void ExecuteBoltShot()
         {
-            aimDirX = ResolveDirTowardPlayerX();
-            ApplyFlipX(aimDirX);
-
-            Vector2 center = (Vector2)boss.transform.position + new Vector2(aimDirX * (shotBoxSize.x * 0.5f), 0f);
-            Collider2D[] hits = Physics2D.OverlapBoxAll(center, shotBoxSize, 0f);
-
-            Debug.Log($"<color=red>[Boss][Harvest 扣栓槍] 開火！方向 {(aimDirX > 0f ? "右" : "左")}，傷害 {shotDamage}</color>");
+            Vector2 center = (Vector2)boss.transform.position + new Vector2(aimDirX * (boltBoxSize.x * 0.5f), 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, boltBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -169,9 +179,8 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
 
-                IDamageable damageable = col.GetComponent<IDamageable>();
-                if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable == null) continue;
+                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (damageable == null || !damageable.IsAlive) continue;
 
                 GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
                 if (damagedTargets.Contains(targetRoot)) continue;
@@ -185,12 +194,12 @@ namespace Tether.Boss
                     attacker: boss.gameObject,
                     hitDirection: new Vector2(aimDirX, 0f),
                     canBeParried: true,
-                    attackId: "BOSS_HARVEST_BOLTACTION",
+                    attackId: "BOSS_HARVEST_BOLT",
                     hitPosition: targetRoot.transform.position
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>[Boss][Harvest 扣栓槍] 命中 {targetRoot.name}，造成 {shotDamage} 傷害</color>");
+                Debug.Log($"<color=red>[Boss][Harvest OC_Bolt] 命中 {targetRoot.name}，造成 {shotDamage} 傷害</color>");
             }
         }
     }

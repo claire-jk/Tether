@@ -8,18 +8,19 @@ namespace Tether.Boss
         private enum BoltPhase
         {
             Charging,   // 蓄力 0.3 秒
-            Recovery    // 發射／判定後短暫收招並接續 OC_Backhand
+            Active,     // 判定 0.5 秒
+            Recovery    // 後搖 0.25 秒
         }
 
         private readonly float chargeDuration = 0.3f;      // 蓄力 0.3 秒
-        private readonly float recoveryDuration = 0.25f;
+        private readonly float activeDuration = 0.5f;      // 判定 0.5 秒
+        private readonly float recoveryDuration = 0.25f;    // 後搖 0.25 秒
         private readonly float boltDamage = 25f;           // 傷害 25
         private readonly Vector2 hitBoxSize = new Vector2(3f, 2f); // 前方 3x2
 
         private BoltPhase currentPhase;
         private float phaseTimer;
         private float facingDirX = 1f;
-        private bool hasFiredBolt;
         private bool chainToBackhandOnComplete;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
@@ -35,13 +36,12 @@ namespace Tether.Boss
             base.Enter();
             currentPhase = BoltPhase.Charging;
             phaseTimer = 0f;
-            hasFiredBolt = false;
             damagedTargets.Clear();
 
             boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
 
-            Debug.Log($"<color=cyan>[Boss][OC_Bolt] 蓄力開始 ({chargeDuration:F1}s)，前方 3x2，傷害 {boltDamage}</color>");
+            Debug.Log($"<color=cyan>[Boss][OC_Bolt] 蓄力開始 ({chargeDuration:F1}s)，判定 {activeDuration:F1}s，後搖 {recoveryDuration:F2}s，前方 3x2，傷害 {boltDamage}</color>");
         }
 
         public override void LogicUpdate()
@@ -51,9 +51,19 @@ namespace Tether.Boss
 
             if (currentPhase == BoltPhase.Charging && phaseTimer >= chargeDuration)
             {
-                currentPhase = BoltPhase.Recovery;
+                currentPhase = BoltPhase.Active;
                 phaseTimer = 0f;
+                Debug.Log($"<color=cyan>[Boss][OC_Bolt] 進入判定階段 ({activeDuration:F1}s)，中心 {GetBoltBoxCenter()}，範圍 3x2</color>");
                 PerformBoltHitCheck();
+            }
+            else if (currentPhase == BoltPhase.Active)
+            {
+                PerformBoltHitCheck();
+                if (phaseTimer >= activeDuration)
+                {
+                    currentPhase = BoltPhase.Recovery;
+                    phaseTimer = 0f;
+                }
             }
             else if (currentPhase == BoltPhase.Recovery && phaseTimer >= recoveryDuration)
             {
@@ -108,12 +118,8 @@ namespace Tether.Boss
 
         private void PerformBoltHitCheck()
         {
-            if (hasFiredBolt) return;
-            hasFiredBolt = true;
-
             Vector2 center = GetBoltBoxCenter();
             Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
-            Debug.Log($"<color=cyan>[Boss][OC_Bolt] 釋放衝擊！中心 {center}，範圍 3x2，傷害 {boltDamage}</color>");
 
             for (int i = 0; i < hits.Length; i++)
             {

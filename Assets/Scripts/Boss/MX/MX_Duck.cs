@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -12,23 +11,43 @@ namespace Tether.Boss
         public class DuckLane
         {
             public int laneIndex;
-            public Transform[] laneAnchors;
-            public readonly List<GameObject> activeBags = new List<GameObject>();
-            public bool isDetonated;
+            public Transform topAnchor;
+            public Transform groundAnchor;
+            public GameObject activeBag;
+            public bool isTriggered;
+            public bool isExploded;
         }
 
-        [Header("Shoot the Duck 參數")]
-        [SerializeField] private float sharedFuseDuration = 8.0f;    // 共用引信 8 秒
-        [SerializeField] private int laneCount = 3;                   // 三條直條
-        [SerializeField] private int bagsPerLane = 2;
+        [Header("Shoot the Duck 時序與屍袋參數")]
+        [SerializeField] private float dropDuration = 1.0f;            // 屍袋降下 1 秒（無小怪、無圓鋸）
+        [SerializeField] private float sharedFuseDuration = 8.0f;      // 降下 1 秒後共用引信 8 秒
+        [SerializeField] private float breakFlashDuration = 0.5f;      // 被打破後閃爍 0.5 秒
+        [SerializeField] private float flashInterval = 0.08f;
+        [SerializeField] private float simultaneousExplodeTime = 9.0f;  // 9.0 秒剩餘同時爆炸
+        [SerializeField] private float sawSweepTime = 9.5f;            // 9.5 秒兩側下半場圓鋸朝中間掃
+
+        [Header("三條直條與爆炸範圍參數")]
+        [SerializeField] private int laneCount = 3;
         [SerializeField] private GameObject bagPrefab;
-        [SerializeField] private Transform[] lane0Points;
-        [SerializeField] private Transform[] lane1Points;
-        [SerializeField] private Transform[] lane2Points;
-        [SerializeField] private float chainExplosionDelay = 0.08f;
+        [SerializeField] private Transform[] laneTopAnchors;
+        [SerializeField] private Transform[] laneGroundAnchors;
+        [SerializeField] private float laneExplosionWidth = 5.9f;       // 直條爆炸寬約 5.9
+        [SerializeField] private float laneExplosionHeight = 20f;      // 直條全高
+        [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
+
+        [Header("9.5 秒兩側下半場圓鋸與左右小怪設定")]
+        [SerializeField] private GameObject sawPrefab;
+        [SerializeField] private float leftSawStartX = -10f;
+        [SerializeField] private float rightSawStartX = 10f;
+        [SerializeField] private float lowerSawY = 1.5f;
+        [SerializeField] private GameObject minionPrefab;
+        [SerializeField] private float leftMinionX = -8.5f;
+        [SerializeField] private float rightMinionX = 8.5f;
+        [SerializeField] private float minionSpawnY = 0f;
 
         private readonly List<DuckLane> lanes = new List<DuckLane>();
-        private Coroutine fuseCoroutine;
+        private readonly List<GameObject> spawnedObjects = new List<GameObject>();
+        private Coroutine sequenceCoroutine;
         private bool isRunning = false;
         private float remainingFuse = 0f;
 
@@ -40,253 +59,366 @@ namespace Tether.Boss
         public event Action OnFuseExpired;
         public event Action OnDuckCompleted;
 
-        [ContextMenu("測試：啟動 Shoot the Duck（引信 8 秒）")]
+        [ContextMenu("測試：啟動 Shoot the Duck")]
         public void StartDuckGame()
         {
             StopDuckGame();
 
             isRunning = true;
             remainingFuse = sharedFuseDuration;
-            BuildLanesAndSpawnBags();
+            BuildLanesAndSpawnHighAirBags();
 
             OnDuckStarted?.Invoke();
-            Debug.Log($"<color=cyan>[MX_Duck] Shoot the Duck 啟動！三條直條共用引信 {sharedFuseDuration:F1} 秒。</color>");
+            Debug.Log("<color=cyan>[MX_Duck] 啟動！三條直條各 1 個高空屍袋，先降下 1.0s 再進入 8.0s 共用引信。</color>");
 
-            fuseCoroutine = StartCoroutine(SharedFuseRoutine());
+            sequenceCoroutine = StartCoroutine(DuckTimelineRoutine());
         }
 
         public void StopDuckGame()
         {
-            if (fuseCoroutine != null)
+            if (sequenceCoroutine != null)
             {
-                StopCoroutine(fuseCoroutine);
-                fuseCoroutine = null;
+                StopCoroutine(sequenceCoroutine);
+                sequenceCoroutine = null;
             }
             isRunning = false;
             remainingFuse = 0f;
-            ClearAllLanes();
+            ClearAllSpawned();
         }
 
-        private void BuildLanesAndSpawnBags()
+        private void BuildLanesAndSpawnHighAirBags()
         {
             lanes.Clear();
             int count = Mathf.Max(1, laneCount);
 
             for (int i = 0; i < count; i++)
             {
+                float laneCenterX = (i - (count - 1) * 0.5f) * laneExplosionWidth;
+                Transform topAnchor = (laneTopAnchors != null && i < laneTopAnchors.Length) ? laneTopAnchors[i] : null;
+                Transform groundAnchor = (laneGroundAnchors != null && i < laneGroundAnchors.Length) ? laneGroundAnchors[i] : null;
+
+                Vector3 groundPos = groundAnchor != null
+                    ? groundAnchor.position
+                    : new Vector3(laneCenterX, transform.position.y, transform.position.z);
+
+                Vector3 highAirPos = topAnchor != null
+                    ? topAnchor.position
+                    : (groundPos + Vector3.up * 4.0f);
+
                 DuckLane lane = new DuckLane
                 {
                     laneIndex = i,
-                    laneAnchors = GetLaneAnchors(i),
-                    isDetonated = false
+                    topAnchor = topAnchor,
+                    groundAnchor = groundAnchor,
+                    isTriggered = false,
+                    isExploded = false
                 };
 
-                SpawnBagsForLane(lane);
+                if (bagPrefab != null)
+                {
+                    GameObject bagObj = Instantiate(bagPrefab, highAirPos, Quaternion.identity);
+                    spawnedObjects.Add(bagObj);
+                    lane.activeBag = bagObj;
+
+                    DuckBagHook hook = bagObj.GetComponent<DuckBagHook>();
+                    if (hook == null)
+                    {
+                        hook = bagObj.AddComponent<DuckBagHook>();
+                    }
+                    hook.Bind(this, lane);
+
+                    OC_Bag bagComp = bagObj.GetComponent<OC_Bag>();
+                    if (bagComp != null)
+                    {
+                        float dropDist = Mathf.Max(0.5f, highAirPos.y - groundPos.y);
+                        bagComp.BeginDropSequence(groundPos, dropDuration, allowDamageWhileDropping: false);
+                    }
+                    else
+                    {
+                        StartCoroutine(SimpleBagDropRoutine(bagObj, highAirPos, groundPos, dropDuration));
+                    }
+                }
+
                 lanes.Add(lane);
             }
         }
 
-        private Transform[] GetLaneAnchors(int index)
+        private IEnumerator SimpleBagDropRoutine(GameObject bagObj, Vector3 fromPos, Vector3 toPos, float duration)
         {
-            return index switch
+            float t = 0f;
+            float dur = Mathf.Max(0.05f, duration);
+            while (t < dur)
             {
-                0 => lane0Points,
-                1 => lane1Points,
-                2 => lane2Points,
-                _ => null
-            };
-        }
-
-        private void SpawnBagsForLane(DuckLane lane)
-        {
-            if (bagPrefab == null) return;
-
-            int spawnCount = Mathf.Max(1, bagsPerLane);
-            for (int i = 0; i < spawnCount; i++)
+                if (bagObj == null) yield break;
+                t += Time.deltaTime;
+                bagObj.transform.position = Vector3.Lerp(fromPos, toPos, Mathf.Clamp01(t / dur));
+                yield return null;
+            }
+            if (bagObj != null)
             {
-                Vector3 pos;
-                if (lane.laneAnchors != null && lane.laneAnchors.Length > 0)
-                {
-                    Transform anchor = lane.laneAnchors[i % lane.laneAnchors.Length];
-                    pos = anchor != null ? anchor.position : new Vector3((lane.laneIndex - 1) * 3.5f, 1.5f + i * 1.5f, 0f);
-                }
-                else
-                {
-                    pos = new Vector3((lane.laneIndex - 1) * 3.5f, 1.5f + i * 1.5f, 0f);
-                }
-
-                GameObject bag = Instantiate(bagPrefab, pos, Quaternion.identity);
-                lane.activeBags.Add(bag);
-
-                DuckBagHook hook = bag.GetComponent<DuckBagHook>();
-                if (hook == null)
-                {
-                    hook = bag.AddComponent<DuckBagHook>();
-                }
-                hook.Bind(this, lane.laneIndex);
+                bagObj.transform.position = toPos;
             }
         }
 
-        /// <summary>
-        /// 當某條直條上的屍袋被打破時呼叫，引爆整條直條。
-        /// </summary>
-        public void NotifyBagBroken(GameObject brokenBag, int laneIndex)
+        private IEnumerator DuckTimelineRoutine()
         {
-            if (!isRunning) return;
-
-            DuckLane lane = lanes.Find(l => l.laneIndex == laneIndex);
-            if (lane == null || lane.isDetonated) return;
-
-            lane.isDetonated = true;
-            if (brokenBag != null)
+            // 0.0s ~ 1.0s：屍袋降下 1 秒（無小怪、無圓鋸）
+            float dropTimer = 0f;
+            while (dropTimer < dropDuration)
             {
-                lane.activeBags.Remove(brokenBag);
-            }
-
-            Debug.Log($"<color=yellow>[MX_Duck] 直條 {laneIndex} 的屍袋被打破！炸掉整條直條！</color>");
-            StartCoroutine(DetonateLaneRoutine(lane));
-        }
-
-        private IEnumerator DetonateLaneRoutine(DuckLane lane)
-        {
-            for (int i = lane.activeBags.Count - 1; i >= 0; i--)
-            {
-                GameObject bag = lane.activeBags[i];
-                lane.activeBags.RemoveAt(i);
-                if (bag == null) continue;
-
-                TriggerBagExplosion(bag);
-                Destroy(bag);
-
-                if (chainExplosionDelay > 0f)
-                {
-                    yield return new WaitForSeconds(chainExplosionDelay);
-                }
-            }
-
-            OnLaneDetonated?.Invoke(lane.laneIndex);
-            CheckAllLanesCleared();
-        }
-
-        private IEnumerator SharedFuseRoutine()
-        {
-            remainingFuse = sharedFuseDuration;
-            while (remainingFuse > 0f)
-            {
-                remainingFuse -= Time.deltaTime;
+                dropTimer += Time.deltaTime;
                 yield return null;
             }
 
-            remainingFuse = 0f;
-            isRunning = false;
-            fuseCoroutine = null;
+            // 1.0s ~ 9.0s：共用引信 8 秒
+            remainingFuse = sharedFuseDuration;
+            while (remainingFuse > 0f)
+            {
+                remainingFuse = Mathf.Max(0f, remainingFuse - Time.deltaTime);
+                yield return null;
+            }
 
-            Debug.Log("<color=red>[MX_Duck] 共用引信 8 秒時間到！引爆剩餘直條並結束 Shoot the Duck。</color>");
+            // 9.0s：剩餘屍袋同時爆炸
+            Debug.Log("<color=red>[MX_Duck] 9.0 秒到！剩餘未引爆直條屍袋同時爆炸！</color>");
             OnFuseExpired?.Invoke();
 
+            List<Coroutine> simExplosions = new List<Coroutine>();
             for (int i = 0; i < lanes.Count; i++)
             {
                 DuckLane lane = lanes[i];
-                if (!lane.isDetonated)
+                if (!lane.isTriggered && !lane.isExploded)
                 {
-                    lane.isDetonated = true;
-                    for (int b = lane.activeBags.Count - 1; b >= 0; b--)
-                    {
-                        GameObject bag = lane.activeBags[b];
-                        lane.activeBags.RemoveAt(b);
-                        if (bag != null)
-                        {
-                            TriggerBagExplosion(bag);
-                            Destroy(bag);
-                        }
-                    }
+                    simExplosions.Add(StartCoroutine(FlashAndExplodeLaneRoutine(lane, flashDuration: 0f)));
                 }
             }
-
-            OnDuckCompleted?.Invoke();
-        }
-
-        private void CheckAllLanesCleared()
-        {
-            for (int i = 0; i < lanes.Count; i++)
+            for (int i = 0; i < simExplosions.Count; i++)
             {
-                if (!lanes[i].isDetonated && lanes[i].activeBags.Count > 0)
-                {
-                    return;
-                }
+                yield return simExplosions[i];
             }
 
-            if (fuseCoroutine != null)
+            // 9.0s ~ 9.5s：等待至 9.5 秒
+            float elapsedSinceStart = dropDuration + sharedFuseDuration;
+            float waitToSaw = Mathf.Max(0f, sawSweepTime - elapsedSinceStart);
+            if (waitToSaw > 0f)
             {
-                StopCoroutine(fuseCoroutine);
-                fuseCoroutine = null;
+                yield return new WaitForSeconds(waitToSaw);
             }
+
+            // 9.5s：兩側下半場圓鋸朝中間掃、相撞消失；左右各生成 1 隻小怪
+            Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動，左右各生成 1 隻小怪！</color>");
+            SpawnLowerSawsAndSideMinions();
+
             isRunning = false;
             remainingFuse = 0f;
+            sequenceCoroutine = null;
             OnDuckCompleted?.Invoke();
         }
 
-        private void ClearAllLanes()
+        public void NotifyBagBroken(DuckLane lane)
         {
-            for (int i = 0; i < lanes.Count; i++)
-            {
-                for (int b = lanes[i].activeBags.Count - 1; b >= 0; b--)
-                {
-                    if (lanes[i].activeBags[b] != null)
-                    {
-                        Destroy(lanes[i].activeBags[b]);
-                    }
-                }
-                lanes[i].activeBags.Clear();
-            }
-            lanes.Clear();
+            if (!isRunning || lane == null || lane.isTriggered || lane.isExploded) return;
+
+            lane.isTriggered = true;
+            Debug.Log($"<color=yellow>[MX_Duck] 直條 {lane.laneIndex} 屍袋被打破！閃爍 {breakFlashDuration:F1}s 後炸整條直條！</color>");
+            StartCoroutine(FlashAndExplodeLaneRoutine(lane, breakFlashDuration));
         }
 
-        private static void TriggerBagExplosion(GameObject bag)
+        private IEnumerator FlashAndExplodeLaneRoutine(DuckLane lane, float flashDuration)
         {
-            string[] names = { "Explode", "Detonate", "TriggerExplosion", "BreakProp" };
-            MonoBehaviour[] behaviours = bag.GetComponents<MonoBehaviour>();
-            for (int i = 0; i < behaviours.Length; i++)
-            {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
+            if (lane == null || lane.isExploded) yield break;
+            lane.isTriggered = true;
 
-                for (int n = 0; n < names.Length; n++)
+            GameObject bagObj = lane.activeBag;
+            SpriteRenderer sr = bagObj != null ? bagObj.GetComponentInChildren<SpriteRenderer>() : null;
+
+            if (flashDuration > 0f && bagObj != null)
+            {
+                float timer = 0f;
+                bool dim = false;
+                float interval = Mathf.Max(0.03f, flashInterval);
+                while (timer < flashDuration)
                 {
-                    MethodInfo m = mb.GetType().GetMethod(
-                        names[n],
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                        null,
-                        Type.EmptyTypes,
-                        null
-                    );
-                    if (m != null)
+                    if (bagObj == null) break;
+                    timer += interval;
+                    dim = !dim;
+                    if (sr != null)
                     {
-                        m.Invoke(mb, null);
-                        return;
+                        sr.color = dim ? new Color(1f, 0.35f, 0.35f, 0.3f) : Color.white;
                     }
+                    yield return new WaitForSeconds(interval);
                 }
             }
+
+            if (lane.isExploded) yield break;
+            lane.isExploded = true;
+
+            Vector3 center = GetLaneCenterWorldPos(lane);
+            if (bagObj != null)
+            {
+                center = bagObj.transform.position;
+                OC_Bag ocBag = bagObj.GetComponent<OC_Bag>();
+                if (ocBag != null)
+                {
+                    ocBag.ForceClearWithoutExplosion();
+                }
+                Destroy(bagObj);
+                lane.activeBag = null;
+            }
+
+            ExplodeEntireLane(lane.laneIndex, center.x);
+            OnLaneDetonated?.Invoke(lane.laneIndex);
+        }
+
+        private Vector3 GetLaneCenterWorldPos(DuckLane lane)
+        {
+            if (lane.groundAnchor != null) return lane.groundAnchor.position;
+            if (lane.activeBag != null) return lane.activeBag.transform.position;
+            int count = Mathf.Max(1, laneCount);
+            float x = (lane.laneIndex - (count - 1) * 0.5f) * laneExplosionWidth;
+            return new Vector3(x, transform.position.y, transform.position.z);
+        }
+
+        private void ExplodeEntireLane(int laneIndex, float laneCenterX)
+        {
+            Vector2 boxCenter = new Vector2(laneCenterX, transform.position.y);
+            Vector2 boxSize = new Vector2(laneExplosionWidth, laneExplosionHeight);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f);
+
+            HashSet<GameObject> hitRoots = new HashSet<GameObject>();
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i];
+                if (col == null) continue;
+                if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+
+                // 直條內小怪直接擊殺
+                MinionController minion = col.GetComponent<MinionController>() ?? col.GetComponentInParent<MinionController>();
+                if (minion != null && !hitRoots.Contains(minion.gameObject))
+                {
+                    hitRoots.Add(minion.gameObject);
+                    IDamageable minionDmg = minion.GetComponent<IDamageable>() ?? minion.GetComponentInChildren<IDamageable>();
+                    if (minionDmg != null && minionDmg.IsAlive)
+                    {
+                        CombatHitInfo killHit = new CombatHitInfo(
+                            damage: 999999f,
+                            poiseDamage: 0f,
+                            hitStunDuration: 0f,
+                            sourceType: DamageSourceType.Environment,
+                            attacker: gameObject,
+                            hitDirection: Vector2.zero,
+                            canBeParried: false,
+                            attackId: "MX_DUCK_LANE_MINION_KILL",
+                            hitPosition: minion.transform.position
+                        );
+                        CombatHitUtility.SendHit(minion.gameObject, killHit);
+                    }
+                    else
+                    {
+                        Destroy(minion.gameObject);
+                    }
+                    continue;
+                }
+
+                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (damageable == null || !damageable.IsAlive) continue;
+
+                GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
+                if (root.GetComponent<BossController>() != null) continue;
+                if (root.GetComponent<OC_Bag>() != null) continue;
+                if (hitRoots.Contains(root)) continue;
+                hitRoots.Add(root);
+
+                CombatHitInfo hitInfo = new CombatHitInfo(
+                    damage: laneExplosionDamage,
+                    poiseDamage: 0f,
+                    hitStunDuration: 0.25f,
+                    sourceType: DamageSourceType.Environment,
+                    attacker: gameObject,
+                    hitDirection: Vector2.zero,
+                    canBeParried: true,
+                    attackId: "MX_DUCK_LANE_EXPLOSION",
+                    hitPosition: root.transform.position
+                );
+                CombatHitUtility.SendHit(root, hitInfo);
+            }
+
+            Debug.Log($"<color=red>[MX_Duck] 直條 {laneIndex} 爆炸（X={laneCenterX:F2}，寬={laneExplosionWidth:F1}，高={laneExplosionHeight:F1}，傷害={laneExplosionDamage}）！</color>");
+        }
+
+        private void SpawnLowerSawsAndSideMinions()
+        {
+            if (sawPrefab != null)
+            {
+                Vector3 leftPos = new Vector3(leftSawStartX, lowerSawY, transform.position.z);
+                Vector3 rightPos = new Vector3(rightSawStartX, lowerSawY, transform.position.z);
+
+                GameObject leftSaw = Instantiate(sawPrefab, leftPos, Quaternion.identity);
+                GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);
+                spawnedObjects.Add(leftSaw);
+                spawnedObjects.Add(rightSaw);
+
+                if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
+                {
+                    leftInit.Initialize(Vector2.right, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
+                }
+                if (rightSaw.TryGetComponent<ISawInitializable>(out var rightInit))
+                {
+                    rightInit.Initialize(Vector2.left, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
+                }
+            }
+
+            SpawnSideMinion("MX_Duck_Minion_Left", new Vector3(leftMinionX, minionSpawnY, transform.position.z));
+            SpawnSideMinion("MX_Duck_Minion_Right", new Vector3(rightMinionX, minionSpawnY, transform.position.z));
+        }
+
+        private void SpawnSideMinion(string fallbackName, Vector3 pos)
+        {
+            GameObject minion;
+            if (minionPrefab != null)
+            {
+                minion = Instantiate(minionPrefab, pos, Quaternion.identity);
+            }
+            else
+            {
+                minion = new GameObject(fallbackName);
+                minion.transform.position = pos;
+                BoxCollider2D col = minion.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+            }
+            spawnedObjects.Add(minion);
+        }
+
+        private void ClearAllSpawned()
+        {
+            for (int i = spawnedObjects.Count - 1; i >= 0; i--)
+            {
+                if (spawnedObjects[i] != null)
+                {
+                    Destroy(spawnedObjects[i]);
+                }
+            }
+            spawnedObjects.Clear();
+            lanes.Clear();
         }
 
         private sealed class DuckBagHook : MonoBehaviour
         {
             private MX_Duck owner;
-            private int laneIndex;
+            private DuckLane lane;
             private bool notified;
 
-            public void Bind(MX_Duck ownerDuck, int lane)
+            public void Bind(MX_Duck ownerDuck, DuckLane targetLane)
             {
                 owner = ownerDuck;
-                laneIndex = lane;
+                lane = targetLane;
                 notified = false;
             }
 
             private void OnDestroy()
             {
-                if (notified || owner == null || !owner.isRunning) return;
+                if (notified || owner == null || lane == null || !owner.isRunning) return;
                 notified = true;
-                owner.NotifyBagBroken(gameObject, laneIndex);
+                owner.NotifyBagBroken(lane);
             }
         }
     }

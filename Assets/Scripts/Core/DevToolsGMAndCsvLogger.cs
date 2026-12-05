@@ -192,6 +192,20 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogInput($"Boss HP -> {hpValue:F1}");
     }
 
+    public void GM_TriggerM6Ended()
+    {
+        BossController boss = ResolveBossController();
+        if (boss == null)
+        {
+            Debug.LogWarning("<color=yellow>[06_Boss_GM] 找不到 BossController，無法觸發 M6 結束！</color>");
+            return;
+        }
+
+        boss.NotifyM6Ended();
+        LogEvent("06_Boss_GM", "TriggerM6Ended", "M6Ended -> Angry");
+        LogInput("Boss M6 Ended -> Angry");
+    }
+
     public string GM_ShowBossTimeline()
     {
         BossController boss = ResolveBossController();
@@ -220,7 +234,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         {
             triggered = TryInvokeAnyMethod(
                 boss,
-                new[] { "CastSkillByName", "TriggerSkill", "ExecuteSkill", "ForceCastSkill", "CastAngrySkill" },
+                new[] { "GM_CastSkillByName", "CastSkillByName", "TriggerSkill", "ExecuteSkill", "ForceCastSkill", "CastAngrySkill" },
                 new object[] { skillName }
             );
         }
@@ -347,7 +361,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             MethodInfo method = type.GetMethod(methodNames[i], flags);
             if (method != null && method.GetParameters().Length == args.Length)
             {
-                method.Invoke(target, args);
+                object result = method.Invoke(target, args);
+                if (method.ReturnType == typeof(bool) && result is bool b)
+                {
+                    return b;
+                }
                 return true;
             }
         }
@@ -1255,6 +1273,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("顯示時間軸")) GM_ShowBossTimeline();
+        if (GUILayout.Button("M6結束->憤怒")) GM_TriggerM6Ended();
         if (GUILayout.Button("游標生屍袋")) GM_SpawnCorpseBagAtCursor();
         if (GUILayout.Button("游標生小怪")) GM_SpawnMinionAtCursor();
         GUILayout.EndHorizontal();
@@ -1531,6 +1550,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public void GM_JumpToBossForm(BossFormType targetForm) { }
     public void GM_SetBossPoise(float poiseValue) { }
     public void GM_SetBossHp(float hpValue) { }
+    public void GM_TriggerM6Ended() { }
     public string GM_ShowBossTimeline() => string.Empty;
     public void GM_CastBossSkill(string skillName) { }
     public OC_Bag GM_SpawnCorpseBagAtCursor() => null;

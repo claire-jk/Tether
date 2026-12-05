@@ -1,4 +1,3 @@
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -11,23 +10,24 @@ namespace Tether.Boss
             HookFlying,     // 勾爪飛行中
             PullingTarget,  // 物理拉扯目標（15 unit/s，停在前方 1.5 unit，不可穿牆）
             SlashAndStun,   // 拉到位後斬擊（20 傷害）＋暈眩（0.8 秒）
-            MissRecovery    // 未命中後搖（1 秒）
+            MissRecovery,   // 未命中後搖（1 秒）
+            Finished
         }
 
-        private readonly float aimDuration = 0.8f;
-        private readonly float lockRemainingDuration = 0.2f; // 最後 0.2 秒鎖定方向
-        private readonly float hookSpeed = 20f;
-        private readonly float hookWidth = 0.5f;
-        private readonly float hookRange = 20f;
+        private float aimDuration = 0.8f;
+        private float lockRemainingDuration = 0.2f; // 最後 0.2 秒鎖定方向
+        private float hookSpeed = 20f;
+        private float hookWidth = 0.5f;
+        private float hookRange = 20f;
 
-        private readonly float pullSpeed = 15f;
-        private readonly float stopDistanceInFront = 1.5f;
-        private readonly float slashDamage = 20f;
-        private readonly float stunDuration = 0.8f;
-        private readonly float missRecoveryDuration = 1.0f;
-        private readonly float slashHitRadius = 2.2f;
-        private readonly float wallCheckPadding = 0.25f;
-        private readonly LayerMask collisionMask = ~0;
+        private float pullSpeed = 15f;
+        private float stopDistanceInFront = 1.5f;
+        private float slashDamage = 20f;
+        private float stunDuration = 0.8f;
+        private float missRecoveryDuration = 1.0f;
+        private float slashHitRadius = 2.2f;
+        private float wallCheckPadding = 0.25f;
+        private LayerMask collisionMask = ~0;
 
         private HarpoonPhase phase;
         private float timer;
@@ -37,8 +37,23 @@ namespace Tether.Boss
         private Vector2 slashHitPosition;
         private bool slashApplied;
         private HookShot activeHook;
+        private SwitchManager cachedSwitchManager;
+
+        public bool IsFinished => phase == HarpoonPhase.Finished;
 
         public BossHarpoonPullState(BossController boss) : base(boss, BossStateType.Attack) { }
+
+        public void ConfigureParameters(
+            float pullSpeedValue = 15f,
+            float stopDistanceValue = 1.5f,
+            float slashDamageValue = 20f,
+            float stunDurationValue = 0.8f)
+        {
+            pullSpeed = Mathf.Max(0.1f, pullSpeedValue);
+            stopDistanceInFront = Mathf.Max(0f, stopDistanceValue);
+            slashDamage = Mathf.Max(0f, slashDamageValue);
+            stunDuration = Mathf.Max(0.05f, stunDurationValue);
+        }
 
         public override void Enter()
         {
@@ -50,6 +65,12 @@ namespace Tether.Boss
             slashApplied = false;
             activeHook = null;
 
+            if (cachedSwitchManager == null)
+            {
+                cachedSwitchManager = Object.FindAnyObjectByType<SwitchManager>();
+            }
+            cachedSwitchManager?.SetHarpoonLock(false);
+
             boss.SetFacingLocked(true);
             UpdateAimDirection(force: true);
 
@@ -58,6 +79,8 @@ namespace Tether.Boss
 
         public override void LogicUpdate()
         {
+            if (phase == HarpoonPhase.Finished) return;
+
             base.LogicUpdate();
             timer += Time.deltaTime;
 
@@ -92,6 +115,7 @@ namespace Tether.Boss
 
                     if (timer >= stunDuration)
                     {
+                        cachedSwitchManager?.SetHarpoonLock(false);
                         CompleteState();
                     }
                     break;
@@ -107,6 +131,8 @@ namespace Tether.Boss
 
         public override void PhysicsUpdate()
         {
+            if (phase == HarpoonPhase.Finished) return;
+
             base.PhysicsUpdate();
 
             if (phase != HarpoonPhase.PullingTarget) return;
@@ -141,7 +167,6 @@ namespace Tether.Boss
 
             if (allowedStep <= 0.005f)
             {
-                // 遇到牆壁／障礙物不可穿牆，停止拉扯並於當前位置執行斬擊
                 StopPullVelocity();
                 slashHitPosition = currentTargetPos;
                 phase = HarpoonPhase.SlashAndStun;
@@ -166,12 +191,14 @@ namespace Tether.Boss
         {
             base.Exit();
             StopPullVelocity();
+            cachedSwitchManager?.SetHarpoonLock(false);
             if (activeHook != null)
             {
-                UnityEngine.Object.Destroy(activeHook.gameObject);
+                Object.Destroy(activeHook.gameObject);
                 activeHook = null;
             }
             boss.SetFacingLocked(false);
+            phase = HarpoonPhase.Finished;
         }
 
         private void UpdateAimDirection(bool force)
@@ -247,6 +274,12 @@ namespace Tether.Boss
             phase = HarpoonPhase.PullingTarget;
             timer = 0f;
 
+            if (cachedSwitchManager == null)
+            {
+                cachedSwitchManager = Object.FindAnyObjectByType<SwitchManager>();
+            }
+            cachedSwitchManager?.SetHarpoonLock(true);
+
             Debug.Log($"<color=purple>[Boss][死亡之勾] 命中 {target.name}，開始物理拉扯（{pullSpeed} unit/s，停在前方 {stopDistanceInFront} unit）</color>");
         }
 
@@ -262,6 +295,7 @@ namespace Tether.Boss
         private void EnterMissRecovery()
         {
             StopPullVelocity();
+            cachedSwitchManager?.SetHarpoonLock(false);
             hookedTarget = null;
             hookedRb = null;
             phase = HarpoonPhase.MissRecovery;
@@ -339,34 +373,14 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                ApplyStunToTarget(targetRoot, stunDuration);
                 Debug.Log($"<color=red>[Boss][死亡之勾斬擊] 命中 {targetRoot.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
                 break;
             }
         }
 
-        private static void ApplyStunToTarget(GameObject target, float duration)
-        {
-            if (target == null || duration <= 0f) return;
-
-            MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
-            for (int i = 0; i < behaviours.Length; i++)
-            {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
-
-                MethodInfo stunMethod = mb.GetType().GetMethod("ApplyStun", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(float) }, null)
-                    ?? mb.GetType().GetMethod("Stun", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(float) }, null);
-                if (stunMethod != null)
-                {
-                    stunMethod.Invoke(mb, new object[] { duration });
-                    return;
-                }
-            }
-        }
-
         private void CompleteState()
         {
+            phase = HarpoonPhase.Finished;
             boss.NotifyAttackCompleted(this);
             if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
             {

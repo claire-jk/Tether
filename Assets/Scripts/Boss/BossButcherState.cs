@@ -8,24 +8,25 @@ namespace Tether.Boss
         private enum SlashPhase
         {
             Windup,
-            Dashing,
+            ActiveHit,
             Recovery
         }
 
         private readonly int totalSlashes = 3;
         private readonly float slashDashDistance = 2f;
         private readonly float slashDashSpeed = 14f;
-        private readonly float windupDuration = 0.25f;
-        private readonly float recoveryDuration = 0.25f;
-        private readonly float slashDamage = 20f;
-        private readonly Vector2 hitBoxSize = new Vector2(2.6f, 1.8f);
+        private readonly float firstSlashWindup = 0.6f;
+        private readonly float followUpSlashWindup = 0.3f;
+        private readonly float hitDuration = 0.2f;
+        private readonly float recoveryDuration = 1.0f;
+        private readonly float slashDamage = 15f;
+        private readonly Vector2 hitBoxSize = new Vector2(2.5f, 2.0f);
 
         private int currentSlashIndex;
         private SlashPhase phase;
         private float timer;
         private float movedInCurrentSlash;
         private float slashDirX;
-        private bool hitExecutedThisSlash;
         private readonly HashSet<GameObject> hitTargetsThisSlash = new HashSet<GameObject>();
 
         public BossButcherState(BossController boss) : base(boss, BossStateType.Attack) { }
@@ -36,7 +37,7 @@ namespace Tether.Boss
             currentSlashIndex = 0;
             boss.SetFacingLocked(true);
             BeginSlash(0);
-            Debug.Log($"<color=orange>[Boss][Butcher] 屠夫擊啟動（共 {totalSlashes} 斬，每斬位移 {slashDashDistance:F1} unit）</color>");
+            Debug.Log($"<color=orange>[Boss][Butcher] 屠夫擊啟動（共 {totalSlashes} 斬，單斬傷害 {slashDamage}，範圍 {hitBoxSize.x}x{hitBoxSize.y}）</color>");
         }
 
         private void BeginSlash(int index)
@@ -45,11 +46,15 @@ namespace Tether.Boss
             phase = SlashPhase.Windup;
             timer = 0f;
             movedInCurrentSlash = 0f;
-            hitExecutedThisSlash = false;
             hitTargetsThisSlash.Clear();
 
             slashDirX = ResolveDirXTowardPlayerOrFacing();
             ApplyFlipX(slashDirX);
+        }
+
+        private float GetCurrentWindupDuration()
+        {
+            return currentSlashIndex == 0 ? firstSlashWindup : followUpSlashWindup;
         }
 
         public override void LogicUpdate()
@@ -57,13 +62,22 @@ namespace Tether.Boss
             base.LogicUpdate();
             timer += Time.deltaTime;
 
-            if (phase == SlashPhase.Windup && timer >= windupDuration)
+            if (phase == SlashPhase.Windup && timer >= GetCurrentWindupDuration())
             {
-                phase = SlashPhase.Dashing;
+                phase = SlashPhase.ActiveHit;
                 timer = 0f;
                 movedInCurrentSlash = 0f;
-                hitExecutedThisSlash = false;
+                hitTargetsThisSlash.Clear();
                 ExecuteSlashHit();
+            }
+            else if (phase == SlashPhase.ActiveHit)
+            {
+                ExecuteSlashHit();
+                if (timer >= hitDuration)
+                {
+                    phase = SlashPhase.Recovery;
+                    timer = 0f;
+                }
             }
             else if (phase == SlashPhase.Recovery && timer >= recoveryDuration)
             {
@@ -82,24 +96,17 @@ namespace Tether.Boss
         {
             base.PhysicsUpdate();
 
-            if (phase != SlashPhase.Dashing) return;
+            if (phase != SlashPhase.ActiveHit) return;
 
             float remaining = Mathf.Max(0f, slashDashDistance - movedInCurrentSlash);
+            if (remaining <= 0.0001f) return;
+
             float step = Mathf.Min(slashDashSpeed * Time.fixedDeltaTime, remaining);
+            Vector3 nextPos = boss.transform.position + new Vector3(slashDirX * step, 0f, 0f);
+            if (!IsSafePosition(nextPos)) return;
 
-            boss.transform.position += new Vector3(slashDirX * step, 0f, 0f);
+            boss.transform.position = nextPos;
             movedInCurrentSlash += step;
-
-            if (!hitExecutedThisSlash)
-            {
-                ExecuteSlashHit();
-            }
-
-            if (movedInCurrentSlash >= slashDashDistance - 0.0001f)
-            {
-                phase = SlashPhase.Recovery;
-                timer = 0f;
-            }
         }
 
         public override void Exit()
@@ -115,6 +122,11 @@ namespace Tether.Boss
             {
                 boss.StateMachine.ChangeState(boss.IdleState);
             }
+        }
+
+        private static bool IsSafePosition(Vector3 pos)
+        {
+            return float.IsFinite(pos.x) && float.IsFinite(pos.y) && float.IsFinite(pos.z) && Mathf.Abs(pos.y) < 10000f;
         }
 
         private float ResolveDirXTowardPlayerOrFacing()
@@ -140,7 +152,6 @@ namespace Tether.Boss
 
         private void ExecuteSlashHit()
         {
-            hitExecutedThisSlash = true;
             Vector2 center = (Vector2)boss.transform.position + new Vector2(slashDirX * (hitBoxSize.x * 0.45f), 0f);
             Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
 
@@ -150,9 +161,8 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
 
-                IDamageable damageable = col.GetComponent<IDamageable>();
-                if (damageable == null) damageable = col.GetComponentInParent<IDamageable>();
-                if (damageable == null) continue;
+                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (damageable == null || !damageable.IsAlive) continue;
 
                 GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
                 if (hitTargetsThisSlash.Contains(targetRoot)) continue;

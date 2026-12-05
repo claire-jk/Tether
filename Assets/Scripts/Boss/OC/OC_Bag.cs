@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Tether.Boss
 {
-    public class OC_Bag : MonoBehaviour, IDamageable
+    public class OC_Bag : MonoBehaviour, IDamageable, IExplodable
     {
         public enum BagPlacementMode
         {
@@ -23,6 +23,12 @@ namespace Tether.Boss
         [SerializeField] private float fuseDuration = 10.0f;
         [SerializeField] private float preExplosionFlashDelay = 0.5f;
         [SerializeField] private float flashInterval = 0.08f;
+        [SerializeField] private bool disableSelfFuse = false;
+
+        [Header("降下設定（屍袋降下 1 秒、不傷害）")]
+        [SerializeField] private float dropDuration = 1.0f;
+        [SerializeField] private float dropStartHeightOffset = 2.5f;
+        [SerializeField] private bool damageDuringDrop = false;
 
         [Header("爆炸型態與傷害")]
         [SerializeField] private ExplosionShape explosionShape = ExplosionShape.RadialRadius2;
@@ -34,16 +40,30 @@ namespace Tether.Boss
         [SerializeField] private Vector2 beamDirection = Vector2.right;
 
         [Header("碰撞與視覺")]
-        [SerializeField] private Collider2D blockProjectileCollider; // 擋子彈與勾爪（非觸發或指定 Layer）
+        [SerializeField] private Collider2D blockProjectileCollider;
         [SerializeField] private SpriteRenderer bagRenderer;
         [SerializeField] private GameObject warningIndicator;
         [SerializeField] private GameObject explosionVfxPrefab;
 
         private bool isDetonating = false;
         private bool isExploded = false;
+        private bool isDescending = false;
         private float lifeTimer = 0f;
+        private Coroutine preExplosionCoroutine;
+        private Coroutine dropCoroutine;
 
         public bool IsAlive => !isExploded;
+        public bool IsDescending => isDescending;
+
+        public void SetDisableSelfFuse(bool disabled)
+        {
+            disableSelfFuse = disabled;
+        }
+
+        public void Explode()
+        {
+            Detonate();
+        }
 
         private void Awake()
         {
@@ -59,6 +79,8 @@ namespace Tether.Boss
 
         private void Start()
         {
+            if (isDescending) return;
+
             if (placementMode == BagPlacementMode.HighAir)
             {
                 transform.position += new Vector3(0f, Mathf.Max(0f, highAirAltitudeOffset), 0f);
@@ -71,14 +93,95 @@ namespace Tether.Boss
             }
         }
 
+        public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false)
+        {
+            if (isExploded) return;
+
+            if (dropCoroutine != null)
+            {
+                StopCoroutine(dropCoroutine);
+                dropCoroutine = null;
+            }
+
+            dropDuration = Mathf.Max(0.05f, durationSec);
+            damageDuringDrop = allowDamageWhileDropping;
+            dropCoroutine = StartCoroutine(DropRoutine(targetLandingPos));
+        }
+
+        private IEnumerator DropRoutine(Vector3 targetLandingPos)
+        {
+            isDescending = true;
+            lifeTimer = 0f;
+
+            Vector3 startPos = targetLandingPos + Vector3.up * Mathf.Max(0f, dropStartHeightOffset);
+            transform.position = startPos;
+
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            float prevGravity = 1f;
+            RigidbodyType2D prevBodyType = RigidbodyType2D.Dynamic;
+            if (rb != null)
+            {
+                prevGravity = rb.gravityScale;
+                prevBodyType = rb.bodyType;
+                rb.linearVelocity = Vector2.zero;
+                rb.gravityScale = 0f;
+                rb.bodyType = RigidbodyType2D.Kinematic;
+            }
+
+            float elapsed = 0f;
+            while (elapsed < dropDuration)
+            {
+                if (isExploded) yield break;
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / dropDuration);
+                transform.position = Vector3.Lerp(startPos, targetLandingPos, t);
+                yield return null;
+            }
+
+            transform.position = targetLandingPos;
+
+            if (rb != null)
+            {
+                rb.bodyType = prevBodyType;
+                rb.gravityScale = prevGravity;
+                rb.linearVelocity = Vector2.zero;
+            }
+
+            isDescending = false;
+            dropCoroutine = null;
+        }
+
+        public void ForceClearWithoutExplosion()
+        {
+            isExploded = true;
+            isDetonating = false;
+            isDescending = false;
+
+            if (dropCoroutine != null)
+            {
+                StopCoroutine(dropCoroutine);
+                dropCoroutine = null;
+            }
+            if (preExplosionCoroutine != null)
+            {
+                StopCoroutine(preExplosionCoroutine);
+                preExplosionCoroutine = null;
+            }
+            if (warningIndicator != null)
+            {
+                warningIndicator.SetActive(false);
+            }
+        }
+
         private void Update()
         {
-            if (isExploded || isDetonating) return;
+            if (isExploded || isDetonating || disableSelfFuse) return;
+            if (isDescending && !damageDuringDrop) return;
 
             lifeTimer += Time.deltaTime;
             if (lifeTimer >= fuseDuration)
             {
-                StartCoroutine(PreExplosionFlashAndDetonate());
+                preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate());
             }
         }
 
@@ -108,6 +211,7 @@ namespace Tether.Boss
                 yield return new WaitForSeconds(Mathf.Max(0.02f, flashInterval));
             }
 
+            preExplosionCoroutine = null;
             Detonate();
         }
 
@@ -191,7 +295,12 @@ namespace Tether.Boss
 
         public void ApplyHit(CombatHitInfo hitInfo)
         {
-            // 屍袋擋子彈與勾爪，吸收命中但不提前爆掉（除非設計為可引爆，預設擋下）
+            if (isDescending)
+            {
+                Debug.Log("<color=yellow>[OC_Bag] 屍袋降下中不造成傷害且暫不提前引爆</color>");
+                return;
+            }
+
             Debug.Log($"<color=yellow>[OC_Bag] 擋下來自 {hitInfo.SourceType} 的命中</color>");
         }
 

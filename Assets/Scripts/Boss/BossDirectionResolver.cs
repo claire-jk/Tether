@@ -47,9 +47,12 @@ namespace Tether.Boss
             }
         }
 
-        /// <summary>
-        /// 在「預警發生當下」呼叫：以操控角色位置為判定基準鎖定方位快照。
-        /// </summary>
+        public void OverrideContext(WarningDirectionContext context)
+        {
+            cachedWarningContext = context;
+            hasCachedWarning = true;
+        }
+
         public WarningDirectionContext CaptureWarningContext(Vector3? customOrigin = null, Transform overridePlayer = null)
         {
             Transform activePlayer = overridePlayer != null ? overridePlayer : (playerTransform != null ? playerTransform : FindPlayerTransform());
@@ -71,9 +74,6 @@ namespace Tether.Boss
             return cachedWarningContext;
         }
 
-        /// <summary>
-        /// 依據預警時鎖定的操控角色位置，判定某個目標點屬於 近側／遠側／順側／反側。
-        /// </summary>
         public RelativeSide ResolveSideForPoint(Vector3 targetWorldPos, WarningDirectionContext? contextOverride = null)
         {
             WarningDirectionContext ctx = contextOverride ?? (hasCachedWarning ? cachedWarningContext : CaptureWarningContext());
@@ -81,7 +81,6 @@ namespace Tether.Boss
             float distToPlayerAtWarning = Mathf.Abs(targetWorldPos.x - ctx.playerPosAtWarning.x);
             float distOriginToPlayer = Mathf.Abs(ctx.warningOrigin.x - ctx.playerPosAtWarning.x);
 
-            // 與操控角色同側且更靠近玩家 -> 近側；反之在較遠側 -> 遠側
             float targetDeltaFromOrigin = targetWorldPos.x - ctx.warningOrigin.x;
             bool sameDirectionAsPlayer = Mathf.Sign(targetDeltaFromOrigin) * ctx.sideSign >= 0f;
 
@@ -103,9 +102,6 @@ namespace Tether.Boss
             return RelativeSide.SameSide;
         }
 
-        /// <summary>
-        /// 依指定相對方位（近側／遠側／順側／反側）計算場地 X 座標偏移。
-        /// </summary>
         public Vector3 GetPositionForSide(RelativeSide side, float nearOffset = 2.5f, float farOffset = 7.0f, float sideOffset = 4.0f, float yPos = 0f, WarningDirectionContext? contextOverride = null)
         {
             WarningDirectionContext ctx = contextOverride ?? (hasCachedWarning ? cachedWarningContext : CaptureWarningContext());
@@ -125,17 +121,8 @@ namespace Tether.Boss
 
         private static Transform FindPlayerTransform()
         {
-            GameObject[] objs = UnityEngine.Object.FindObjectsByType<GameObject>();
-            for (int i = 0; i < objs.Length; i++)
-            {
-                if (objs[i] == null) continue;
-                string lower = objs[i].name.ToLowerInvariant();
-                if (lower.Contains("player") || lower.Contains("penelope") || lower.Contains("佩妮洛普"))
-                {
-                    return objs[i].transform;
-                }
-            }
-            return null;
+            PlayerController pc = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            return pc != null ? pc.transform : null;
         }
     }
 }

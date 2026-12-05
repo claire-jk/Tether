@@ -8,15 +8,14 @@ namespace Tether.Boss
         private enum ChargePhase
         {
             Telegraph,  // 預警 0.6 秒紅光
-            Dashing,    // 衝刺 6 unit（15 * 0.4 = 6）
-            Recovery    // 後搖收招
+            Dashing     // 衝刺判定 0.5 秒（無後搖）
         }
 
         private readonly float telegraphDuration = 0.6f; // 預警 0.6 秒紅光
-        private readonly float dashDistance = 6f;        // 衝刺 6 unit
-        private readonly float dashSpeed = 15f;          // 衝刺速度 15 unit/s -> 0.4s 剛好 6 unit
+        private readonly float activeDuration = 0.5f;    // 衝刺判定 0.5 秒
+        private readonly float dashDistance = 7.5f;      // 15 unit/s * 0.5s = 7.5 unit
+        private readonly float dashSpeed = 15f;          // 衝刺速度 15 unit/s
         private readonly float dashDamage = 15f;         // 傷害 15
-        private readonly float recoveryDuration = 0.25f; // 後搖時間
         private readonly Vector2 hitBoxSize = new Vector2(2.2f, 1.8f);
 
         private ChargePhase currentPhase;
@@ -51,7 +50,7 @@ namespace Tether.Boss
                 boss.SpriteRenderer.color = new Color(1f, 0.2f, 0.2f, 1f);
             }
 
-            Debug.Log($"<color=red>[Boss][OC_Charge] 紅光預警開始 ({telegraphDuration:F1}s)，衝刺 {dashDistance:F1} unit，後搖 {recoveryDuration:F2}s，傷害 {dashDamage}</color>");
+            Debug.Log($"<color=red>[Boss][OC_Charge] 紅光預警開始 ({telegraphDuration:F1}s)，衝刺判定 {activeDuration:F1}s，無後搖，傷害 {dashDamage}</color>");
         }
 
         public override void LogicUpdate()
@@ -65,15 +64,7 @@ namespace Tether.Boss
                 phaseTimer = 0f;
                 movedDistance = 0f;
                 RestoreSpriteColor();
-                Debug.Log($"<color=red>[Boss][OC_Charge] 開始衝刺 {dashDistance:F1} unit！</color>");
-            }
-            else if (currentPhase == ChargePhase.Recovery && phaseTimer >= recoveryDuration)
-            {
-                boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
-                {
-                    boss.StateMachine.ChangeState(boss.IdleState);
-                }
+                Debug.Log($"<color=red>[Boss][OC_Charge] 開始衝刺判定 ({activeDuration:F1}s)！</color>");
             }
         }
 
@@ -91,10 +82,19 @@ namespace Tether.Boss
 
             PerformDashHitCheck();
 
-            if (movedDistance >= dashDistance - 0.0001f)
+            if (phaseTimer >= activeDuration || movedDistance >= dashDistance - 0.0001f)
             {
-                currentPhase = ChargePhase.Recovery;
-                phaseTimer = 0f;
+                FinishChargeWithoutRecovery();
+            }
+        }
+
+        private void FinishChargeWithoutRecovery()
+        {
+            RestoreSpriteColor();
+            boss.NotifyAttackCompleted(this);
+            if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+            {
+                boss.StateMachine.ChangeState(boss.IdleState);
             }
         }
 

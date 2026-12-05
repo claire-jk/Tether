@@ -35,6 +35,9 @@ namespace Tether.Boss
             SwitchManager switchMgr = FindAnyObjectByType<SwitchManager>();
             switchMgr?.NotifyWeakPointBroken(gameObject, hitPoint == Vector2.zero ? (Vector2)transform.position : hitPoint);
 
+            MX_Overcharge overcharge = GetComponentInParent<MX_Overcharge>() ?? FindAnyObjectByType<MX_Overcharge>();
+            overcharge?.TryHitWeakPoint(instigator, source);
+
             BossController boss = GetComponentInParent<BossController>() ?? FindAnyObjectByType<BossController>();
             if (boss != null && breakStaggerPoiseDamage > 0f)
             {

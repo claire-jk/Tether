@@ -33,6 +33,7 @@ public class SwitchManager : MonoBehaviour
 
     private float switchStunTimer = 0f;
     private bool hasDeployedInAir = false;
+    private bool isHarpoonLocked = false;
     private Coroutine switchSequenceCoroutine;
 
     public event Action OnPartnerDeployedStarted;
@@ -41,6 +42,7 @@ public class SwitchManager : MonoBehaviour
     public event Action<Transform> OnPartnerRecalledWithTarget;
     public event Action<GameObject, Vector2> OnWeakPointBroken;
 
+    public bool IsHarpoonLocked => isHarpoonLocked;
     public bool IsSwitchStunned => switchStunTimer > 0f;
     public bool IsPlayerStunned => playerController != null && playerController.IsStunned;
     public bool IsPlayerHitStunned => playerController != null && (playerController.IsHitStunned || playerController.IsStunned);
@@ -58,6 +60,7 @@ public class SwitchManager : MonoBehaviour
     {
         currentState = GameControlState.Recalled;
         hasDeployedInAir = false;
+        isHarpoonLocked = false;
 
         if (playerController == null)
         {
@@ -96,6 +99,13 @@ public class SwitchManager : MonoBehaviour
         }
     }
 
+    public void SetHarpoonLock(bool locked)
+    {
+        if (isHarpoonLocked == locked) return;
+        isHarpoonLocked = locked;
+        Debug.Log($"<color=yellow>[Switch] 死亡之勾拉扯／暈眩鎖定：{(locked ? "啟用（禁止 E 切換）" : "解除")}</color>");
+    }
+
     public void NotifyLandedOnGround()
     {
         if (hasDeployedInAir)
@@ -130,6 +140,12 @@ public class SwitchManager : MonoBehaviour
 
     public bool ExecuteSwitchCommand()
     {
+        if (isHarpoonLocked)
+        {
+            Debug.Log("<color=yellow>[System] 死亡之勾拉扯或暈眩中，禁止執行 E 切換！</color>");
+            return false;
+        }
+
         if (IsPlayerStunned)
         {
             Debug.Log("<color=yellow>[System] 暈眩中，禁止執行 E 切換！</color>");
@@ -159,6 +175,12 @@ public class SwitchManager : MonoBehaviour
 
     private void TrySwitchState(string triggerSource = "ToggleState")
     {
+        if (isHarpoonLocked)
+        {
+            Debug.Log("<color=yellow>[System] 死亡之勾拉扯或暈眩中，禁止執行狀態切換！</color>");
+            return;
+        }
+
         if (IsPlayerStunned)
         {
             Debug.Log("<color=yellow>[System] 暈眩中，禁止執行狀態切換！</color>");

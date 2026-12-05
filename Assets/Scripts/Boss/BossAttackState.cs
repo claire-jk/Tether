@@ -78,19 +78,9 @@ namespace Tether.Boss
 
         private float ResolveFacingDirectionX()
         {
-            SpriteRenderer sr = boss.GetComponent<SpriteRenderer>();
-            if (sr != null)
+            if (boss != null)
             {
-                return sr.flipX ? -1f : 1f;
-            }
-
-            if (boss.PlayerTransform != null)
-            {
-                float dx = boss.PlayerTransform.position.x - boss.transform.position.x;
-                if (Mathf.Abs(dx) > 0.001f)
-                {
-                    return Mathf.Sign(dx);
-                }
+                return boss.GetFacingSignX();
             }
 
             return 1f;

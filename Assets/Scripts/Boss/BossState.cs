@@ -33,16 +33,9 @@ namespace Tether.Boss
             this.stateType = stateType;
         }
 
-        // 進入狀態
         public virtual void Enter() { }
-
-        // 每幀更新
         public virtual void LogicUpdate() { }
-
-        // 物理更新 (FixedUpdate)
         public virtual void PhysicsUpdate() { }
-
-        // 離開狀態
         public virtual void Exit() { }
     }
 
@@ -52,24 +45,72 @@ namespace Tether.Boss
         {
             if (boss == null) return 0;
 
+            StopAllActiveMXAndTimeline(boss);
+
             int clearedCount = 0;
             HashSet<GameObject> targetsToDestroy = new HashSet<GameObject>();
 
-            if (boss.ProjectilePrefab != null)
+            OC_Bag[] bags = Object.FindObjectsByType<OC_Bag>();
+            for (int i = 0; i < bags.Length; i++)
             {
-                string prefabBaseName = boss.ProjectilePrefab.name;
-                MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
-                for (int i = 0; i < allBehaviours.Length; i++)
+                if (bags[i] != null && bags[i].gameObject != null)
                 {
-                    MonoBehaviour mb = allBehaviours[i];
-                    if (mb == null) continue;
-                    string goName = mb.gameObject.name;
-                    if (goName.StartsWith(prefabBaseName) ||
-                        goName.ToLowerInvariant().Contains("projectile") ||
-                        goName.ToLowerInvariant().Contains("harpoon"))
-                    {
-                        targetsToDestroy.Add(mb.gameObject);
-                    }
+                    bags[i].ForceClearWithoutExplosion();
+                    targetsToDestroy.Add(bags[i].gameObject);
+                }
+            }
+
+            OC_Saw[] saws = Object.FindObjectsByType<OC_Saw>();
+            for (int i = 0; i < saws.Length; i++)
+            {
+                if (saws[i] != null && saws[i].gameObject != null)
+                {
+                    targetsToDestroy.Add(saws[i].gameObject);
+                }
+            }
+
+            OC_SweepDebris[] debrisList = Object.FindObjectsByType<OC_SweepDebris>();
+            for (int i = 0; i < debrisList.Length; i++)
+            {
+                if (debrisList[i] != null && debrisList[i].gameObject != null)
+                {
+                    targetsToDestroy.Add(debrisList[i].gameObject);
+                }
+            }
+
+            string prefabBaseName = boss.ProjectilePrefab != null ? boss.ProjectilePrefab.name : string.Empty;
+            MonoBehaviour[] allBehaviours = Object.FindObjectsByType<MonoBehaviour>();
+            for (int i = 0; i < allBehaviours.Length; i++)
+            {
+                MonoBehaviour mb = allBehaviours[i];
+                if (mb == null || mb.gameObject == null) continue;
+
+                GameObject go = mb.gameObject;
+                if (IsProtectedEntity(go, boss)) continue;
+
+                string typeLower = mb.GetType().Name.ToLowerInvariant();
+                string goName = go.name;
+                string goLower = goName.ToLowerInvariant();
+
+                bool isProjectile = !string.IsNullOrEmpty(prefabBaseName) && goName.StartsWith(prefabBaseName);
+                bool isHazardKeyword = goLower.Contains("projectile") ||
+                                       goLower.Contains("harpoon") ||
+                                       goLower.Contains("hook") ||
+                                       goLower.Contains("勾爪") ||
+                                       goLower.Contains("saw") ||
+                                       goLower.Contains("圓鋸") ||
+                                       goLower.Contains("debris") ||
+                                       goLower.Contains("障礙") ||
+                                       goLower.Contains("bag") ||
+                                       goLower.Contains("corpse") ||
+                                       goLower.Contains("屍袋") ||
+                                       typeLower.Contains("hook") ||
+                                       typeLower.Contains("harpoon") ||
+                                       typeLower.Contains("oc_bag");
+
+                if (isProjectile || isHazardKeyword)
+                {
+                    targetsToDestroy.Add(go);
                 }
             }
 
@@ -81,7 +122,7 @@ namespace Tether.Boss
                     GameObject[] tagged = GameObject.FindGameObjectsWithTag(hazardTags[t]);
                     for (int i = 0; i < tagged.Length; i++)
                     {
-                        if (tagged[i] != null)
+                        if (tagged[i] != null && !IsProtectedEntity(tagged[i], boss))
                         {
                             targetsToDestroy.Add(tagged[i]);
                         }
@@ -95,7 +136,7 @@ namespace Tether.Boss
 
             foreach (GameObject obj in targetsToDestroy)
             {
-                if (obj != null && obj != boss.gameObject && !obj.transform.IsChildOf(boss.transform))
+                if (obj != null && !IsProtectedEntity(obj, boss))
                 {
                     Object.Destroy(obj);
                     clearedCount++;
@@ -103,6 +144,110 @@ namespace Tether.Boss
             }
 
             return clearedCount;
+        }
+
+        private static void StopAllActiveMXAndTimeline(BossController boss)
+        {
+            MX_Duck2[] duck2List = Object.FindObjectsByType<MX_Duck2>();
+            for (int i = 0; i < duck2List.Length; i++)
+            {
+                if (duck2List[i] != null)
+                {
+                    duck2List[i].StopAllCoroutines();
+                    duck2List[i].StopDuck2();
+                }
+            }
+
+            MX_Duck[] duckList = Object.FindObjectsByType<MX_Duck>();
+            for (int i = 0; i < duckList.Length; i++)
+            {
+                if (duckList[i] != null)
+                {
+                    duckList[i].StopAllCoroutines();
+                    duckList[i].StopDuckGame();
+                }
+            }
+
+            MX_Overcharge[] overchargeList = Object.FindObjectsByType<MX_Overcharge>();
+            for (int i = 0; i < overchargeList.Length; i++)
+            {
+                if (overchargeList[i] != null)
+                {
+                    overchargeList[i].StopAllCoroutines();
+                    overchargeList[i].StopSequence();
+                }
+            }
+
+            MX_BecomeMaterial[] materialList = Object.FindObjectsByType<MX_BecomeMaterial>();
+            for (int i = 0; i < materialList.Length; i++)
+            {
+                if (materialList[i] != null)
+                {
+                    materialList[i].StopAllCoroutines();
+                    materialList[i].StopBecomeMaterial();
+                }
+            }
+
+            MX_WholesaleCorpse[] wholesaleList = Object.FindObjectsByType<MX_WholesaleCorpse>();
+            for (int i = 0; i < wholesaleList.Length; i++)
+            {
+                if (wholesaleList[i] != null)
+                {
+                    wholesaleList[i].StopAllCoroutines();
+                    wholesaleList[i].StopWholesaleSettlement();
+                }
+            }
+
+            MX_WorkshopCorpseDisposal[] disposalList = Object.FindObjectsByType<MX_WorkshopCorpseDisposal>();
+            for (int i = 0; i < disposalList.Length; i++)
+            {
+                if (disposalList[i] != null)
+                {
+                    disposalList[i].StopAllCoroutines();
+                    disposalList[i].StopCorpseDisposal();
+                }
+            }
+
+            MX_Workshop[] workshopList = Object.FindObjectsByType<MX_Workshop>();
+            for (int i = 0; i < workshopList.Length; i++)
+            {
+                if (workshopList[i] != null)
+                {
+                    workshopList[i].StopAllCoroutines();
+                    workshopList[i].StopFullPowerWorkshop();
+                }
+            }
+
+            BossBerserkTimeline timeline = Object.FindAnyObjectByType<BossBerserkTimeline>();
+            if (timeline != null && timeline.IsBerserkActive)
+            {
+                timeline.StopAllCoroutines();
+                timeline.StopBerserkTimeline(snapBossToArenaEnd: false);
+            }
+
+            if (boss != null)
+            {
+                boss.StopAllCoroutines();
+            }
+        }
+
+        private static bool IsProtectedEntity(GameObject go, BossController boss)
+        {
+            if (go == null) return true;
+            if (boss != null && (go == boss.gameObject || go.transform.IsChildOf(boss.transform))) return true;
+            if (go.GetComponentInParent<PlayerController>() != null) return true;
+
+            string lower = go.name.ToLowerInvariant();
+            string tag = string.Empty;
+            try { tag = go.tag.ToLowerInvariant(); } catch { tag = string.Empty; }
+
+            if (lower.Contains("minion") || lower.Contains("mob") || lower.Contains("小怪") ||
+                tag.Contains("minion") || tag.Contains("mob"))
+            {
+                return true;
+            }
+
+            return false;
         }
     }
 

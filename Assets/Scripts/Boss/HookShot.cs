@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -83,7 +82,7 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (IsIgnoredCollider(col)) continue;
 
-                // 1. 優先檢查地形／屍袋／障礙物
+                // 1. 優先檢查地形／地面屍袋／障礙物
                 if (IsTerrainCorpseOrObstacle(col))
                 {
                     float stopDist = Mathf.Max(0f, hits[i].distance);
@@ -148,6 +147,12 @@ namespace Tether.Boss
         {
             if (col == null) return false;
 
+            OC_Bag bag = col.GetComponent<OC_Bag>() ?? col.GetComponentInParent<OC_Bag>();
+            if (bag != null && bag.IsAlive)
+            {
+                return true;
+            }
+
             string goName = col.gameObject.name.ToLowerInvariant();
             string tagName = string.Empty;
             try
@@ -177,7 +182,6 @@ namespace Tether.Boss
                 return !col.isTrigger;
             }
 
-            // 一般非觸發碰撞體若不是可受擊戰鬥單位（且非玩家/夥伴），視為地形或障礙物
             bool isDamageable = col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null;
             if (!col.isTrigger && !isDamageable && tagName != "player" && tagName != "partner")
             {
@@ -191,35 +195,17 @@ namespace Tether.Boss
         {
             if (target == null) return false;
 
-            string lowerName = target.name.ToLowerInvariant();
-            bool looksLikeNora = lowerName.Contains("nora") || target.name.Contains("諾拉");
-            if (!looksLikeNora) return false;
+            SwitchManager switchMgr = target.GetComponent<SwitchManager>()
+                ?? target.GetComponentInParent<SwitchManager>()
+                ?? UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
 
-            MonoBehaviour[] behaviours = target.GetComponentsInChildren<MonoBehaviour>(true);
-            for (int i = 0; i < behaviours.Length; i++)
+            if (switchMgr != null && switchMgr.currentState == GameControlState.Recalled)
             {
-                MonoBehaviour mb = behaviours[i];
-                if (mb == null) continue;
+                PlayerController pc = target.GetComponent<PlayerController>()
+                    ?? target.GetComponentInParent<PlayerController>()
+                    ?? UnityEngine.Object.FindAnyObjectByType<PlayerController>();
 
-                Type t = mb.GetType();
-                PropertyInfo prop = t.GetProperty("IsInAttackMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    ?? t.GetProperty("IsAttacking", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    ?? t.GetProperty("AttackMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (prop != null && prop.PropertyType == typeof(bool))
-                {
-                    if ((bool)prop.GetValue(mb)) return true;
-                }
-
-                FieldInfo field = t.GetField("isInAttackMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    ?? t.GetField("isAttacking", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    ?? t.GetField("attackMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (field != null && field.FieldType == typeof(bool))
-                {
-                    if ((bool)field.GetValue(mb)) return true;
-                }
-
-                string stateText = mb.ToString().ToLowerInvariant();
-                if (stateText.Contains("attack"))
+                if (pc != null && pc.IsInAttackMode)
                 {
                     return true;
                 }

@@ -149,6 +149,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     public bool IsFacingRight => isFacingRight;
     public int LastMoveDirection => lastMoveDirection;
     public bool IsChargeDashReady => isChargingDash;
+
+    public bool IsInAttackMode => attackMoveTimer > 0f
+        || (playerShooting != null && playerShooting.IsComboActiveOrInRetention);
     public float ChargeProgress => chargeThreshold > 0.0001f
         ? Mathf.Clamp01(shiftHoldTimer / chargeThreshold)
         : (isChargingDash ? 1f : 0f);
