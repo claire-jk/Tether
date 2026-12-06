@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using UnityEditor.Search;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -12,14 +13,19 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
-        [Header("0.0 秒勾爪瞄準與拉扯設定")]
-        [SerializeField] private float hookAimDuration = 0.6f;
+        [Header("0.0 秒勾爪瞄準、拉扯、斬擊與暈眩設定")]
+        [SerializeField] private float hookAimDuration = 0.8f;
+        [SerializeField] private float lockRemainingDuration = 0.2f; // 最後 0.2 秒鎖定方向
         [SerializeField] private float hookSpeed = 20f;
         [SerializeField] private float hookWidth = 0.5f;
         [SerializeField] private float hookRange = 20f;
         [SerializeField] private float hookPullSpeed = 15f;
         [SerializeField] private float hookStopDistance = 1.5f;
         [SerializeField] private float maxHookPullDuration = 1.2f;
+        [SerializeField] private float slashDamage = 20f;
+        [SerializeField] private float stunDuration = 0.8f;
+        [SerializeField] private float slashHitRadius = 2.2f;
+        [SerializeField] private float wallCheckPadding = 0.25f;
         [SerializeField] private LayerMask hookCollisionMask = ~0;
 
         [Header("2.5 / 5.5 / 8.5 秒三把下半場圓鋸設定（近側 → 反側 → 順側）")]
@@ -37,9 +43,12 @@ namespace Tether.Boss
         private bool hookHitTarget = false;
         private Vector3 pulledTargetPos;
         private bool hasPulledTargetPos = false;
+        private Vector2 lockedAimDir = Vector2.right;
+        private Vector2 slashHitPosition;
         private HookShot activeHook;
         private Rigidbody2D hookedRb;
         private GameObject hookedTarget;
+        private SwitchManager cachedSwitchManager;
         private Coroutine routine;
         private readonly List<GameObject> spawnedSaws = new List<GameObject>();
 
@@ -62,6 +71,10 @@ namespace Tether.Boss
             {
                 bossTransform = bossController != null ? bossController.transform : transform;
             }
+            if (cachedSwitchManager == null)
+            {
+                cachedSwitchManager = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
+            }
         }
 
         [ContextMenu("測試：啟動 你也來成為素材吧（0.0s 勾爪 + 2.5/5.5/8.5s 三鋸）")]
@@ -73,8 +86,15 @@ namespace Tether.Boss
             hookFinished = false;
             hookHitTarget = false;
             hasPulledTargetPos = false;
+            slashHitPosition = Vector2.zero;
             hookedRb = null;
             hookedTarget = null;
+
+            if (cachedSwitchManager == null)
+            {
+                cachedSwitchManager = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
+            }
+            cachedSwitchManager?.SetHarpoonLock(false);
 
             OnBecomeMaterialStarted?.Invoke();
             routine = StartCoroutine(BecomeMaterialTimelineRoutine());
@@ -96,6 +116,7 @@ namespace Tether.Boss
 
             StopPullVelocity();
             ReleaseHookControl();
+            cachedSwitchManager?.SetHarpoonLock(false);
             hookedRb = null;
             hookedTarget = null;
 
@@ -117,22 +138,40 @@ namespace Tether.Boss
 
         private IEnumerator BecomeMaterialTimelineRoutine()
         {
-            // 0.0 秒：勾爪瞄準並發射拉扯
+            // 0.0 秒：瞄準 0.8 秒（最後 0.2 秒鎖定方向），隨後發射勾爪
             float elapsed = 0f;
             Vector2 aimDir = ResolveAimDirection();
+            lockedAimDir = aimDir;
 
             float aimTimer = 0f;
-            while (aimTimer < hookAimDuration)
+            float effectiveAimDuration = Mathf.Max(0f, hookAimDuration);
+            float lockStartTime = Mathf.Max(0f, effectiveAimDuration - Mathf.Max(0f, lockRemainingDuration));
+            bool directionLocked = false;
+
+            while (aimTimer < effectiveAimDuration)
             {
-                aimTimer += Time.deltaTime;
-                elapsed += Time.deltaTime;
-                aimDir = ResolveAimDirection();
+                float dt = Time.deltaTime;
+                aimTimer += dt;
+                elapsed += dt;
+
+                if (!directionLocked && aimTimer >= lockStartTime)
+                {
+                    directionLocked = true;
+                    lockedAimDir = aimDir;
+                }
+
+                if (!directionLocked)
+                {
+                    aimDir = ResolveAimDirection();
+                    lockedAimDir = aimDir;
+                }
+
                 yield return null;
             }
 
-            LaunchHookToward(aimDir);
+            LaunchHookToward(lockedAimDir);
 
-            // 若命中目標，沿 X 軸拉扯至 Boss 前方 stopDistance（維持當前 Y 高度），並設上限防卡死
+            // 若命中目標，沿 X 軸拉扯至 Boss 前方 stopDistance（維持當前 Y 高度，防穿牆），並設上限防卡死
             float pullTimer = 0f;
             while (!hookFinished)
             {
@@ -145,7 +184,10 @@ namespace Tether.Boss
                     {
                         StopPullVelocity();
                         ReleaseHookControl();
-                        pulledTargetPos = hookedRb != null ? hookedRb.position : (Vector2)hookedTarget.transform.position;
+                        cachedSwitchManager?.SetHarpoonLock(false);
+                        Vector2 endPos = hookedRb != null ? hookedRb.position : (Vector2)hookedTarget.transform.position;
+                        pulledTargetPos = endPos;
+                        slashHitPosition = endPos;
                         hasPulledTargetPos = true;
                         hookFinished = true;
                         Debug.Log($"<color=yellow>[MX_Material] 達最大拉扯時間 {maxHookPullDuration:F1}s，強制結束拉扯並釋放控制</color>");
@@ -153,6 +195,26 @@ namespace Tether.Boss
                 }
                 elapsed += Time.deltaTime;
                 yield return null;
+            }
+
+            // 命中並拉扯完成後，依序執行斬擊（20 傷害）＋暈眩（0.8 秒）
+            if (hookHitTarget && hookedTarget != null)
+            {
+                ExecuteSlashAndStun();
+
+                float stunElapsed = 0f;
+                float effectiveStun = Mathf.Max(0f, stunDuration);
+                while (stunElapsed < effectiveStun)
+                {
+                    float dt = Time.deltaTime;
+                    stunElapsed += dt;
+                    elapsed += dt;
+                    yield return null;
+                }
+
+                cachedSwitchManager?.SetHarpoonLock(false);
+                hookedRb = null;
+                hookedTarget = null;
             }
 
             // 以拉到的位置（若未勾中則以當前目標位置）作為方位基準
@@ -184,6 +246,7 @@ namespace Tether.Boss
 
             yield return new WaitForSeconds(0.5f);
 
+            cachedSwitchManager?.SetHarpoonLock(false);
             isActive = false;
             routine = null;
             OnBecomeMaterialEnded?.Invoke();
@@ -235,6 +298,7 @@ namespace Tether.Boss
             activeHook = null;
             if (target == null || HookShot.IsNoraInAttackMode(target))
             {
+                cachedSwitchManager?.SetHarpoonLock(false);
                 hookFinished = true;
                 Debug.Log("<color=yellow>[MX_Material] 勾爪命中無效或目標處於攻擊模式，拉扯階段結束</color>");
                 return;
@@ -243,12 +307,20 @@ namespace Tether.Boss
             hookedTarget = target;
             hookedRb = target.GetComponent<Rigidbody2D>() ?? target.GetComponentInParent<Rigidbody2D>();
             hookHitTarget = true;
-            Debug.Log($"<color=cyan>[MX_Material] 勾爪命中 {target.name}，開始拉扯</color>");
+
+            if (cachedSwitchManager == null)
+            {
+                cachedSwitchManager = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
+            }
+            cachedSwitchManager?.SetHarpoonLock(true);
+
+            Debug.Log($"<color=cyan>[MX_Material] 勾爪命中 {target.name}，鎖定 E 切換並開始拉扯</color>");
         }
 
         private void HandleHookMiss()
         {
             activeHook = null;
+            cachedSwitchManager?.SetHarpoonLock(false);
             hookFinished = true;
             Debug.Log("<color=yellow>[MX_Material] 勾爪未命中，拉扯階段結束</color>");
         }
@@ -259,6 +331,7 @@ namespace Tether.Boss
             {
                 StopPullVelocity();
                 ReleaseHookControl();
+                cachedSwitchManager?.SetHarpoonLock(false);
                 hookFinished = true;
                 Debug.Log("<color=yellow>[MX_Material] 拉扯目標失效，拉扯階段結束</color>");
                 return;
@@ -278,6 +351,7 @@ namespace Tether.Boss
                 StopPullVelocity();
                 ReleaseHookControl();
                 pulledTargetPos = currentPos;
+                slashHitPosition = currentPos;
                 hasPulledTargetPos = true;
                 hookFinished = true;
                 Debug.Log($"<color=green>[MX_Material] 勾爪拉扯結束！停在位置 {currentPos}</color>");
@@ -286,7 +360,21 @@ namespace Tether.Boss
 
             Vector2 stepDir = toStop / dist;
             float stepDist = Mathf.Min(hookPullSpeed * Time.deltaTime, dist);
-            Vector2 nextPos = currentPos + stepDir * stepDist;
+            float allowedStep = ClampStepWithoutWallClip(currentPos, stepDir, stepDist);
+
+            if (allowedStep <= 0.005f)
+            {
+                StopPullVelocity();
+                ReleaseHookControl();
+                pulledTargetPos = currentPos;
+                slashHitPosition = currentPos;
+                hasPulledTargetPos = true;
+                hookFinished = true;
+                Debug.Log($"<color=green>[MX_Material] 勾爪拉扯遇牆停止！停在位置 {currentPos}</color>");
+                return;
+            }
+
+            Vector2 nextPos = currentPos + stepDir * allowedStep;
 
             if (hookedRb != null)
             {
@@ -298,7 +386,99 @@ namespace Tether.Boss
             }
 
             pulledTargetPos = nextPos;
+            slashHitPosition = nextPos;
             hasPulledTargetPos = true;
+        }
+
+        private float ClampStepWithoutWallClip(Vector2 fromPos, Vector2 dir, float desiredDist)
+        {
+            if (desiredDist <= 0f) return 0f;
+
+            GameObject ownerObj = bossTransform != null ? bossTransform.gameObject : gameObject;
+            Transform ownerRoot = bossTransform != null ? bossTransform : transform;
+            RaycastHit2D[] hits = Physics2D.RaycastAll(fromPos, dir, desiredDist + wallCheckPadding, hookCollisionMask);
+            float allowed = desiredDist;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                if (col.gameObject == ownerObj || col.transform.IsChildOf(ownerRoot)) continue;
+                if (hookedTarget != null && (col.gameObject == hookedTarget || col.transform.IsChildOf(hookedTarget.transform))) continue;
+
+                bool isTargetDamageable = col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null;
+                if (isTargetDamageable) continue;
+
+                float safeDist = Mathf.Max(0f, hits[i].distance - wallCheckPadding);
+                if (safeDist < allowed)
+                {
+                    allowed = safeDist;
+                }
+            }
+
+            return allowed;
+        }
+
+        private void ExecuteSlashAndStun()
+        {
+            float signX = lockedAimDir.x >= 0f ? 1f : -1f;
+            Vector2 origin = bossTransform != null ? (Vector2)bossTransform.position : (Vector2)transform.position;
+            GameObject ownerObj = bossTransform != null ? bossTransform.gameObject : gameObject;
+            Transform ownerRoot = bossTransform != null ? bossTransform : transform;
+
+            Vector2 center = slashHitPosition.sqrMagnitude > 0.0001f
+                ? slashHitPosition
+                : (origin + new Vector2(signX * hookStopDistance, 0f));
+
+            Collider2D[] hits = Physics2D.OverlapCircleAll(center, slashHitRadius);
+            bool hitApplied = false;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider2D col = hits[i];
+                if (col == null) continue;
+                if (col.gameObject == ownerObj || col.transform.IsChildOf(ownerRoot)) continue;
+
+                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (damageable == null) continue;
+
+                GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
+                if (hookedTarget != null && targetRoot != hookedTarget) continue;
+
+                CombatHitInfo hitInfo = new CombatHitInfo(
+                    damage: slashDamage,
+                    poiseDamage: 0f,
+                    hitStunDuration: stunDuration,
+                    sourceType: DamageSourceType.EnemyAttack,
+                    attacker: ownerObj,
+                    hitDirection: new Vector2(signX, 0f),
+                    canBeParried: true,
+                    attackId: "BOSS_HARPOON_SLASH",
+                    hitPosition: targetRoot.transform.position
+                );
+
+                CombatHitUtility.SendHit(targetRoot, hitInfo);
+                hitApplied = true;
+                Debug.Log($"<color=red>[MX_Material][死亡之勾斬擊] 命中 {targetRoot.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
+                break;
+            }
+
+            if (!hitApplied && hookedTarget != null)
+            {
+                CombatHitInfo fallbackHit = new CombatHitInfo(
+                    damage: slashDamage,
+                    poiseDamage: 0f,
+                    hitStunDuration: stunDuration,
+                    sourceType: DamageSourceType.EnemyAttack,
+                    attacker: ownerObj,
+                    hitDirection: new Vector2(signX, 0f),
+                    canBeParried: true,
+                    attackId: "BOSS_HARPOON_SLASH",
+                    hitPosition: hookedTarget.transform.position
+                );
+                CombatHitUtility.SendHit(hookedTarget, fallbackHit);
+                Debug.Log($"<color=red>[MX_Material][死亡之勾斬擊] 直接命中被勾目標 {hookedTarget.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
+            }
         }
 
         private void ReleaseHookControl()

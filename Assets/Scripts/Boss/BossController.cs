@@ -1,13 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
 {
-    /// <summary>
-    /// Boss 型態枚舉（由事件驅動、階段與韌性破防驅動）
-    /// </summary>
     public enum BossFormType
     {
         Calm,       // 常態／平靜型態（僅一階段使用）
@@ -67,6 +65,7 @@ namespace Tether.Boss
         private bool isPhase2 = false;
         private bool pendingPhaseTransition = false;
         private bool isTransitionInvulnerable = false;
+        private bool isAttackableByPlayerAndPartner = true;
         private bool isFacingLocked = false;
         private bool battleStartedLogged = false;
         private bool battleEndedLogged = false;
@@ -89,6 +88,8 @@ namespace Tether.Boss
         private bool openingComboCompleted = false;
 
         [Header("固定招式循環設定（一階段 6 招／二階段 8 招）")]
+        [SerializeField] private float angrySkillIntervalSec = 1.0f;
+        [SerializeField] private float chaseMoveSpeed = 2.0f;
         [SerializeField]
         private List<BossSequenceSkill> phase1Sequence = new List<BossSequenceSkill>
         {
@@ -116,9 +117,11 @@ namespace Tether.Boss
         private int currentSequenceIndex = 0;
         private int interruptedNextSequenceIndex = 0;
         private BossState activeSequenceAttackState = null;
+        private float angrySkillCooldownTimer = 0f;
+        private bool waitingAngryNextSkill = false;
 
         [Header("頭頂 UI 血條")]
-        [SerializeField] private EnemyHealthBar healthBar; // 拖入 UI 血條組件
+        [SerializeField] private EnemyHealthBar healthBar;
 
         [Header("型態狀態機（平靜時間到 → 狂暴；M6 結束 → 憤怒；爆條破防）")]
         [Tooltip("平靜型態持續秒數（含開場連招），時間到轉為狂暴 Berserk")]
@@ -140,7 +143,6 @@ namespace Tether.Boss
         [SerializeField] private GameObject projectilePrefab;
         public GameObject ProjectilePrefab => projectilePrefab;
 
-        // 招式 State 實例
         public BossDashAttackState DashAttackState { get; private set; }
         public BossBoltState BoltState { get; private set; }
         public BossBackhandState BackhandState { get; private set; }
@@ -158,7 +160,6 @@ namespace Tether.Boss
         public BossPhaseTransitionState PhaseTransitionState { get; private set; }
         public BossBreakdownState BreakdownState { get; private set; }
 
-        // 事件（當血量、韌性、型態改變或破防時通知外部／UI）
         public System.Action<float, float> OnHealthChanged;
         public System.Action<float, float> OnPoiseChanged;
         public System.Action<BossFormType, BossFormType> OnFormChanged;
@@ -166,7 +167,6 @@ namespace Tether.Boss
         public System.Action OnPoiseBroken;
         public event Action OnM6Ended;
 
-        // FSM 狀態機
         public BossStateMachine StateMachine { get; private set; }
         public BossIdleState IdleState { get; private set; }
         public BossChaseState ChaseState { get; private set; }
@@ -181,6 +181,7 @@ namespace Tether.Boss
         public BossFormType CurrentForm => currentForm;
         public bool IsPhase2 => isPhase2;
         public bool IsInvulnerable => isTransitionInvulnerable;
+        public bool IsAttackableByPlayerAndPartner => isAttackableByPlayerAndPartner;
         public bool IsFacingLocked => isFacingLocked;
         public bool IsStunned => bossStunTimer > 0f;
         public bool HasPendingPhaseTransition => pendingPhaseTransition;
@@ -189,10 +190,20 @@ namespace Tether.Boss
         public bool HasM6Ended => m6EndedTriggered;
         public bool HasCompletedOpeningCombo => openingComboCompleted;
         public float SwingTriggerRange => Mathf.Max(0.1f, swingTriggerRange);
+        public float AngrySkillIntervalSec => Mathf.Max(0f, angrySkillIntervalSec);
+        public float ChaseMoveSpeed => Mathf.Max(0.1f, chaseMoveSpeed);
+        public bool IsWaitingAngryNextSkill => waitingAngryNextSkill;
         public float BattleElapsedSec => battleStartTime >= 0f ? Mathf.Max(0f, Time.time - battleStartTime) : 0f;
         public Transform PlayerTransform => playerTransform;
         public Transform PartnerTransform => partnerTransform;
         public SpriteRenderer SpriteRenderer => spriteRenderer;
+
+        public void SetAttackableByPlayerAndPartner(bool attackable)
+        {
+            if (isAttackableByPlayerAndPartner == attackable) return;
+            isAttackableByPlayerAndPartner = attackable;
+            Debug.Log($"<color=cyan>[Boss] 可被玩家與諾拉攻擊／指定狀態：{(attackable ? "可攻擊" : "不可攻擊／不可指定")}</color>");
+        }
 
         public void ApplyStun(float duration)
         {
@@ -206,6 +217,7 @@ namespace Tether.Boss
         public void ApplyStagger(float duration)
         {
             if (!IsAlive || isTransitionInvulnerable) return;
+            SetAttackableByPlayerAndPartner(true);
             LogBossBattleStart();
             if (!isBreakdownActive)
             {
@@ -224,12 +236,15 @@ namespace Tether.Boss
             currentForm = BossFormType.Calm;
             isBreakdownActive = false;
             pendingBerserkAfterAttack = false;
+            isAttackableByPlayerAndPartner = true;
             isFacingLocked = false;
             isRunningOpeningCombo = false;
             openingComboCompleted = false;
             currentSequenceIndex = 0;
             interruptedNextSequenceIndex = 0;
             activeSequenceAttackState = null;
+            angrySkillCooldownTimer = 0f;
+            waitingAngryNextSkill = false;
             isDead = false;
             isPhase2 = false;
             pendingPhaseTransition = false;
@@ -364,6 +379,7 @@ namespace Tether.Boss
             }
 
             UpdateFormStateMachine();
+            UpdateAngrySkillInterval();
             TryEnterPendingPhaseTransition();
 
             HandleFacing();
@@ -432,6 +448,62 @@ namespace Tether.Boss
         {
             activeAngrySkillName = skillLabel;
             activeSkillIsAngry = (currentForm == BossFormType.Angry);
+        }
+
+        private void UpdateAngrySkillInterval()
+        {
+            if (!waitingAngryNextSkill) return;
+            if (!IsAlive || currentForm != BossFormType.Angry || isBreakdownActive || pendingPhaseTransition || isTransitionInvulnerable || IsStunned)
+            {
+                waitingAngryNextSkill = false;
+                angrySkillCooldownTimer = 0f;
+                return;
+            }
+
+            angrySkillCooldownTimer -= Time.deltaTime;
+            if (angrySkillCooldownTimer <= 0f)
+            {
+                angrySkillCooldownTimer = 0f;
+                waitingAngryNextSkill = false;
+            }
+        }
+
+        public void BeginAngrySkillInterval()
+        {
+            if (currentForm != BossFormType.Angry) return;
+            float interval = AngrySkillIntervalSec;
+            if (interval > 0f)
+            {
+                angrySkillCooldownTimer = interval;
+                waitingAngryNextSkill = true;
+            }
+            else
+            {
+                angrySkillCooldownTimer = 0f;
+                waitingAngryNextSkill = false;
+            }
+        }
+
+        public void AdvanceAndStartNextAngrySequenceSkill()
+        {
+            if (!IsAlive || currentForm != BossFormType.Angry || isBreakdownActive || pendingPhaseTransition || isTransitionInvulnerable || IsStunned) return;
+            if (waitingAngryNextSkill || IsExecutingAnyAttackOrMxSkill()) return;
+
+            List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
+            if (seq == null || seq.Count == 0) return;
+
+            currentSequenceIndex = ((currentSequenceIndex % seq.Count) + seq.Count) % seq.Count;
+            BossSequenceSkill skillToCast = seq[currentSequenceIndex];
+            BossState targetState = ResolveSkillState(skillToCast);
+
+            currentSequenceIndex = (currentSequenceIndex + 1) % seq.Count;
+            interruptedNextSequenceIndex = currentSequenceIndex;
+
+            isRunningOpeningCombo = false;
+            BoltState.SetChainToBackhand(false);
+            activeSequenceAttackState = targetState;
+            TrackSkillStart(targetState, skillToCast.ToString());
+            StateMachine.ChangeState(targetState);
         }
 
         public void StartOpeningCombo()
@@ -507,9 +579,9 @@ namespace Tether.Boss
                 case BossSequenceSkill.MX_Overcharge: return MXOverchargeState;
                 case BossSequenceSkill.Harvest: return HarvestState;
                 case BossSequenceSkill.MX_Duck: return MXDuckState;
+                case BossSequenceSkill.MX_Workshop: return MXWorkshopState;
                 case BossSequenceSkill.Hook:
                 case BossSequenceSkill.HarpoonPull: return HarpoonPullState;
-                case BossSequenceSkill.MX_Workshop: return MXWorkshopState;
                 case BossSequenceSkill.BloodSeek: return isPhase2 ? BloodSeekState : ButcherState;
                 case BossSequenceSkill.MX_Duck2: return MXDuck2State;
                 case BossSequenceSkill.MX_Material: return MXBecomeMaterialState;
@@ -595,6 +667,11 @@ namespace Tether.Boss
                 activeSequenceAttackState = null;
             }
 
+            if (currentForm == BossFormType.Angry && !isBreakdownActive && !pendingPhaseTransition)
+            {
+                BeginAngrySkillInterval();
+            }
+
             TryStartBerserkTimelineIfReady();
         }
 
@@ -603,6 +680,15 @@ namespace Tether.Boss
             if (!IsAlive || pendingPhaseTransition || isTransitionInvulnerable || isBreakdownActive || IsStunned) return;
             if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return;
             if (StateMachine.CurrentState == PhaseTransitionState || StateMachine.CurrentState == BreakdownState) return;
+
+            if (currentForm == BossFormType.Angry)
+            {
+                if (!waitingAngryNextSkill)
+                {
+                    AdvanceAndStartNextAngrySequenceSkill();
+                }
+                return;
+            }
 
             bool isFirstActionOfBattle = !battleStartedLogged;
             LogBossBattleStart();
@@ -670,6 +756,7 @@ namespace Tether.Boss
             m6EndedTriggered = false;
             berserkTimelineStarted = false;
             openingComboCompleted = false;
+            SetAttackableByPlayerAndPartner(true);
 
             if (currentForm == BossFormType.Calm && maxPoise > 0f)
             {
@@ -689,6 +776,7 @@ namespace Tether.Boss
         {
             if (battleEndedLogged) return;
             battleEndedLogged = true;
+            SetAttackableByPlayerAndPartner(true);
 
             if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
             {
@@ -777,12 +865,11 @@ namespace Tether.Boss
 
         #region 階段轉場、爆條、平靜型態、韌性與血量控制
 
-        #region 06 GM 測試專用控制方法
-
         public void GM_JumpToForm(BossFormType targetForm)
         {
             if (!IsAlive) return;
             LogBossBattleStart();
+            SetAttackableByPlayerAndPartner(true);
 
             if (targetForm == BossFormType.Breakdown)
             {
@@ -803,6 +890,8 @@ namespace Tether.Boss
                 isCompletingBreakdown = false;
                 isFacingLocked = false;
                 activeSequenceAttackState = null;
+                waitingAngryNextSkill = false;
+                angrySkillCooldownTimer = 0f;
                 if (maxPoise > 0f && currentPoise <= 0f)
                 {
                     currentPoise = maxPoise;
@@ -823,6 +912,8 @@ namespace Tether.Boss
                 isPhase2 = false;
                 pendingPhaseTransition = false;
                 calmEndedTriggered = true;
+                waitingAngryNextSkill = false;
+                angrySkillCooldownTimer = 0f;
                 TryStartBerserkTimelineIfReady();
             }
             else if (targetForm == BossFormType.Calm)
@@ -832,6 +923,8 @@ namespace Tether.Boss
                 calmEndedTriggered = false;
                 m6EndedTriggered = false;
                 berserkTimelineStarted = false;
+                waitingAngryNextSkill = false;
+                angrySkillCooldownTimer = 0f;
                 if (battleStartTime >= 0f)
                 {
                     battleStartTime = Time.time;
@@ -927,7 +1020,7 @@ namespace Tether.Boss
                 angryLoopInfo = $" | AngryLoopPos={safeIndex + 1}/{seq.Count} (Idx={safeIndex},Curr={currentSkill}) | Seq=[{loopList}]";
             }
 
-            return $"Started={battleStartedLogged} | TimelineTime={elapsed:F2}s (BerserkTime={berserkElapsed:F2}s) | Form={currentForm} | Phase2={isPhase2} | NextSkill={nextSkill} | {thresholds} | {calmStatus} | {m6Status}{angryLoopInfo}";
+            return $"Started={battleStartedLogged} | TimelineTime={elapsed:F2}s (BerserkTime={berserkElapsed:F2}s) | Form={currentForm} | Phase2={isPhase2} | Attackable={isAttackableByPlayerAndPartner} | NextSkill={nextSkill} | {thresholds} | {calmStatus} | {m6Status}{angryLoopInfo}";
         }
 
         private static object GetMemberFloatOrNull(object target, string[] names)
@@ -1142,12 +1235,11 @@ namespace Tether.Boss
             return true;
         }
 
-        #endregion
-
         public void NotifyM6Ended()
         {
             if (!IsAlive) return;
             LogBossBattleStart();
+            SetAttackableByPlayerAndPartner(true);
 
             m6EndedTriggered = true;
             OnM6Ended?.Invoke();
@@ -1165,11 +1257,17 @@ namespace Tether.Boss
             isTransitionInvulnerable = invulnerable;
         }
 
+        public void RefreshPoiseUI()
+        {
+            OnPoiseChanged?.Invoke(currentPoise, maxPoise);
+        }
+
         public void CompletePhaseTransition()
         {
             pendingPhaseTransition = false;
             pendingBerserkAfterAttack = false;
             isTransitionInvulnerable = false;
+            SetAttackableByPlayerAndPartner(true);
             isBreakdownActive = false;
             isFacingLocked = false;
             isRunningOpeningCombo = false;
@@ -1178,14 +1276,22 @@ namespace Tether.Boss
             currentSequenceIndex = 0;
             interruptedNextSequenceIndex = 0;
             activeSequenceAttackState = null;
+            waitingAngryNextSkill = false;
+            angrySkillCooldownTimer = 0f;
             activeAngrySkillName = string.Empty;
             activeSkillIsAngry = false;
+
+            if (maxPoise > 0f)
+            {
+                currentPoise = maxPoise;
+                RefreshPoiseUI();
+            }
 
             SetForm(BossFormType.Angry, forceNotify: true);
             OnPhaseChanged?.Invoke(true);
             DevToolsGMAndCsvLogger.Instance?.LogBossPhaseChanged("Phase1", "Phase2", currentHealth, maxHealth, "TransitionCompleted");
-            DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "Phase2Entered", $"Hp={currentHealth}/{maxHealth},ElapsedSec={BattleElapsedSec:F2}");
-            Debug.Log("<color=red>[Boss 階段] 轉場結束，正式進入第二階段，切至憤怒型態！</color>");
+            DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "Phase2Entered", $"Hp={currentHealth}/{maxHealth},Poise={currentPoise}/{maxPoise},ElapsedSec={BattleElapsedSec:F2}");
+            Debug.Log($"<color=red>[Boss 階段] 轉場結束，正式進入第二階段，切至憤怒型態並補滿韌性（{currentPoise}/{maxPoise}）！</color>");
         }
 
         private bool IsMixedRoutineInProgress()
@@ -1267,9 +1373,12 @@ namespace Tether.Boss
         {
             if (!IsAlive) return;
 
+            SetAttackableByPlayerAndPartner(true);
             pendingBerserkAfterAttack = false;
             currentSequenceIndex = 0;
             interruptedNextSequenceIndex = 0;
+            waitingAngryNextSkill = false;
+            angrySkillCooldownTimer = 0f;
 
             if (isPhase2)
             {
@@ -1416,6 +1525,8 @@ namespace Tether.Boss
         {
             if (isBreakdownActive) return;
 
+            SetAttackableByPlayerAndPartner(true);
+
             if (StateMachine.CurrentState != null && StateMachine.CurrentState != BreakdownState)
             {
                 StateMachine.CurrentState.Exit();
@@ -1435,6 +1546,8 @@ namespace Tether.Boss
 
             isRunningOpeningCombo = false;
             BoltState.SetChainToBackhand(false);
+            waitingAngryNextSkill = false;
+            angrySkillCooldownTimer = 0f;
 
             List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
             int interruptedIdx = currentSequenceIndex;
@@ -1471,10 +1584,13 @@ namespace Tether.Boss
             if (!isBreakdownActive || isCompletingBreakdown) return;
             isCompletingBreakdown = true;
 
+            SetAttackableByPlayerAndPartner(true);
             isBreakdownActive = false;
             isFacingLocked = false;
             currentSequenceIndex = interruptedNextSequenceIndex;
             activeSequenceAttackState = null;
+            waitingAngryNextSkill = false;
+            angrySkillCooldownTimer = 0f;
 
             if (maxPoise > 0f)
             {
@@ -1566,7 +1682,7 @@ namespace Tether.Boss
 
         public void ApplyHit(CombatHitInfo hitInfo)
         {
-            if (!IsAlive || isTransitionInvulnerable) return;
+            if (!IsAlive || isTransitionInvulnerable || !isAttackableByPlayerAndPartner) return;
 
             LogBossBattleStart();
             TakeDamage(hitInfo.Damage);
@@ -1580,7 +1696,7 @@ namespace Tether.Boss
 
         public void ApplyPoiseDamage(float poiseAmount)
         {
-            if (!IsAlive || isTransitionInvulnerable || isBreakdownActive || poiseAmount <= 0f || maxPoise <= 0f) return;
+            if (!IsAlive || isTransitionInvulnerable || !isAttackableByPlayerAndPartner || isBreakdownActive || poiseAmount <= 0f || maxPoise <= 0f) return;
 
             currentPoise = Mathf.Max(0f, currentPoise - poiseAmount);
             OnPoiseChanged?.Invoke(currentPoise, maxPoise);
@@ -1595,7 +1711,7 @@ namespace Tether.Boss
 
         public void TakeDamage(float amount)
         {
-            if (isDead || isTransitionInvulnerable || amount <= 0f) return;
+            if (isDead || isTransitionInvulnerable || !isAttackableByPlayerAndPartner || amount <= 0f) return;
 
             LogBossBattleStart();
 
@@ -1634,9 +1750,12 @@ namespace Tether.Boss
             if (isDead) return;
             isDead = true;
             currentHealth = 0f;
+            SetAttackableByPlayerAndPartner(true);
             isFacingLocked = false;
             isRunningOpeningCombo = false;
             BoltState.SetChainToBackhand(false);
+            waitingAngryNextSkill = false;
+            angrySkillCooldownTimer = 0f;
 
             Rigidbody2D rb = GetComponent<Rigidbody2D>();
             if (rb == null) rb = GetComponentInParent<Rigidbody2D>();

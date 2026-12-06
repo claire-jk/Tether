@@ -318,7 +318,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (obj == null) return true;
 
         BossController boss = obj.GetComponent<BossController>() ?? obj.GetComponentInParent<BossController>();
-        if (boss != null && IsHalfAirBoss(boss))
+        if (boss != null && (!boss.IsAlive || !boss.IsAttackableByPlayerAndPartner || IsHalfAirBoss(boss)))
         {
             return true;
         }
@@ -1548,14 +1548,14 @@ public class PartnerController : MonoBehaviour, IDamageable
             return false;
         }
 
-        // 追擊略過半空老卡爾與高空屍袋
+        // 追擊略過不可攻擊／半空老卡爾與高空屍袋
         if (IsUntargetableCandidate(target.gameObject, highAirBagHeightThreshold))
         {
             return false;
         }
 
         BossController boss = target.GetComponent<BossController>() ?? target.GetComponentInParent<BossController>();
-        if (boss != null && boss.CurrentHealth <= 0f)
+        if (boss != null && (!boss.IsAlive || !boss.IsAttackableByPlayerAndPartner || boss.CurrentHealth <= 0f))
         {
             return false;
         }
@@ -1726,9 +1726,9 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
 
         BossController hitBoss = hitTarget.GetComponent<BossController>() ?? hitTarget.GetComponentInParent<BossController>();
-        if (hitBoss != null && IsHalfAirBoss(hitBoss))
+        if (hitBoss != null && (!hitBoss.IsAttackableByPlayerAndPartner || IsHalfAirBoss(hitBoss)))
         {
-            Debug.Log($"<color=yellow>[B1-06] 目標 {hitBoss.name} 處於半空狀態，取消追擊觸發（Source={source}）</color>");
+            Debug.Log($"<color=yellow>[B1-06] 目標 {hitBoss.name} 處於不可攻擊或半空狀態，取消追擊觸發（Source={source}）</color>");
             return;
         }
 

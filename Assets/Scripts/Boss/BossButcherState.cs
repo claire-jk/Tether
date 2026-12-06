@@ -48,8 +48,11 @@ namespace Tether.Boss
             movedInCurrentSlash = 0f;
             hitTargetsThisSlash.Clear();
 
-            slashDirX = ResolveDirXTowardPlayerOrFacing();
-            ApplyFlipX(slashDirX);
+            if (index == 0)
+            {
+                slashDirX = ResolveDirXTowardPlayerOrFacing();
+                ApplyFlipX(slashDirX);
+            }
         }
 
         private float GetCurrentWindupDuration()
@@ -75,20 +78,20 @@ namespace Tether.Boss
                 ExecuteSlashHit();
                 if (timer >= hitDuration)
                 {
-                    phase = SlashPhase.Recovery;
                     timer = 0f;
+                    if (currentSlashIndex + 1 < totalSlashes)
+                    {
+                        BeginSlash(currentSlashIndex + 1);
+                    }
+                    else
+                    {
+                        phase = SlashPhase.Recovery;
+                    }
                 }
             }
             else if (phase == SlashPhase.Recovery && timer >= recoveryDuration)
             {
-                if (currentSlashIndex + 1 < totalSlashes)
-                {
-                    BeginSlash(currentSlashIndex + 1);
-                }
-                else
-                {
-                    CompleteState();
-                }
+                CompleteState();
             }
         }
 

@@ -389,6 +389,15 @@ namespace Tether.Boss
                 spawnedObjects.Add(leftSaw);
                 spawnedObjects.Add(rightSaw);
 
+                if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
+                {
+                    leftOcSaw.SetCollideWithOtherSaw(true);
+                }
+                if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
+                {
+                    rightOcSaw.SetCollideWithOtherSaw(true);
+                }
+
                 if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
                 {
                     leftInit.Initialize(Vector2.right, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);

@@ -1,7 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Tether.Boss;
+using Tether.Core;
 using Tether.Player;
+using UnityEditor.Search;
 using UnityEngine;
 
 public interface IBulletBlockingObstacle
@@ -121,11 +125,19 @@ public class Bullet : MonoBehaviour
         }
     }
 
+    private static bool IsUnattackableBoss(Component comp)
+    {
+        if (comp == null) return false;
+        BossController boss = comp.GetComponent<BossController>() ?? comp.GetComponentInParent<BossController>();
+        return boss != null && (!boss.IsAlive || !boss.IsAttackableByPlayerAndPartner);
+    }
+
     private bool IsEnemyOrBossCollider(Collider2D col)
     {
         if (col == null) return false;
         if (col.GetComponent<Bullet>() != null || col.GetComponent<FormationArea>() != null) return false;
         if (SafeCompareTag(col, "Player") || SafeCompareTag(col, "Partner")) return false;
+        if (IsUnattackableBoss(col)) return false;
         if (PartnerController.IsUntargetableCandidate(col.gameObject)) return false;
 
         bool isEnemyLayer = enemyLayerMask.value != 0 && ((enemyLayerMask.value & (1 << col.gameObject.layer)) != 0);
@@ -265,6 +277,7 @@ public class Bullet : MonoBehaviour
         if (!isFormationBullet || hasDeployedFormation || other == null) return;
         if (other.GetComponent<Bullet>() != null || other.GetComponent<FormationArea>() != null) return;
         if (SafeCompareTag(other, "Player") || SafeCompareTag(other, "Partner")) return;
+        if (IsUnattackableBoss(other)) return;
 
         if (IsEnemyOrBossCollider(other) || IsBlockingTerrainCollider(other))
         {
@@ -345,9 +358,12 @@ public class Bullet : MonoBehaviour
             homingDetectRadius = detectRadius;
         }
 
-        homingTarget = (forcedTarget != null && forcedTarget.gameObject.activeInHierarchy && !PartnerController.IsUntargetableCandidate(forcedTarget.gameObject))
-            ? forcedTarget
-            : FindNearestHomingTarget();
+        bool isForcedValid = forcedTarget != null
+            && forcedTarget.gameObject.activeInHierarchy
+            && !IsUnattackableBoss(forcedTarget)
+            && !PartnerController.IsUntargetableCandidate(forcedTarget.gameObject);
+
+        homingTarget = isForcedValid ? forcedTarget : FindNearestHomingTarget();
     }
 
     private Transform FindNearestHomingTarget()
@@ -361,7 +377,7 @@ public class Bullet : MonoBehaviour
 
         foreach (var col in candidates)
         {
-            if (col == null || PartnerController.IsUntargetableCandidate(col.gameObject)) continue;
+            if (col == null || IsUnattackableBoss(col) || PartnerController.IsUntargetableCandidate(col.gameObject)) continue;
             if (SafeCompareTag(col, "Enemy")
                 || SafeCompareTag(col, "Boss")
                 || col.GetComponentInParent<BossController>() != null
@@ -426,7 +442,10 @@ public class Bullet : MonoBehaviour
     {
         if (isHoming)
         {
-            if (homingTarget == null || !homingTarget.gameObject.activeInHierarchy || PartnerController.IsUntargetableCandidate(homingTarget.gameObject))
+            if (homingTarget == null
+                || !homingTarget.gameObject.activeInHierarchy
+                || IsUnattackableBoss(homingTarget)
+                || PartnerController.IsUntargetableCandidate(homingTarget.gameObject))
             {
                 homingTarget = FindNearestHomingTarget();
                 if (homingTarget == null)
@@ -532,7 +551,7 @@ public class Bullet : MonoBehaviour
     private void TriggerPursuitIfEligibleOnHit(GameObject target)
     {
         if (hasTriggeredPursuit || target == null) return;
-        if (PartnerController.IsUntargetableCandidate(target)) return;
+        if (IsUnattackableBoss(target.transform) || PartnerController.IsUntargetableCandidate(target)) return;
         BossController hitBoss = target.GetComponent<BossController>() ?? target.GetComponentInParent<BossController>();
         if (hitBoss != null && PartnerController.IsHalfAirBoss(hitBoss))
         {
@@ -576,6 +595,8 @@ public class Bullet : MonoBehaviour
 
     private void HandleEnemyOrFormationHit(Collider2D collision)
     {
+        if (collision == null || IsUnattackableBoss(collision)) return;
+
         if (isFormationBullet)
         {
             Vector2 hitPoint = collision.ClosestPoint(transform.position);
@@ -630,6 +651,7 @@ public class Bullet : MonoBehaviour
                 BossController boss = hitTarget.GetComponent<BossController>() ?? hitTarget.GetComponentInParent<BossController>();
                 if (boss != null)
                 {
+                    if (!boss.IsAlive || !boss.IsAttackableByPlayerAndPartner) return;
                     boss.ApplyPoiseDamage(suppressionPoiseAmount);
                 }
                 else

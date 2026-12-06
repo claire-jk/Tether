@@ -76,13 +76,10 @@ namespace Tether.Boss
             }
             else if (phase == SeekPhase.SlashWindup && timer >= GetCurrentSlashWindup())
             {
-                phase = SlashPhaseToActiveHit();
+                phase = SeekPhase.SlashActiveHit;
                 timer = 0f;
                 movedDistance = 0f;
                 hitTargetsThisSlash.Clear();
-
-                moveDirX = ResolveDirXTowardPlayerOrFacing();
-                ApplyFlipX(moveDirX);
                 ExecuteSlashHit();
             }
             else if (phase == SeekPhase.SlashActiveHit)
@@ -90,24 +87,22 @@ namespace Tether.Boss
                 ExecuteSlashHit();
                 if (timer >= hitDuration)
                 {
-                    phase = SeekPhase.SlashRecovery;
                     timer = 0f;
+                    if (currentSlashIndex + 1 < totalSlashes)
+                    {
+                        StartNextSlash(currentSlashIndex + 1);
+                    }
+                    else
+                    {
+                        phase = SeekPhase.SlashRecovery;
+                    }
                 }
             }
             else if (phase == SeekPhase.SlashRecovery && timer >= slashRecovery)
             {
-                if (currentSlashIndex + 1 < totalSlashes)
-                {
-                    StartNextSlash(currentSlashIndex + 1);
-                }
-                else
-                {
-                    CompleteState();
-                }
+                CompleteState();
             }
         }
-
-        private SeekPhase SlashPhaseToActiveHit() => SeekPhase.SlashActiveHit;
 
         private float GetCurrentSlashWindup()
         {
@@ -148,8 +143,15 @@ namespace Tether.Boss
             {
                 if (IsWallAhead(moveDirX))
                 {
-                    phase = SeekPhase.SlashRecovery;
                     timer = 0f;
+                    if (currentSlashIndex + 1 < totalSlashes)
+                    {
+                        StartNextSlash(currentSlashIndex + 1);
+                    }
+                    else
+                    {
+                        phase = SeekPhase.SlashRecovery;
+                    }
                     return;
                 }
 
@@ -162,8 +164,15 @@ namespace Tether.Boss
 
                 if (!IsSafePosition(nextPos))
                 {
-                    phase = SeekPhase.SlashRecovery;
                     timer = 0f;
+                    if (currentSlashIndex + 1 < totalSlashes)
+                    {
+                        StartNextSlash(currentSlashIndex + 1);
+                    }
+                    else
+                    {
+                        phase = SeekPhase.SlashRecovery;
+                    }
                     return;
                 }
 
@@ -172,8 +181,15 @@ namespace Tether.Boss
 
                 if (movedDistance >= slashDashDistance - 0.0001f || step <= 0.0001f)
                 {
-                    phase = SeekPhase.SlashRecovery;
                     timer = 0f;
+                    if (currentSlashIndex + 1 < totalSlashes)
+                    {
+                        StartNextSlash(currentSlashIndex + 1);
+                    }
+                    else
+                    {
+                        phase = SeekPhase.SlashRecovery;
+                    }
                 }
             }
         }
@@ -186,8 +202,11 @@ namespace Tether.Boss
             movedDistance = 0f;
             hitTargetsThisSlash.Clear();
 
-            float faceDir = ResolveDirXTowardPlayerOrFacing();
-            ApplyFlipX(faceDir);
+            if (index == 0)
+            {
+                moveDirX = ResolveDirXTowardPlayerOrFacing();
+                ApplyFlipX(moveDirX);
+            }
         }
 
         public override void Exit()

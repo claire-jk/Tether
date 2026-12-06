@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using UnityEditor.Search;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -56,6 +57,9 @@ namespace Tether.Boss
         [SerializeField] private Transform arenaRightEndPoint;        // 場地右盡頭（M6 出場點）
         [SerializeField] private bool m6SpawnFromRightEnd = true;
 
+        [Header("M3 可被攻擊延遲設定（M3 開始後 7.5 秒可被佩妮洛普攻擊）")]
+        [SerializeField] private float m3AttackableDelaySec = 7.5f;
+
         [Header("M2：屍袋降下（3 個、不重複隨機、降下 1 秒不傷害）")]
         [SerializeField] private GameObject bagPrefab;                // 掛有 OC_Bag + DestructibleProp 的 Prefab
         [SerializeField] private Transform[] bagDropPoints;           // 候選落點（至少 3 個）
@@ -79,11 +83,12 @@ namespace Tether.Boss
         [SerializeField] private int sawComboCount = 3;
         [SerializeField] private float sawTotalDuration = 8.7f;       // 圓鋸三連 8.7 秒
 
-        [Header("M5：平台上升 + 障礙物（4 秒，基礎時間 21.7s）")]
+        [Header("M5：平台上升 + 老卡爾離場（1s）+ 障礙物預警掃過（4s，基礎時間 21.7s）")]
         [SerializeField] private GameObject sweepDebrisPrefab;        // 掛有 OC_SweepDebris 的 Prefab
         [SerializeField] private Transform debrisSpawnPointLeft;
         [SerializeField] private Transform debrisSpawnPointRight;
-        [SerializeField] private float obstaclePhaseDuration = 4.0f;  // 障礙物階段 4 秒
+        [SerializeField] private float m5ExitDuration = 1.0f;         // 平台上升時老卡爾離開畫面耗時 1 秒
+        [SerializeField] private float obstaclePhaseDuration = 4.0f;  // 障礙物預警加掃過共 4 秒
 
         [Header("M1~M6 基礎時間軸節點（秒）：0 / 1.5 / 6.5 / 13.0 / 21.7 / 26.7")]
         [SerializeField] private float m1BaseTime = 0f;
@@ -112,6 +117,7 @@ namespace Tether.Boss
         private Coroutine mainAxisCoroutine;
         private Coroutine multiHitSkillCoroutine;
         private Coroutine bossHeightCoroutine;
+        private Coroutine m3AttackableCoroutine;
 
         private readonly List<Vector3> platformInitialPositions = new List<Vector3>();
         private readonly List<Coroutine> platformCoroutines = new List<Coroutine>();
@@ -119,7 +125,6 @@ namespace Tether.Boss
         private readonly HashSet<int> triggeredThresholdIndices = new HashSet<int>();
         private readonly HashSet<BerserkMilestone> executedMilestones = new HashSet<BerserkMilestone>();
 
-        // 供 PartnerController.IsHalfAirBoss 自動讀取，讓諾拉對半空老卡爾不可指定且追擊略過
         public bool IsHalfAir => isHalfAir;
         public bool IsMidAir => isHalfAir;
         public bool IsBerserkActive => isBerserkActive;
@@ -163,7 +168,6 @@ namespace Tether.Boss
                 return;
             }
 
-            // 狂暴中韌性歸 0：直接爆條並跳過剩餘時間軸
             if (currentPosture <= 0f)
             {
                 HandlePoiseZeroBreak();
@@ -175,7 +179,6 @@ namespace Tether.Boss
                 return;
             }
 
-            // 檢查所有尚未觸發且韌性已跌破或等於門檻的項目；跨多個門檻時取門檻最低者
             int selectedIndex = -1;
             float lowestThreshold = float.MaxValue;
 
@@ -310,6 +313,7 @@ namespace Tether.Boss
             string skippedSkills = BuildSkippedMilestonesText(prevMilestone, targetMilestone);
 
             CancelPendingMultiHitSkills();
+            StopM3AttackableCoroutine();
             SyncTimelineToBaseTime(targetMilestone);
 
             BossFormType evaluatedForm = bossController != null ? bossController.CurrentForm : BossFormType.Berserk;
@@ -344,6 +348,7 @@ namespace Tether.Boss
             StopAllActiveRoutines();
 
             SetHalfAirState(false);
+            bossController?.SetAttackableByPlayerAndPartner(true);
             MovePlatforms(raise: false);
 
             if (snapBossToArenaEnd && bossTransform != null)
@@ -383,6 +388,7 @@ namespace Tether.Boss
 
             StopAllActiveRoutines();
             SetHalfAirState(false);
+            bossController?.SetAttackableByPlayerAndPartner(true);
             MovePlatforms(raise: false);
 
             if (bossTransform != null)
@@ -438,6 +444,15 @@ namespace Tether.Boss
             }
         }
 
+        private void StopM3AttackableCoroutine()
+        {
+            if (m3AttackableCoroutine != null)
+            {
+                StopCoroutine(m3AttackableCoroutine);
+                m3AttackableCoroutine = null;
+            }
+        }
+
         private void StopAllActiveRoutines()
         {
             if (mainAxisCoroutine != null)
@@ -455,67 +470,121 @@ namespace Tether.Boss
                 StopCoroutine(bossHeightCoroutine);
                 bossHeightCoroutine = null;
             }
+            StopM3AttackableCoroutine();
+        }
+
+        private IEnumerator EnableAttackableAfterM3DelayRoutine(float delaySec)
+        {
+            yield return new WaitForSeconds(Mathf.Max(0f, delaySec));
+            m3AttackableCoroutine = null;
+
+            if (!isBerserkActive || bossController == null || !bossController.IsAlive) yield break;
+            if (currentMilestone == BerserkMilestone.M3_CarlMidAir)
+            {
+                bossController.SetAttackableByPlayerAndPartner(true);
+                Debug.Log($"<color=green>[BossBerserkTimeline] M3 開始 {delaySec:F1}s，老卡爾恢復可被佩妮洛普攻擊與諾拉指定。</color>");
+            }
+        }
+
+        private IEnumerator RunM5PlatformAndObstacleRoutine()
+        {
+            float exitSec = Mathf.Max(0f, m5ExitDuration);
+            float obstacleSec = Mathf.Max(0f, obstaclePhaseDuration);
+
+            // 1. 平台上升同時老卡爾離開畫面（1 秒），不可被攻擊且不可被諾拉指定
+            SetHalfAirState(false);
+            bossController?.SetAttackableByPlayerAndPartner(false);
+            MovePlatforms(raise: true);
+            MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, exitSec);
+
+            Debug.Log($"<color=cyan>[BossBerserkTimeline][M5] 平台上升中，老卡爾離開畫面（{exitSec:F1}s），之後再放障礙物（{obstacleSec:F1}s）。</color>");
+
+            if (exitSec > 0f)
+            {
+                yield return new WaitForSeconds(exitSec);
+            }
+
+            if (!isBerserkActive) yield break;
+
+            // 2. 老卡爾已移出畫面後，再放障礙物（預警加掃過共 4 秒）
+            SpawnSweepDebrisWave();
+
+            if (obstacleSec > 0f)
+            {
+                yield return new WaitForSeconds(obstacleSec);
+            }
+
+            multiHitSkillCoroutine = null;
         }
 
         private IEnumerator RunTimelineFrom(BerserkMilestone startMilestone)
         {
-            // M1（0.0s）：平台降下 -> 老卡爾站上升出畫面（1.5s）
+            // M1（0.0s）：平台降下 -> 老卡爾站上升出畫面（1.5s），不可被攻擊且不可被諾拉指定
             if (startMilestone <= BerserkMilestone.M1_PlatformRaise && !executedMilestones.Contains(BerserkMilestone.M1_PlatformRaise))
             {
                 SyncTimelineToBaseTime(BerserkMilestone.M1_PlatformRaise);
                 executedMilestones.Add(BerserkMilestone.M1_PlatformRaise);
                 EnterMilestone(BerserkMilestone.M1_PlatformRaise);
+                bossController?.SetAttackableByPlayerAndPartner(false);
                 MovePlatforms(raise: false);
                 MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, carlRiseDuration);
             }
 
-            // M2（1.5s）：小怪 + 屍袋降下
+            // M2（1.5s）：小怪 + 屍袋降下，維持不可被攻擊且不可被諾拉指定
             if (startMilestone <= BerserkMilestone.M2_MinionsAndBagsDrop && !executedMilestones.Contains(BerserkMilestone.M2_MinionsAndBagsDrop))
             {
                 yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M2_MinionsAndBagsDrop));
                 SyncTimelineToBaseTime(BerserkMilestone.M2_MinionsAndBagsDrop);
                 executedMilestones.Add(BerserkMilestone.M2_MinionsAndBagsDrop);
                 EnterMilestone(BerserkMilestone.M2_MinionsAndBagsDrop);
+                bossController?.SetAttackableByPlayerAndPartner(false);
                 SpawnMinions(minionSpawnCount);
                 SpawnUniqueRandomBags(bagsPerWave);
             }
 
-            // M3（6.5s）：老卡爾降到半空（1s）
+            // M3（6.5s）：老卡爾降到半空（1s），7.5s 後才可被佩妮洛普攻擊
             if (startMilestone <= BerserkMilestone.M3_CarlMidAir && !executedMilestones.Contains(BerserkMilestone.M3_CarlMidAir))
             {
                 yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M3_CarlMidAir));
                 SyncTimelineToBaseTime(BerserkMilestone.M3_CarlMidAir);
                 executedMilestones.Add(BerserkMilestone.M3_CarlMidAir);
                 EnterMilestone(BerserkMilestone.M3_CarlMidAir);
+                bossController?.SetAttackableByPlayerAndPartner(false);
                 SetHalfAirState(true);
                 MoveBossToHeightOverDuration(groundReferenceY + halfAirHeight, carlMidAirDropDuration);
+                StopM3AttackableCoroutine();
+                m3AttackableCoroutine = StartCoroutine(EnableAttackableAfterM3DelayRoutine(m3AttackableDelaySec));
             }
 
-            // M4（13.0s）：圓鋸三連（韌性門檻 900）
+            // M4（13.0s）：清除剩餘屍袋 + 圓鋸三連（韌性門檻 900）
             if (startMilestone <= BerserkMilestone.M4_TripleSaw && !executedMilestones.Contains(BerserkMilestone.M4_TripleSaw))
             {
                 yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M4_TripleSaw));
                 SyncTimelineToBaseTime(BerserkMilestone.M4_TripleSaw);
                 executedMilestones.Add(BerserkMilestone.M4_TripleSaw);
                 EnterMilestone(BerserkMilestone.M4_TripleSaw);
+                StopM3AttackableCoroutine();
+                bossController?.SetAttackableByPlayerAndPartner(true);
+
+                yield return StartCoroutine(FlashAndExplodeAllBagsRoutine());
 
                 multiHitSkillCoroutine = StartCoroutine(ExecuteTripleSawRoutine());
                 yield return multiHitSkillCoroutine;
                 multiHitSkillCoroutine = null;
             }
 
-            // M5（21.7s）：平台上升 + 障礙物（韌性門檻 750；已移除第二波屍袋）
+            // M5（21.7s）：平台上升 + 老卡爾離開畫面（1s） -> 障礙物預警加掃過（4s）（韌性門檻 750）
             if (startMilestone <= BerserkMilestone.M5_PlatformAndObstacle && !executedMilestones.Contains(BerserkMilestone.M5_PlatformAndObstacle))
             {
                 yield return WaitUntilBaseTime(GetMilestoneBaseTime(BerserkMilestone.M5_PlatformAndObstacle));
                 SyncTimelineToBaseTime(BerserkMilestone.M5_PlatformAndObstacle);
                 executedMilestones.Add(BerserkMilestone.M5_PlatformAndObstacle);
                 EnterMilestone(BerserkMilestone.M5_PlatformAndObstacle);
+                StopM3AttackableCoroutine();
 
-                yield return StartCoroutine(FlashAndExplodeAllBagsRoutine());
-                MovePlatforms(raise: true);
-                SpawnSweepDebrisWave();
-                yield return new WaitForSeconds(obstaclePhaseDuration);
+                multiHitSkillCoroutine = StartCoroutine(RunM5PlatformAndObstacleRoutine());
+                yield return multiHitSkillCoroutine;
+                multiHitSkillCoroutine = null;
             }
 
             // M6（26.7s）：盡頭出場（韌性門檻 600）
@@ -528,6 +597,7 @@ namespace Tether.Boss
                 ExecuteM6ArenaEndReentry();
             }
 
+            bossController?.SetAttackableByPlayerAndPartner(true);
             isBerserkActive = false;
             timelineElapsed = 0f;
             mainAxisCoroutine = null;
@@ -787,22 +857,35 @@ namespace Tether.Boss
             Debug.Log($"<color=yellow>[BossBerserkTimeline] 已生成 {count} 隻小怪（狂暴結束後留場）。</color>");
         }
 
+        private OC_Saw.SawLaneBand GetTripleSawBandForIndex(int slashIndex)
+        {
+            return slashIndex % 2 == 1
+                ? OC_Saw.SawLaneBand.UpperLane_2_5_to_10
+                : OC_Saw.SawLaneBand.LowerLane_0_to_3;
+        }
+
+        private float GetDefaultHeightForBand(OC_Saw.SawLaneBand band)
+        {
+            return band == OC_Saw.SawLaneBand.UpperLane_2_5_to_10
+                ? groundReferenceY + 3.0f
+                : groundReferenceY + 1.0f;
+        }
+
         private IEnumerator ExecuteTripleSawRoutine()
         {
             int count = Mathf.Max(1, sawComboCount);
             float interval = count > 1 ? sawTotalDuration / count : sawTotalDuration;
 
-            ResolveAwayFromPlayerSide(null, out bool startFromLeft);
-
             for (int i = 0; i < count; i++)
             {
-                bool fromLeft = startFromLeft ? (i % 2 == 0) : (i % 2 != 0);
-                SpawnSingleSaw(fromLeft);
+                OC_Saw.SawLaneBand band = GetTripleSawBandForIndex(i);
+                ResolveAwayFromPlayerSide(null, out bool fromLeft);
+                SpawnSingleSaw(fromLeft, band);
                 yield return new WaitForSeconds(interval);
             }
         }
 
-        private void SpawnSingleSaw(bool fromLeft)
+        private void SpawnSingleSaw(bool fromLeft, OC_Saw.SawLaneBand band)
         {
             if (sawPrefab == null)
             {
@@ -811,14 +894,15 @@ namespace Tether.Boss
             }
 
             Transform point = fromLeft ? sawSpawnPointLeft : sawSpawnPointRight;
+            float defaultY = GetDefaultHeightForBand(band);
             Vector3 pos = point != null
-                ? point.position
-                : new Vector3(fromLeft ? -10f : 10f, groundReferenceY + 0.5f, 0f);
+                ? new Vector3(point.position.x, point.position.y, point.position.z)
+                : new Vector3(fromLeft ? -10f : 10f, defaultY, 0f);
             Vector2 dir = fromLeft ? Vector2.right : Vector2.left;
             GameObject ownerObj = bossController != null ? bossController.gameObject : gameObject;
 
             GameObject sawObj = Instantiate(sawPrefab, pos, Quaternion.identity);
-            InitializeSawSafe(sawObj, dir, sawLaneBand, ownerObj);
+            InitializeSawSafe(sawObj, dir, band, ownerObj);
         }
 
         private static void InitializeSawSafe(GameObject sawObj, Vector2 dir, OC_Saw.SawLaneBand laneBand, GameObject ownerObj)
@@ -900,6 +984,7 @@ namespace Tether.Boss
 
             MovePlatforms(raise: false);
             SetHalfAirState(false);
+            bossController?.SetAttackableByPlayerAndPartner(true);
 
             if (bossTransform != null)
             {

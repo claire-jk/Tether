@@ -23,6 +23,10 @@ namespace Tether.Boss
         [SerializeField] private float warningDuration = 0.8f;
         [SerializeField] private float lifeTimeAfterLaunch = 8.0f;
         [SerializeField] private float sawCollisionRadius = 0.7f;
+        [SerializeField] private float defaultTargetHeight = 1.6f;
+
+        [Header("圓鋸互碰設定（僅 MX_Duck 兩側相向圓鋸啟用）")]
+        [SerializeField] private bool collideWithOtherSaw = false;
 
         [Header("視覺與預警")]
         [SerializeField] private GameObject warningVisual;
@@ -36,6 +40,12 @@ namespace Tether.Boss
         private readonly HashSet<GameObject> hitCooldownTargets = new HashSet<GameObject>();
 
         public float MoveSpeed => moveSpeed;
+        public bool CollideWithOtherSaw => collideWithOtherSaw;
+
+        public void SetCollideWithOtherSaw(bool enabled)
+        {
+            collideWithOtherSaw = enabled;
+        }
 
         public void Initialize(Vector2 direction, SawLaneBand band, GameObject owner)
         {
@@ -55,17 +65,25 @@ namespace Tether.Boss
             moveDirection = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.left;
             laneBand = band;
 
-            float clampedY = transform.position.y;
-            if (laneBand == SawLaneBand.LowerLane_0_to_3)
+            GetLaneRangeY(laneBand, out float minY, out float maxY);
+            float rawY = overrideY ?? transform.position.y;
+            float clampedY = Mathf.Clamp(rawY, minY, maxY);
+
+            transform.position = new Vector3(transform.position.x, clampedY, transform.position.z);
+        }
+
+        private void GetLaneRangeY(SawLaneBand band, out float minY, out float maxY)
+        {
+            if (band == SawLaneBand.UpperLane_2_5_to_10)
             {
-                clampedY = Mathf.Clamp(overrideY ?? clampedY, lowerMinY, lowerMaxY);
+                minY = Mathf.Min(upperMinY, upperMaxY);
+                maxY = Mathf.Max(upperMinY, upperMaxY);
             }
             else
             {
-                clampedY = Mathf.Clamp(overrideY ?? clampedY, upperMinY, upperMaxY);
+                minY = Mathf.Min(lowerMinY, lowerMaxY);
+                maxY = Mathf.Max(lowerMinY, lowerMaxY);
             }
-
-            transform.position = new Vector3(transform.position.x, clampedY, transform.position.z);
         }
 
         private void Start()
@@ -80,7 +98,8 @@ namespace Tether.Boss
             if (warningVisual != null) warningVisual.SetActive(true);
             if (sawBladeVisual != null) sawBladeVisual.SetActive(true);
 
-            Debug.Log($"<color=yellow>[OC_Saw] 圓鋸預警 {warningDuration:F1}s（高度帶：{laneBand}，Y={transform.position.y:F2}，速度={moveSpeed}）</color>");
+            GetLaneRangeY(laneBand, out float minY, out float maxY);
+            Debug.Log($"<color=yellow>[OC_Saw] 圓鋸預警 {warningDuration:F1}s（高度帶：{laneBand} [{minY:F2}~{maxY:F2}]，Y={transform.position.y:F2}，速度={moveSpeed}，互碰={collideWithOtherSaw}）</color>");
             yield return new WaitForSeconds(Mathf.Max(0f, warningDuration));
 
             if (warningVisual != null) warningVisual.SetActive(false);
@@ -108,7 +127,14 @@ namespace Tether.Boss
 
         private void EvaluateContacts()
         {
-            Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, sawCollisionRadius);
+            GetLaneRangeY(laneBand, out float laneMinY, out float laneMaxY);
+            float boxWidth = Mathf.Max(0.2f, sawCollisionRadius * 2f);
+            float boxHeight = Mathf.Max(0.1f, laneMaxY - laneMinY);
+            float boxCenterY = (laneMinY + laneMaxY) * 0.5f;
+            Vector2 boxCenter = new Vector2(transform.position.x, boxCenterY);
+            Vector2 boxSize = new Vector2(boxWidth, boxHeight);
+
+            Collider2D[] hits = Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f);
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider2D col = hits[i];
@@ -116,20 +142,24 @@ namespace Tether.Boss
                 if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
                 if (ownerObject != null && (col.gameObject == ownerObject || col.transform.IsChildOf(ownerObject.transform))) continue;
 
-                // 兩把圓鋸相撞消失
+                // 僅當雙方皆啟用 collideWithOtherSaw 且都在高度區間內時互碰消失
                 OC_Saw otherSaw = col.GetComponent<OC_Saw>() ?? col.GetComponentInParent<OC_Saw>();
                 if (otherSaw != null && otherSaw != this)
                 {
-                    isDestroyedByCollision = true;
-                    otherSaw.isDestroyedByCollision = true;
-                    Debug.Log("<color=yellow>[OC_Saw] 兩側圓鋸相撞，雙方消失！</color>");
-                    Destroy(otherSaw.gameObject);
-                    Destroy(gameObject);
-                    return;
+                    if (collideWithOtherSaw && otherSaw.collideWithOtherSaw)
+                    {
+                        isDestroyedByCollision = true;
+                        otherSaw.isDestroyedByCollision = true;
+                        Debug.Log("<color=yellow>[OC_Saw] 兩側圓鋸相撞，雙方消失！</color>");
+                        Destroy(otherSaw.gameObject);
+                        Destroy(gameObject);
+                        return;
+                    }
+                    continue;
                 }
 
-                // 碰到小怪直接死亡
-                if (TryKillMinionDirectly(col.gameObject))
+                // 碰到小怪直接死亡（需落在高度區間內）
+                if (TryKillMinionDirectly(col.gameObject, laneMinY, laneMaxY))
                 {
                     continue;
                 }
@@ -140,8 +170,14 @@ namespace Tether.Boss
                 GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
                 if (root.GetComponent<BossController>() != null) continue;
                 if (hitCooldownTargets.Contains(root)) continue;
-                hitCooldownTargets.Add(root);
 
+                // 以目標腳底與頭頂高度判斷是否與高度區間重疊
+                if (!IsVerticalRangeOverlapping(root, col, laneMinY, laneMaxY))
+                {
+                    continue;
+                }
+
+                hitCooldownTargets.Add(root);
                 CombatHitInfo hitInfo = new CombatHitInfo(
                     damage: damage,
                     poiseDamage: 0f,
@@ -157,7 +193,34 @@ namespace Tether.Boss
             }
         }
 
-        private bool TryKillMinionDirectly(GameObject candidate)
+        private bool IsVerticalRangeOverlapping(GameObject root, Collider2D hitCollider, float laneMinY, float laneMaxY)
+        {
+            GetTargetFeetAndHeadY(root, hitCollider, out float feetY, out float headY);
+            return headY >= laneMinY && feetY <= laneMaxY;
+        }
+
+        private void GetTargetFeetAndHeadY(GameObject root, Collider2D hitCollider, out float feetY, out float headY)
+        {
+            Collider2D targetCol = hitCollider;
+            if (targetCol == null && root != null)
+            {
+                targetCol = root.GetComponent<Collider2D>() ?? root.GetComponentInChildren<Collider2D>();
+            }
+
+            if (targetCol != null)
+            {
+                Bounds b = targetCol.bounds;
+                feetY = b.min.y;
+                headY = b.max.y;
+                return;
+            }
+
+            float baseY = root != null ? root.transform.position.y : transform.position.y;
+            feetY = baseY;
+            headY = baseY + Mathf.Max(0.2f, defaultTargetHeight);
+        }
+
+        private bool TryKillMinionDirectly(GameObject candidate, float laneMinY, float laneMaxY)
         {
             if (candidate == null) return false;
             if (candidate.GetComponentInParent<PlayerController>() != null) return false;
@@ -165,6 +228,12 @@ namespace Tether.Boss
 
             MinionController minion = candidate.GetComponent<MinionController>() ?? candidate.GetComponentInParent<MinionController>();
             if (minion == null) return false;
+
+            Collider2D col = candidate.GetComponent<Collider2D>() ?? minion.GetComponent<Collider2D>() ?? minion.GetComponentInChildren<Collider2D>();
+            if (!IsVerticalRangeOverlapping(minion.gameObject, col, laneMinY, laneMaxY))
+            {
+                return false;
+            }
 
             IDamageable dmg = minion.GetComponent<IDamageable>() ?? minion.GetComponentInChildren<IDamageable>();
             if (dmg != null && dmg.IsAlive)
