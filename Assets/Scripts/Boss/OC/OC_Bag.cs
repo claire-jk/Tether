@@ -1,25 +1,19 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Tether.Boss
 {
     public class OC_Bag : MonoBehaviour, IDamageable, IExplodable
     {
-        public enum BagPlacementMode
-        {
-            Ground,
-            HighAir
-        }
-
         public enum ExplosionShape
         {
             RadialRadius2,
             StraightBeam
         }
 
-        [Header("放置與自爆設定")]
-        [SerializeField] private BagPlacementMode placementMode = BagPlacementMode.Ground;
-        [SerializeField] private float highAirAltitudeOffset = 3.5f;
+        [Header("自爆與引信設定")]
         [SerializeField] private float fuseDuration = 10.0f;
         [SerializeField] private float preExplosionFlashDelay = 0.5f;
         [SerializeField] private float flashInterval = 0.08f;
@@ -29,6 +23,20 @@ namespace Tether.Boss
         [SerializeField] private float dropDuration = 1.0f;
         [SerializeField] private float dropStartHeightOffset = 2.5f;
         [SerializeField] private bool damageDuringDrop = false;
+
+        [Header("地面屍袋可破壞來源關鍵字（衝刺／二段跳／上挑／下壓）")]
+        [SerializeField]
+        private string[] breakableAttackKeywords =
+        {
+            "DASH",
+            "CHARGE",
+            "DOUBLE_JUMP",
+            "UP_SLASH",
+            "UPPER",
+            "PLUNGE",
+            "DOWN_SLASH",
+            "SLAM"
+        };
 
         [Header("爆炸型態與傷害")]
         [SerializeField] private ExplosionShape explosionShape = ExplosionShape.RadialRadius2;
@@ -74,22 +82,6 @@ namespace Tether.Boss
             if (warningIndicator != null)
             {
                 warningIndicator.SetActive(false);
-            }
-        }
-
-        private void Start()
-        {
-            if (isDescending) return;
-
-            if (placementMode == BagPlacementMode.HighAir)
-            {
-                transform.position += new Vector3(0f, Mathf.Max(0f, highAirAltitudeOffset), 0f);
-                Rigidbody2D rb = GetComponent<Rigidbody2D>();
-                if (rb != null)
-                {
-                    rb.gravityScale = 0f;
-                    rb.linearVelocity = Vector2.zero;
-                }
             }
         }
 
@@ -260,7 +252,7 @@ namespace Tether.Boss
 
         private void ApplyBlastDamage(Collider2D[] hits, float damage, Vector2 fixedDir)
         {
-            System.Collections.Generic.HashSet<GameObject> damagedTargets = new System.Collections.Generic.HashSet<GameObject>();
+            HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
             for (int i = 0; i < hits.Length; i++)
             {
                 Collider2D col = hits[i];
@@ -293,6 +285,24 @@ namespace Tether.Boss
             }
         }
 
+        private bool IsBreakableByGroundMove(CombatHitInfo hitInfo)
+        {
+            string attackIdUpper = (hitInfo.AttackId ?? string.Empty).ToUpperInvariant();
+            if (breakableAttackKeywords != null)
+            {
+                for (int i = 0; i < breakableAttackKeywords.Length; i++)
+                {
+                    string kw = breakableAttackKeywords[i];
+                    if (string.IsNullOrWhiteSpace(kw)) continue;
+                    if (attackIdUpper.Contains(kw.ToUpperInvariant()))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         public void ApplyHit(CombatHitInfo hitInfo)
         {
             if (isDescending)
@@ -301,7 +311,14 @@ namespace Tether.Boss
                 return;
             }
 
-            Debug.Log($"<color=yellow>[OC_Bag] 擋下來自 {hitInfo.SourceType} 的命中</color>");
+            if (IsBreakableByGroundMove(hitInfo))
+            {
+                Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被招式（{hitInfo.AttackId}）破壞並引爆！</color>");
+                Explode();
+                return;
+            }
+
+            Debug.Log($"<color=yellow>[OC_Bag] 擋下來自 {hitInfo.SourceType}（{hitInfo.AttackId}）的命中</color>");
         }
 
         private void OnDrawGizmosSelected()

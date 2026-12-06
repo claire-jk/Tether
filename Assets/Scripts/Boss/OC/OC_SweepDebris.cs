@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -18,10 +19,15 @@ namespace Tether.Boss
         [Header("破壞與勾爪阻擋")]
         [SerializeField] private DestructionSourceFlags requiredBreakSource = DestructionSourceFlags.DefenseChargeDash;
 
+        [Header("B1-10 撞牆受擊無敵設定")]
+        [SerializeField] private float wallHitInvulnerableDuration = 1.0f;
+        [SerializeField] private float wallInvulnSearchRadius = 4.0f;
+
         private Vector2 moveDirection;
         private DestructibleProp destructibleProp;
         private GameObject ownerBoss;
         private bool isConsumed = false;
+        private bool wallInvulnGranted = false;
         private readonly HashSet<GameObject> damagedPlayers = new HashSet<GameObject>();
 
         public bool IsAlive => !isConsumed && (destructibleProp == null || !destructibleProp.IsBroken);
@@ -33,6 +39,7 @@ namespace Tether.Boss
             moveDirection = defaultMoveDirection.sqrMagnitude > 0.0001f ? defaultMoveDirection.normalized : Vector2.left;
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();
+            IgnoreExistingMinionCollisions();
         }
 
         private void OnEnable()
@@ -41,6 +48,7 @@ namespace Tether.Boss
             {
                 destructibleProp.OnBroken += HandleDebrisBroken;
             }
+            IgnoreExistingMinionCollisions();
         }
 
         private void OnDisable()
@@ -53,9 +61,33 @@ namespace Tether.Boss
 
         private void Start()
         {
+            IgnoreExistingMinionCollisions();
             if (lifeTime > 0f)
             {
                 Destroy(gameObject, lifeTime);
+            }
+        }
+
+        private void IgnoreExistingMinionCollisions()
+        {
+            Collider2D[] myCols = GetComponentsInChildren<Collider2D>();
+            if (myCols.Length == 0) return;
+
+            MinionController[] minions = FindObjectsByType<MinionController>();
+            for (int i = 0; i < minions.Length; i++)
+            {
+                if (minions[i] == null) continue;
+                Collider2D[] minionCols = minions[i].GetComponentsInChildren<Collider2D>();
+                for (int m = 0; m < myCols.Length; m++)
+                {
+                    for (int c = 0; c < minionCols.Length; c++)
+                    {
+                        if (myCols[m] != null && minionCols[c] != null)
+                        {
+                            Physics2D.IgnoreCollision(myCols[m], minionCols[c], true);
+                        }
+                    }
+                }
             }
         }
 
@@ -82,6 +114,7 @@ namespace Tether.Boss
             ownerBoss = bossOwner;
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();
+            IgnoreExistingMinionCollisions();
         }
 
         private void HandleDebrisBroken(DestructibleProp prop, DestructionSourceFlags source, GameObject instigator)
@@ -98,6 +131,65 @@ namespace Tether.Boss
             Vector2 step = moveDirection * sweepSpeed * Time.deltaTime;
             transform.position += (Vector3)step;
             PushAndDamagePlayers(step);
+            CheckWallHitForB110();
+        }
+
+        private bool IsWallCollider(Collider2D col)
+        {
+            if (col == null) return false;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) return false;
+            if (ownerBoss != null && (col.gameObject == ownerBoss || col.transform.IsChildOf(ownerBoss.transform))) return false;
+            if (col.GetComponent<MinionController>() != null || col.GetComponentInParent<MinionController>() != null) return false;
+            if (col.GetComponent<PlayerController>() != null || col.GetComponentInParent<PlayerController>() != null) return false;
+            if (col.GetComponent<HookShot>() != null || col.GetComponentInParent<HookShot>() != null) return false;
+
+            string layerName = LayerMask.LayerToName(col.gameObject.layer).ToLowerInvariant();
+            string objName = col.gameObject.name.ToLowerInvariant();
+            return layerName.Contains("wall") || objName.Contains("wall") || objName.Contains("border") || objName.Contains("arenaedge");
+        }
+
+        private void CheckWallHitForB110()
+        {
+            if (wallInvulnGranted) return;
+
+            BoxCollider2D box = GetComponent<BoxCollider2D>();
+            Vector2 boxSize = box != null
+                ? Vector2.Scale(box.size, transform.lossyScale)
+                : new Vector2(1.0f, obstacleHeight);
+
+            Collider2D[] hits = Physics2D.OverlapBoxAll(transform.position, boxSize * 1.02f, transform.eulerAngles.z);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (!IsWallCollider(hits[i])) continue;
+
+                wallInvulnGranted = true;
+                GrantHitInvulnerabilityToNearbyPlayers();
+                Debug.Log($"<color=cyan>[OC_SweepDebris][B1-10] 撞到牆邊（{hits[i].name}），給予受擊無敵 {wallHitInvulnerableDuration:F1}s</color>");
+                return;
+            }
+        }
+
+        private void GrantHitInvulnerabilityToNearbyPlayers()
+        {
+            Collider2D[] nearCols = Physics2D.OverlapCircleAll(transform.position, wallInvulnSearchRadius);
+            HashSet<PlayerController> notifiedPlayers = new HashSet<PlayerController>();
+
+            for (int i = 0; i < nearCols.Length; i++)
+            {
+                PlayerController player = nearCols[i]?.GetComponent<PlayerController>() ?? nearCols[i]?.GetComponentInParent<PlayerController>();
+                if (player == null || notifiedPlayers.Contains(player)) continue;
+                notifiedPlayers.Add(player);
+
+                StatusEffectSystem status = player.GetComponent<StatusEffectSystem>() ?? player.GetComponentInParent<StatusEffectSystem>();
+                if (status != null)
+                {
+                    status.SendMessage("GrantInvulnerability", wallHitInvulnerableDuration, SendMessageOptions.DontRequireReceiver);
+                    status.SendMessage("SetInvulnerable", wallHitInvulnerableDuration, SendMessageOptions.DontRequireReceiver);
+                }
+
+                player.SendMessage("GrantInvulnerability", wallHitInvulnerableDuration, SendMessageOptions.DontRequireReceiver);
+                player.SendMessage("SetInvulnerable", wallHitInvulnerableDuration, SendMessageOptions.DontRequireReceiver);
+            }
         }
 
         private void PushAndDamagePlayers(Vector2 step)
@@ -114,6 +206,7 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
                 if (ownerBoss != null && (col.gameObject == ownerBoss || col.transform.IsChildOf(ownerBoss.transform))) continue;
+                if (col.GetComponent<MinionController>() != null || col.GetComponentInParent<MinionController>() != null) continue;
 
                 // 不影響小怪：僅針對玩家（與其防禦／受擊本體）處理推擠與 20 傷害
                 PlayerController player = col.GetComponent<PlayerController>() ?? col.GetComponentInParent<PlayerController>();
@@ -122,7 +215,7 @@ namespace Tether.Boss
                 Rigidbody2D playerRb = player.GetComponent<Rigidbody2D>();
                 if (playerRb != null && playerRb.bodyType == RigidbodyType2D.Dynamic)
                 {
-                    playerRb.position += new Vector2(step.x, 0f);
+                    playerRb.MovePosition(playerRb.position + new Vector2(step.x, 0f));
                 }
                 else
                 {
@@ -148,11 +241,76 @@ namespace Tether.Boss
             }
         }
 
+        private bool IsHookHit(CombatHitInfo hitInfo)
+        {
+            if (!string.IsNullOrEmpty(hitInfo.AttackId) &&
+                hitInfo.AttackId.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            if (hitInfo.Attacker != null)
+            {
+                if (hitInfo.Attacker.GetComponent<HookShot>() != null ||
+                    hitInfo.Attacker.GetComponentInParent<HookShot>() != null)
+                {
+                    return true;
+                }
+
+                if (hitInfo.Attacker.name.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public void ApplyHit(CombatHitInfo hitInfo)
         {
             if (isConsumed || (destructibleProp != null && destructibleProp.IsBroken)) return;
-            // 擋子彈與勾爪；若非蓄力衝刺來源則不破壞
+            if (hitInfo.Attacker != null &&
+                (hitInfo.Attacker.GetComponent<MinionController>() != null ||
+                 hitInfo.Attacker.GetComponentInParent<MinionController>() != null))
+            {
+                return;
+            }
+
+            if (IsHookHit(hitInfo))
+            {
+                Debug.Log("<color=yellow>[OC_SweepDebris] 阻擋勾爪命中與拉扯（障礙物不可被勾爪穿透或破壞）</color>");
+                return;
+            }
+
+            // 擋子彈與其他行動；若非蓄力衝刺來源則不破壞
             Debug.Log($"<color=yellow>[OC_SweepDebris] 阻擋來自 {hitInfo.SourceType} 的攻擊（僅蓄力衝刺可破壞）</color>");
+        }
+
+        private void OnTriggerEnter2D(Collider2D other)
+        {
+            if (isConsumed || other == null) return;
+            if (other.GetComponent<HookShot>() != null || other.GetComponentInParent<HookShot>() != null)
+            {
+                Debug.Log("<color=yellow>[OC_SweepDebris] 勾爪接觸障礙物被阻擋</color>");
+            }
+            if (IsWallCollider(other))
+            {
+                CheckWallHitForB110();
+            }
+        }
+
+        private void OnCollisionEnter2D(Collision2D collision)
+        {
+            if (isConsumed || collision == null || collision.collider == null) return;
+            if (collision.collider.GetComponent<HookShot>() != null ||
+                collision.collider.GetComponentInParent<HookShot>() != null)
+            {
+                Debug.Log("<color=yellow>[OC_SweepDebris] 勾爪碰撞障礙物被阻擋</color>");
+            }
+            if (IsWallCollider(collision.collider))
+            {
+                CheckWallHitForB110();
+            }
         }
 
         private void OnDrawGizmosSelected()

@@ -148,7 +148,8 @@ namespace Tether.Boss
                 mechanicName: "MX_Duck2",
                 outcome: outcome,
                 value: hookTriggered ? hookSlashDamage : 0f,
-                detail: $"HookTriggered={hookTriggered},PullSpeed={hookPullSpeed:F1},SlashDamage={hookSlashDamage:F1},Stun={hookStunDuration:F1}"
+                detail: $"HookTriggered={hookTriggered},PullSpeed={hookPullSpeed:F1},SlashDamage={hookSlashDamage:F1},Stun={hookStunDuration:F1}",
+                firstBrokenDuckLane: FirstBrokenDuckLaneLabel
             );
         }
     }

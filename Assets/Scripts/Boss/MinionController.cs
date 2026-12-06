@@ -5,6 +5,9 @@ namespace Tether.Boss
 {
     public class MinionController : MonoBehaviour, IDamageable
     {
+        private const float GroundBagExplosionDamage = 150f;
+        private const float HighAirBagThresholdY = 2.5f;
+
         [Header("基礎數值（22 規格）")]
         [SerializeField] private float maxHealth = 300f;
         [SerializeField] private float moveSpeed = 3.0f;
@@ -68,15 +71,21 @@ namespace Tether.Boss
             OC_SweepDebris[] sweepDebrisList = FindObjectsByType<OC_SweepDebris>();
             for (int i = 0; i < sweepDebrisList.Length; i++)
             {
-                Collider2D[] debrisCols = sweepDebrisList[i].GetComponentsInChildren<Collider2D>();
-                for (int m = 0; m < myCols.Length; m++)
+                IgnoreDebrisCollisionsWith(myCols, sweepDebrisList[i]);
+            }
+        }
+
+        private void IgnoreDebrisCollisionsWith(Collider2D[] myCols, OC_SweepDebris debris)
+        {
+            if (debris == null || myCols == null || myCols.Length == 0) return;
+            Collider2D[] debrisCols = debris.GetComponentsInChildren<Collider2D>();
+            for (int m = 0; m < myCols.Length; m++)
+            {
+                for (int d = 0; d < debrisCols.Length; d++)
                 {
-                    for (int d = 0; d < debrisCols.Length; d++)
+                    if (myCols[m] != null && debrisCols[d] != null)
                     {
-                        if (myCols[m] != null && debrisCols[d] != null)
-                        {
-                            Physics2D.IgnoreCollision(myCols[m], debrisCols[d], true);
-                        }
+                        Physics2D.IgnoreCollision(myCols[m], debrisCols[d], true);
                     }
                 }
             }
@@ -265,6 +274,13 @@ namespace Tether.Boss
 
             if (hitInfo.Attacker != null)
             {
+                OC_SweepDebris debris = hitInfo.Attacker.GetComponent<OC_SweepDebris>() ?? hitInfo.Attacker.GetComponentInParent<OC_SweepDebris>();
+                if (debris != null)
+                {
+                    IgnoreDebrisCollisionsWith(GetComponentsInChildren<Collider2D>(), debris);
+                    return;
+                }
+
                 if (hitInfo.Attacker.GetComponent<OC_Saw>() != null || hitInfo.Attacker.GetComponentInParent<OC_Saw>() != null)
                 {
                     KillImmediately("SawHit");
@@ -274,13 +290,16 @@ namespace Tether.Boss
                 OC_Bag bag = hitInfo.Attacker.GetComponent<OC_Bag>() ?? hitInfo.Attacker.GetComponentInParent<OC_Bag>();
                 if (bag != null)
                 {
-                    // 高空屍袋爆炸直接擊殺；地面屍袋爆炸依傷害扣血
-                    bool isHighAirBag = bag.transform.position.y >= 2.5f;
+                    // 高空屍袋爆炸直接擊殺；地面屍袋爆炸固定造成 150 傷害
+                    bool isHighAirBag = bag.transform.position.y >= HighAirBagThresholdY;
                     if (isHighAirBag)
                     {
                         KillImmediately("HighAirBagExplosion");
                         return;
                     }
+
+                    TakeDamage(GroundBagExplosionDamage);
+                    return;
                 }
             }
 

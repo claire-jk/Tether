@@ -32,13 +32,27 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private float gmTargetHpValue = 500f;
     [SerializeField]
     private string[] gmBossSkillNames =
-    {
-        "Angry_Slam",
-        "Angry_Barrage",
-        "DeathHook",
-        "WorkshopCorpseDisposal",
-        "WholesaleCorpse",
-        "Duck2"
+        {
+        "OpeningCombo",
+        "Swing",
+        "Bolt",
+        "Butcher",
+        "Harvest",
+        "Hook",
+        "BloodSeek",
+        "MX_Overcharge",
+        "MX_Duck",
+        "MX_Duck2",
+        "MX_Material",
+        "MX_Wholesale",
+        "MX_Workshop",
+        "MX_Disposal",
+        "M1_PlatformRaise",
+        "M2_MinionsAndBagsDrop",
+        "M3_CarlMidAir",
+        "M4_TripleSaw",
+        "M5_PlatformAndObstacle",
+        "M6_ArenaEndReentry"
     };
 
     [Header("GM 快捷鍵與面板設定（僅 Editor / Development Build 生效）")]
@@ -93,6 +107,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     private int gmSelectedSkillIndex = 0;
     private string gmTimelineSummaryCache = "尚未查詢時間軸";
+    private GUIStyle timelineLabelStyle;
 
     public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise)
     {
@@ -104,9 +119,19 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogEvent("06_Boss", "PhaseChanged", $"From={fromPhase},To={toPhase},Hp={hp:F0}/{maxHp:F0},Reason={triggerReason}");
     }
 
-    public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2)
+    public void LogBossTimelineAdvanced(
+        string milestone,
+        float elapsedSec,
+        BossFormType evaluatedForm,
+        bool isPhase2,
+        string fromSkill = "",
+        string toSkill = "",
+        string skippedSkills = "")
     {
-        LogEvent("06_Boss", "TimelineAdvanced", $"Milestone={milestone},ElapsedSec={elapsedSec:F2},Form={evaluatedForm},IsPhase2={isPhase2}");
+        string fromPart = string.IsNullOrWhiteSpace(fromSkill) ? string.Empty : $",FromSkill={fromSkill}";
+        string toPart = string.IsNullOrWhiteSpace(toSkill) ? string.Empty : $",ToSkill={toSkill}";
+        string skipPart = string.IsNullOrWhiteSpace(skippedSkills) ? string.Empty : $",SkippedSkills={skippedSkills}";
+        LogEvent("06_Boss", "TimelineAdvanced", $"Milestone={milestone},ElapsedSec={elapsedSec:F2},Form={evaluatedForm},IsPhase2={isPhase2}{fromPart}{toPart}{skipPart}");
     }
 
     public void LogBossAngrySkill(string skillName, string phase, bool interruptedByBreakdown, string detail = "")
@@ -115,10 +140,18 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogEvent("06_Boss", "AngrySkill", $"Skill={skillName},Phase={phase},InterruptedByBreakdown={interruptedByBreakdown}{extra}");
     }
 
-    public void LogHybridMechanicResult(string mechanicName, string outcome, float value = 0f, string detail = "")
+    public void LogHybridMechanicResult(
+        string mechanicName,
+        string outcome,
+        float value = 0f,
+        string detail = "",
+        bool? overchargeInterrupted = null,
+        string firstBrokenDuckLane = "")
     {
         string extra = string.IsNullOrWhiteSpace(detail) ? string.Empty : $",{detail}";
-        LogEvent("06_Boss", "HybridMechanicResult", $"Mechanic={mechanicName},Result={outcome},Value={value:F2}{extra}");
+        string overchargePart = overchargeInterrupted.HasValue ? $",OverchargeInterrupted={overchargeInterrupted.Value}" : string.Empty;
+        string duckPart = string.IsNullOrWhiteSpace(firstBrokenDuckLane) ? string.Empty : $",FirstBrokenDuckLane={firstBrokenDuckLane}";
+        LogEvent("06_Boss", "HybridMechanicResult", $"Mechanic={mechanicName},Result={outcome},Value={value:F2}{overchargePart}{duckPart}{extra}");
     }
 
     public void LogMinionDied(string minionName, string cause = "", string detail = "")
@@ -227,51 +260,115 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     {
         if (string.IsNullOrWhiteSpace(skillName)) return;
 
+        string trimmed = skillName.Trim();
         BossController boss = ResolveBossController();
         bool triggered = false;
 
         if (boss != null)
         {
-            triggered = TryInvokeAnyMethod(
-                boss,
-                new[] { "GM_CastSkillByName", "CastSkillByName", "TriggerSkill", "ExecuteSkill", "ForceCastSkill", "CastAngrySkill" },
-                new object[] { skillName }
-            );
+            triggered = boss.GM_CastSkillByName(trimmed);
         }
 
-        if (!triggered && skillName.IndexOf("Workshop", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (!triggered)
         {
-            MX_WorkshopCorpseDisposal disposal = FindAnyObjectByType<MX_WorkshopCorpseDisposal>();
-            if (disposal != null)
-            {
-                disposal.StartCorpseDisposal();
-                triggered = true;
-            }
+            triggered = TryTriggerStandaloneMechanicOrMilestone(trimmed);
         }
 
-        if (!triggered && skillName.IndexOf("Wholesale", StringComparison.OrdinalIgnoreCase) >= 0)
+        LogEvent("06_Boss_GM", "CastSkill", $"Skill={trimmed},Triggered={triggered}");
+        LogInput($"Cast Skill -> {trimmed} ({(triggered ? "OK" : "NotFound")})");
+        Debug.Log($"<color=magenta>[06_Boss_GM] 施放招式 {trimmed}：{(triggered ? "已觸發" : "未找到對應招式、MX 機制或時間軸節點")}</color>");
+    }
+
+    private bool TryTriggerStandaloneMechanicOrMilestone(string skillName)
+    {
+        switch (skillName.ToLowerInvariant())
         {
-            MX_WholesaleCorpse wholesale = FindAnyObjectByType<MX_WholesaleCorpse>();
-            if (wholesale != null)
-            {
-                wholesale.StartWholesaleSettlement();
-                triggered = true;
-            }
+            case "mx_overcharge":
+            case "overcharge":
+                MX_Overcharge overcharge = FindAnyObjectByType<MX_Overcharge>();
+                if (overcharge != null)
+                {
+                    overcharge.StartOverchargeSequence();
+                    return true;
+                }
+                break;
+
+            case "mx_duck":
+            case "duck":
+                MX_Duck duck = FindAnyObjectByType<MX_Duck>();
+                if (duck != null)
+                {
+                    duck.StartDuckGame();
+                    return true;
+                }
+                break;
+
+            case "mx_duck2":
+            case "duck2":
+                MX_Duck2 duck2 = FindAnyObjectByType<MX_Duck2>();
+                if (duck2 != null)
+                {
+                    duck2.StartDuck2();
+                    return true;
+                }
+                break;
+
+            case "mx_material":
+            case "mx_becomematerial":
+            case "becomematerial":
+                MX_BecomeMaterial material = FindAnyObjectByType<MX_BecomeMaterial>();
+                if (material != null)
+                {
+                    material.StartBecomeMaterial();
+                    return true;
+                }
+                break;
+
+            case "mx_wholesale":
+            case "mx_wholesalecorpse":
+            case "wholesalecorpse":
+                MX_WholesaleCorpse wholesale = FindAnyObjectByType<MX_WholesaleCorpse>();
+                if (wholesale != null)
+                {
+                    wholesale.StartWholesaleSettlement();
+                    return true;
+                }
+                break;
+
+            case "mx_workshop":
+            case "workshop":
+                BossController bossRef = ResolveBossController();
+                if (bossRef != null)
+                {
+                    return bossRef.GM_CastSkillByName("MX_Workshop");
+                }
+                break;
+
+            case "mx_disposal":
+            case "mx_workshopcorpsedisposal":
+            case "workshopcorpsedisposal":
+            case "corpsedisposal":
+                MX_WorkshopCorpseDisposal disposal = FindAnyObjectByType<MX_WorkshopCorpseDisposal>();
+                if (disposal != null)
+                {
+                    disposal.StartCorpseDisposal();
+                    return true;
+                }
+                break;
         }
 
-        if (!triggered && skillName.IndexOf("Duck2", StringComparison.OrdinalIgnoreCase) >= 0)
+        BossBerserkTimeline timeline = FindAnyObjectByType<BossBerserkTimeline>();
+        if (timeline != null && Enum.TryParse<BossBerserkTimeline.BerserkMilestone>(skillName, true, out var milestone) && milestone != BossBerserkTimeline.BerserkMilestone.None)
         {
-            MX_Duck2 duck2 = FindAnyObjectByType<MX_Duck2>();
-            if (duck2 != null)
+            if (!timeline.IsBerserkActive)
             {
-                duck2.StartDuck2();
-                triggered = true;
+                timeline.StartBerserkTimeline();
             }
+            timeline.JumpToMilestone(milestone);
+            return true;
         }
 
-        LogEvent("06_Boss_GM", "CastSkill", $"Skill={skillName},Triggered={triggered}");
-        LogInput($"Cast Skill -> {skillName} ({(triggered ? "OK" : "Fallback/NotFound")})");
-        Debug.Log($"<color=magenta>[06_Boss_GM] 施放招式 {skillName}：{(triggered ? "已觸發" : "未找到對應方法或機制")}</color>");
+        return false;
     }
 
     public OC_Bag GM_SpawnCorpseBagAtCursor()
@@ -1243,6 +1340,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     private void DrawGmWindow(int windowId)
     {
+        if (timelineLabelStyle == null)
+        {
+            timelineLabelStyle = new GUIStyle(GUI.skin.label) { wordWrap = true };
+        }
+
         gmMainScrollPos = GUILayout.BeginScrollView(gmMainScrollPos);
         GUILayout.BeginVertical();
 
@@ -1298,7 +1400,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             GUILayout.EndHorizontal();
         }
 
-        GUILayout.Label($"時間軸狀態：{gmTimelineSummaryCache}");
+        GUILayout.Label($"時間軸狀態：{gmTimelineSummaryCache}", timelineLabelStyle);
 
         GUILayout.Space(6f);
 
@@ -1557,9 +1659,9 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public MinionController GM_SpawnMinionAtCursor() => null;
     public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise) { }
     public void LogBossPhaseChanged(string fromPhase, string toPhase, float hp, float maxHp, string triggerReason) { }
-    public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2) { }
+    public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2, string fromSkill = "", string toSkill = "", string skippedSkills = "") { }
     public void LogBossAngrySkill(string skillName, string phase, bool interruptedByBreakdown, string detail = "") { }
-    public void LogHybridMechanicResult(string mechanicName, string outcome, float value = 0f, string detail = "") { }
+    public void LogHybridMechanicResult(string mechanicName, string outcome, float value = 0f, string detail = "", bool? overchargeInterrupted = null, string firstBrokenDuckLane = "") { }
     public void LogMinionDied(string minionName, string cause = "", string detail = "") { }
     public void LogCorpseBagEnded(string bagId, string endReason, int remainingBags = -1, float damageDealt = 0f) { }
     public void LogDeathHook(string phaseOrAction, string targetName = "", bool hit = false, float damage = 0f, string detail = "") { }

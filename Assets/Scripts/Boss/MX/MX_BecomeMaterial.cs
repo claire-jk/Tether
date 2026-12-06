@@ -19,6 +19,7 @@ namespace Tether.Boss
         [SerializeField] private float hookRange = 20f;
         [SerializeField] private float hookPullSpeed = 15f;
         [SerializeField] private float hookStopDistance = 1.5f;
+        [SerializeField] private float maxHookPullDuration = 1.2f;
         [SerializeField] private LayerMask hookCollisionMask = ~0;
 
         [Header("2.5 / 5.5 / 8.5 秒三把下半場圓鋸設定（近側 → 反側 → 順側）")]
@@ -94,6 +95,7 @@ namespace Tether.Boss
             }
 
             StopPullVelocity();
+            ReleaseHookControl();
             hookedRb = null;
             hookedTarget = null;
 
@@ -130,12 +132,24 @@ namespace Tether.Boss
 
             LaunchHookToward(aimDir);
 
-            // 若命中目標，物理拉扯至 Boss 前方 stopDistance（不可穿牆）
+            // 若命中目標，沿 X 軸拉扯至 Boss 前方 stopDistance（維持當前 Y 高度），並設上限防卡死
+            float pullTimer = 0f;
             while (!hookFinished)
             {
                 if (hookHitTarget && hookedTarget != null)
                 {
+                    pullTimer += Time.deltaTime;
                     StepHookPullFixedLike();
+
+                    if (!hookFinished && pullTimer >= maxHookPullDuration)
+                    {
+                        StopPullVelocity();
+                        ReleaseHookControl();
+                        pulledTargetPos = hookedRb != null ? hookedRb.position : (Vector2)hookedTarget.transform.position;
+                        hasPulledTargetPos = true;
+                        hookFinished = true;
+                        Debug.Log($"<color=yellow>[MX_Material] 達最大拉扯時間 {maxHookPullDuration:F1}s，強制結束拉扯並釋放控制</color>");
+                    }
                 }
                 elapsed += Time.deltaTime;
                 yield return null;
@@ -222,18 +236,21 @@ namespace Tether.Boss
             if (target == null || HookShot.IsNoraInAttackMode(target))
             {
                 hookFinished = true;
+                Debug.Log("<color=yellow>[MX_Material] 勾爪命中無效或目標處於攻擊模式，拉扯階段結束</color>");
                 return;
             }
 
             hookedTarget = target;
             hookedRb = target.GetComponent<Rigidbody2D>() ?? target.GetComponentInParent<Rigidbody2D>();
             hookHitTarget = true;
+            Debug.Log($"<color=cyan>[MX_Material] 勾爪命中 {target.name}，開始拉扯</color>");
         }
 
         private void HandleHookMiss()
         {
             activeHook = null;
             hookFinished = true;
+            Debug.Log("<color=yellow>[MX_Material] 勾爪未命中，拉扯階段結束</color>");
         }
 
         private void StepHookPullFixedLike()
@@ -241,23 +258,29 @@ namespace Tether.Boss
             if (hookedTarget == null || !hookedTarget.activeInHierarchy)
             {
                 StopPullVelocity();
+                ReleaseHookControl();
                 hookFinished = true;
+                Debug.Log("<color=yellow>[MX_Material] 拉扯目標失效，拉扯階段結束</color>");
                 return;
             }
 
             Vector2 origin = bossTransform != null ? (Vector2)bossTransform.position : (Vector2)transform.position;
             Vector2 currentPos = hookedRb != null ? hookedRb.position : (Vector2)hookedTarget.transform.position;
             float signX = currentPos.x >= origin.x ? -1f : 1f;
-            Vector2 desiredStop = origin + new Vector2(signX * hookStopDistance, 0f);
+
+            // 維持目前 Y 高度，僅沿 X 軸拉近至 Boss 前方 hookStopDistance，避免把玩家拖向半空目標點
+            Vector2 desiredStop = new Vector2(origin.x + signX * hookStopDistance, currentPos.y);
 
             Vector2 toStop = desiredStop - currentPos;
             float dist = toStop.magnitude;
             if (dist <= 0.08f)
             {
                 StopPullVelocity();
+                ReleaseHookControl();
                 pulledTargetPos = currentPos;
                 hasPulledTargetPos = true;
                 hookFinished = true;
+                Debug.Log($"<color=green>[MX_Material] 勾爪拉扯結束！停在位置 {currentPos}</color>");
                 return;
             }
 
@@ -276,6 +299,22 @@ namespace Tether.Boss
 
             pulledTargetPos = nextPos;
             hasPulledTargetPos = true;
+        }
+
+        private void ReleaseHookControl()
+        {
+            if (hookedRb != null && hookedRb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                hookedRb.linearVelocity = new Vector2(0f, hookedRb.linearVelocity.y);
+            }
+
+            PlayerController player = hookedTarget != null
+                ? (hookedTarget.GetComponent<PlayerController>() ?? hookedTarget.GetComponentInParent<PlayerController>())
+                : null;
+            if (player != null && !player.enabled)
+            {
+                player.enabled = true;
+            }
         }
 
         private void StopPullVelocity()
@@ -331,7 +370,12 @@ namespace Tether.Boss
             if (sawComp != null)
             {
                 sawComp.Initialize(sweepDir, OC_Saw.SawLaneBand.LowerLane_0_to_3, lowerSawY);
-                sawComp.Initialize(sweepDir, OC_Saw.SawLaneBand.LowerLane_0_to_3, bossTransform != null ? bossTransform.gameObject : gameObject);
+                sawComp.Initialize(
+                    sweepDir,
+                    OC_Saw.SawLaneBand.LowerLane_0_to_3,
+                    bossTransform != null ? bossTransform.gameObject : gameObject,
+                    sawMoveSpeed
+                );
             }
 
             OnMaterialSawSpawned?.Invoke(side, spawnPos);

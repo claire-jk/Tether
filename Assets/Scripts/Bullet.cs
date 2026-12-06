@@ -533,6 +533,15 @@ public class Bullet : MonoBehaviour
     {
         if (hasTriggeredPursuit || target == null) return;
         if (PartnerController.IsUntargetableCandidate(target)) return;
+        BossController hitBoss = target.GetComponent<BossController>() ?? target.GetComponentInParent<BossController>();
+        if (hitBoss != null && PartnerController.IsHalfAirBoss(hitBoss))
+        {
+            if (triggerPursuitOnFinalHit || (isFunctionalBullet && functionalType == FunctionalBulletType.Pursuit))
+            {
+                Debug.Log($"<color=yellow>[B1-06] 最後一發／追擊彈命中半空老卡爾（{hitBoss.name}），不觸發追擊</color>");
+            }
+            return;
+        }
         if (partnerRef != null && partnerRef.IsRecalledOrRecalling) return;
         if (ownerShooting != null && !ownerShooting.gameObject.activeInHierarchy) return;
 

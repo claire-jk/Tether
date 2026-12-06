@@ -31,6 +31,7 @@ namespace Tether.Boss
 
         private bool isCharging = false;
         private bool isWeakPointBroken = false;
+        private bool hasLoggedOverchargeResult = false;
         private float chargeTimer = 0f;
         private Coroutine chargeCoroutine;
         private readonly List<GameObject> spawnedMinions = new List<GameObject>();
@@ -69,6 +70,7 @@ namespace Tether.Boss
             StopSequence();
             isCharging = true;
             isWeakPointBroken = false;
+            hasLoggedOverchargeResult = false;
             chargeTimer = 0f;
 
             SpawnMinionsOnBothSides();
@@ -81,6 +83,7 @@ namespace Tether.Boss
 
         public void StopSequence()
         {
+            bool wasCharging = isCharging;
             if (chargeCoroutine != null)
             {
                 StopCoroutine(chargeCoroutine);
@@ -88,6 +91,25 @@ namespace Tether.Boss
             }
             isCharging = false;
             SetWeakPointActive(false);
+
+            if (wasCharging && !hasLoggedOverchargeResult)
+            {
+                RecordOverchargeResult("Stopped", interrupted: isWeakPointBroken, damageDealt: 0f);
+            }
+        }
+
+        private void RecordOverchargeResult(string outcome, bool interrupted, float damageDealt)
+        {
+            if (hasLoggedOverchargeResult) return;
+            hasLoggedOverchargeResult = true;
+
+            DevToolsGMAndCsvLogger.Instance?.LogHybridMechanicResult(
+                mechanicName: "MX_Overcharge",
+                outcome: outcome,
+                value: damageDealt,
+                detail: $"ChargeElapsed={chargeTimer:F2}s,Duration={chargeDuration:F1}s",
+                overchargeInterrupted: interrupted
+            );
         }
 
         private void SpawnMinionsOnBothSides()
@@ -151,6 +173,7 @@ namespace Tether.Boss
             }
 
             SetWeakPointActive(false);
+            RecordOverchargeResult("InterruptedByPartnerBall", interrupted: true, damageDealt: 0f);
             OnWeakPointInterrupted?.Invoke();
             Debug.Log($"<color=green>[MX_Overcharge] 弱點被夥伴球擊破！中斷蓄力並進入 {stunDuration:F1} 秒僵直。</color>");
 
@@ -214,6 +237,7 @@ namespace Tether.Boss
             SetWeakPointActive(false);
 
             TriggerShockwaveOnControlledTarget();
+            RecordOverchargeResult("ShockwaveTriggered", interrupted: false, damageDealt: shockwaveDamage);
             OnShockwaveTriggered?.Invoke();
 
             yield return StartCoroutine(PostActionRecoveryRoutine());

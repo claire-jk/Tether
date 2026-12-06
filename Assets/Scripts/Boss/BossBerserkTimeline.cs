@@ -218,6 +218,38 @@ namespace Tether.Boss
             };
         }
 
+        private string GetMilestoneSkillName(BerserkMilestone milestone)
+        {
+            return milestone switch
+            {
+                BerserkMilestone.M1_PlatformRaise => "M1_PlatformRaise",
+                BerserkMilestone.M2_MinionsAndBagsDrop => "M2_MinionsAndBagsDrop",
+                BerserkMilestone.M3_CarlMidAir => "M3_CarlMidAir",
+                BerserkMilestone.M4_TripleSaw => "M4_TripleSaw",
+                BerserkMilestone.M5_PlatformAndObstacle => "M5_PlatformAndObstacle",
+                BerserkMilestone.M6_ArenaEndReentry => "M6_ArenaEndReentry",
+                _ => "None"
+            };
+        }
+
+        private string BuildSkippedMilestonesText(BerserkMilestone fromMilestone, BerserkMilestone toMilestone)
+        {
+            List<string> skipped = new List<string>();
+            int startIdx = Mathf.Max(1, (int)fromMilestone + 1);
+            int endIdx = (int)toMilestone - 1;
+
+            for (int i = startIdx; i <= endIdx; i++)
+            {
+                BerserkMilestone candidate = (BerserkMilestone)i;
+                if (!executedMilestones.Contains(candidate))
+                {
+                    skipped.Add(GetMilestoneSkillName(candidate));
+                }
+            }
+
+            return skipped.Count > 0 ? string.Join("|", skipped) : "None";
+        }
+
         private void SyncTimelineToBaseTime(BerserkMilestone milestone)
         {
             float targetBaseTime = GetMilestoneBaseTime(milestone);
@@ -272,8 +304,25 @@ namespace Tether.Boss
             if (!isBerserkActive || targetMilestone == BerserkMilestone.None) return;
             if (targetMilestone <= currentMilestone) return;
 
+            BerserkMilestone prevMilestone = currentMilestone;
+            string fromSkill = GetMilestoneSkillName(prevMilestone);
+            string toSkill = GetMilestoneSkillName(targetMilestone);
+            string skippedSkills = BuildSkippedMilestonesText(prevMilestone, targetMilestone);
+
             CancelPendingMultiHitSkills();
             SyncTimelineToBaseTime(targetMilestone);
+
+            BossFormType evaluatedForm = bossController != null ? bossController.CurrentForm : BossFormType.Berserk;
+            bool phase2Flag = bossController != null && bossController.IsPhase2;
+            DevToolsGMAndCsvLogger.Instance?.LogBossTimelineAdvanced(
+                milestone: toSkill,
+                elapsedSec: timelineElapsed,
+                evaluatedForm: evaluatedForm,
+                isPhase2: phase2Flag,
+                fromSkill: fromSkill,
+                toSkill: toSkill,
+                skippedSkills: skippedSkills
+            );
 
             if (mainAxisCoroutine != null)
             {
@@ -314,6 +363,21 @@ namespace Tether.Boss
         {
             if (hasTriggeredZeroPostureBreak) return;
             hasTriggeredZeroPostureBreak = true;
+
+            BerserkMilestone prevMilestone = currentMilestone;
+            string fromSkill = GetMilestoneSkillName(prevMilestone);
+            string skippedSkills = BuildSkippedMilestonesText(prevMilestone, BerserkMilestone.M6_ArenaEndReentry);
+            BossFormType evaluatedForm = bossController != null ? bossController.CurrentForm : BossFormType.Berserk;
+            bool phase2Flag = bossController != null && bossController.IsPhase2;
+            DevToolsGMAndCsvLogger.Instance?.LogBossTimelineAdvanced(
+                milestone: "PostureZeroBreak",
+                elapsedSec: timelineElapsed,
+                evaluatedForm: evaluatedForm,
+                isPhase2: phase2Flag,
+                fromSkill: fromSkill,
+                toSkill: "Breakdown",
+                skippedSkills: skippedSkills
+            );
 
             Debug.Log("<color=red>[BossBerserkTimeline] 狂暴中韌性歸 0！直接爆條並跳過剩餘時間軸！</color>");
 

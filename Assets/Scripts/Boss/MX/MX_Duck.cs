@@ -50,9 +50,13 @@ namespace Tether.Boss
         private Coroutine sequenceCoroutine;
         private bool isRunning = false;
         private float remainingFuse = 0f;
+        private int firstBrokenLaneIndex = -1;
+        private int playerBrokenLaneCount = 0;
+        private bool hasLoggedDuckResult = false;
 
         public bool IsRunning => isRunning;
         public float RemainingFuse => remainingFuse;
+        public string FirstBrokenDuckLaneLabel => firstBrokenLaneIndex >= 0 ? $"Lane_{firstBrokenLaneIndex}" : "None";
 
         public event Action OnDuckStarted;
         public event Action<int> OnLaneDetonated;
@@ -66,6 +70,9 @@ namespace Tether.Boss
 
             isRunning = true;
             remainingFuse = sharedFuseDuration;
+            firstBrokenLaneIndex = -1;
+            playerBrokenLaneCount = 0;
+            hasLoggedDuckResult = false;
             BuildLanesAndSpawnHighAirBags();
 
             OnDuckStarted?.Invoke();
@@ -76,6 +83,7 @@ namespace Tether.Boss
 
         public void StopDuckGame()
         {
+            bool wasRunning = isRunning;
             if (sequenceCoroutine != null)
             {
                 StopCoroutine(sequenceCoroutine);
@@ -83,7 +91,25 @@ namespace Tether.Boss
             }
             isRunning = false;
             remainingFuse = 0f;
+            if (wasRunning && !hasLoggedDuckResult)
+            {
+                RecordDuckHybridResult("Stopped");
+            }
             ClearAllSpawned();
+        }
+
+        private void RecordDuckHybridResult(string outcome)
+        {
+            if (hasLoggedDuckResult) return;
+            hasLoggedDuckResult = true;
+
+            DevToolsGMAndCsvLogger.Instance?.LogHybridMechanicResult(
+                mechanicName: GetType().Name,
+                outcome: outcome,
+                value: playerBrokenLaneCount,
+                detail: $"BrokenLanes={playerBrokenLaneCount}/{laneCount}",
+                firstBrokenDuckLane: FirstBrokenDuckLaneLabel
+            );
         }
 
         private void BuildLanesAndSpawnHighAirBags()
@@ -208,6 +234,7 @@ namespace Tether.Boss
             Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動，左右各生成 1 隻小怪！</color>");
             SpawnLowerSawsAndSideMinions();
 
+            RecordDuckHybridResult("Completed");
             isRunning = false;
             remainingFuse = 0f;
             sequenceCoroutine = null;
@@ -219,7 +246,12 @@ namespace Tether.Boss
             if (!isRunning || lane == null || lane.isTriggered || lane.isExploded) return;
 
             lane.isTriggered = true;
-            Debug.Log($"<color=yellow>[MX_Duck] 直條 {lane.laneIndex} 屍袋被打破！閃爍 {breakFlashDuration:F1}s 後炸整條直條！</color>");
+            playerBrokenLaneCount++;
+            if (firstBrokenLaneIndex < 0)
+            {
+                firstBrokenLaneIndex = lane.laneIndex;
+            }
+            Debug.Log($"<color=yellow>[MX_Duck] 直條 {lane.laneIndex} 屍袋被打破（首破直條：{FirstBrokenDuckLaneLabel}）！閃爍 {breakFlashDuration:F1}s 後炸整條直條！</color>");
             StartCoroutine(FlashAndExplodeLaneRoutine(lane, breakFlashDuration));
         }
 

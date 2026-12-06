@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -367,6 +368,7 @@ namespace Tether.Boss
 
             HandleFacing();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (Input.GetKeyDown(KeyCode.Alpha1)) StartSequenceSkill(ButcherState);
             if (Input.GetKeyDown(KeyCode.Alpha2)) StartSequenceSkill(HarvestState);
             if (Input.GetKeyDown(KeyCode.Alpha3) && isPhase2) StartSequenceSkill(BloodSeekState);
@@ -374,6 +376,7 @@ namespace Tether.Boss
             if (Input.GetKeyDown(KeyCode.Alpha5)) StartSequenceSkill(BackhandState);
             if (Input.GetKeyDown(KeyCode.Alpha6)) StartSequenceSkill(HarpoonPullState);
             if (Input.GetKeyDown(KeyCode.Alpha7)) StartOpeningCombo();
+#endif
         }
 
         private void FixedUpdate()
@@ -877,14 +880,94 @@ namespace Tether.Boss
         public string GM_GetTimelineSummary()
         {
             float elapsed = BattleElapsedSec;
+            float berserkElapsed = 0f;
+            string nextMilestone = "None";
+
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
+            {
+                object elapsedObj = GetMemberFloatOrNull(berserkTimeline, new[] { "ElapsedSec", "CurrentTime", "TimelineElapsedSec", "elapsedSec" });
+                if (elapsedObj is float fVal) berserkElapsed = fVal;
+
+                object nextObj = GetMemberStringOrNull(berserkTimeline, new[] { "NextMilestoneName", "NextMilestone", "nextMilestoneName" });
+                if (nextObj is string sVal && !string.IsNullOrWhiteSpace(sVal)) nextMilestone = sVal;
+            }
+
             string calmStatus = calmEndedTriggered
                 ? $"CalmEnded(TimelineStarted={berserkTimelineStarted})"
                 : (calmDurationSec > 0f ? $"CalmRemaining:{Mathf.Max(0f, calmDurationSec - elapsed):F1}s" : "CalmNoDuration");
             string m6Status = m6EndedTriggered ? "M6Ended->Angry" : "M6Pending";
 
             List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
-            string seqSkill = seq.Count > 0 ? seq[Mathf.Clamp(currentSequenceIndex, 0, seq.Count - 1)].ToString() : "None";
-            return $"Started={battleStartedLogged} | Elapsed={elapsed:F2}s | Form={currentForm} | Phase2={isPhase2} | {calmStatus} | {m6Status} | Seq[{currentSequenceIndex}]={seqSkill}";
+            int safeIndex = seq.Count > 0
+                ? Mathf.Clamp(isBreakdownActive ? interruptedNextSequenceIndex : currentSequenceIndex, 0, seq.Count - 1)
+                : 0;
+            string currentSkill = seq.Count > 0 ? seq[safeIndex].ToString() : "None";
+
+            string nextSkill = "None";
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
+            {
+                nextSkill = nextMilestone;
+            }
+            else if (isRunningOpeningCombo)
+            {
+                nextSkill = "OpeningCombo(Charge->Bolt->Backhand)";
+            }
+            else if (seq.Count > 0)
+            {
+                int nextIdx = (safeIndex + 1) % seq.Count;
+                nextSkill = seq[nextIdx].ToString();
+            }
+
+            string thresholds = $"Thresholds[HpLock<={phase1HealthLock:F0},CalmEnd={calmDurationSec:F1}s,Poise={maxPoise:F0},Breakdown={breakdownDurationSec:F1}s]";
+
+            string angryLoopInfo = string.Empty;
+            if (currentForm == BossFormType.Angry)
+            {
+                string loopList = seq.Count > 0 ? string.Join(" -> ", seq) : "None";
+                angryLoopInfo = $" | AngryLoopPos={safeIndex + 1}/{seq.Count} (Idx={safeIndex},Curr={currentSkill}) | Seq=[{loopList}]";
+            }
+
+            return $"Started={battleStartedLogged} | TimelineTime={elapsed:F2}s (BerserkTime={berserkElapsed:F2}s) | Form={currentForm} | Phase2={isPhase2} | NextSkill={nextSkill} | {thresholds} | {calmStatus} | {m6Status}{angryLoopInfo}";
+        }
+
+        private static object GetMemberFloatOrNull(object target, string[] names)
+        {
+            if (target == null) return null;
+            Type t = target.GetType();
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (string n in names)
+            {
+                PropertyInfo p = t.GetProperty(n, flags);
+                if (p != null && (p.PropertyType == typeof(float) || p.PropertyType == typeof(double)))
+                    return Convert.ToSingle(p.GetValue(target));
+                FieldInfo f = t.GetField(n, flags);
+                if (f != null && (f.FieldType == typeof(float) || f.FieldType == typeof(double)))
+                    return Convert.ToSingle(f.GetValue(target));
+            }
+            return null;
+        }
+
+        private static object GetMemberStringOrNull(object target, string[] names)
+        {
+            if (target == null) return null;
+            Type t = target.GetType();
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (string n in names)
+            {
+                PropertyInfo p = t.GetProperty(n, flags);
+                if (p != null)
+                {
+                    object val = p.GetValue(target);
+                    if (val != null) return val.ToString();
+                }
+                FieldInfo f = t.GetField(n, flags);
+                if (f != null)
+                {
+                    object val = f.GetValue(target);
+                    if (val != null) return val.ToString();
+                }
+            }
+            return null;
         }
 
         public bool GM_CastSkillByName(string skillName)
@@ -916,9 +999,26 @@ namespace Tether.Boss
 
             if (trimmed.Equals("BloodSeek", StringComparison.OrdinalIgnoreCase))
             {
+                if (!isPhase2)
+                {
+                    isPhase2 = true;
+                }
                 activeSequenceAttackState = BloodSeekState;
                 TrackSkillStart(BloodSeekState, BossSequenceSkill.BloodSeek.ToString());
                 StateMachine.ChangeState(BloodSeekState);
+                return true;
+            }
+
+            if (TryResolveMxAliasState(trimmed, out BossState mxState, out string mxLabel))
+            {
+                activeSequenceAttackState = mxState;
+                TrackSkillStart(mxState, mxLabel);
+                StateMachine.ChangeState(mxState);
+                return true;
+            }
+
+            if (TryJumpTimelineMilestoneByName(trimmed))
+            {
                 return true;
             }
 
@@ -932,6 +1032,114 @@ namespace Tether.Boss
             }
 
             return false;
+        }
+
+        private bool TryResolveMxAliasState(string name, out BossState targetState, out string label)
+        {
+            targetState = null;
+            label = name;
+
+            switch (name.ToLowerInvariant())
+            {
+                case "mx_overcharge":
+                case "overcharge":
+                    targetState = MXOverchargeState;
+                    label = BossSequenceSkill.MX_Overcharge.ToString();
+                    return targetState != null;
+
+                case "mx_duck":
+                case "duck":
+                    targetState = MXDuckState;
+                    label = BossSequenceSkill.MX_Duck.ToString();
+                    return targetState != null;
+
+                case "mx_duck2":
+                case "duck2":
+                    targetState = MXDuck2State;
+                    label = BossSequenceSkill.MX_Duck2.ToString();
+                    return targetState != null;
+
+                case "mx_material":
+                case "mx_becomematerial":
+                case "becomematerial":
+                    targetState = MXBecomeMaterialState;
+                    label = BossSequenceSkill.MX_Material.ToString();
+                    return targetState != null;
+
+                case "mx_wholesale":
+                case "mx_wholesalecorpse":
+                case "wholesalecorpse":
+                    targetState = MXWholesaleCorpseState;
+                    label = BossSequenceSkill.MX_Wholesale.ToString();
+                    return targetState != null;
+
+                case "mx_workshop":
+                case "workshop":
+                    targetState = MXWorkshopState;
+                    label = BossSequenceSkill.MX_Workshop.ToString();
+                    return targetState != null;
+
+                case "mx_disposal":
+                case "mx_workshopcorpsedisposal":
+                case "workshopcorpsedisposal":
+                case "corpsedisposal":
+                    targetState = MXWorkshopCorpseDisposalState;
+                    label = BossSequenceSkill.MX_Disposal.ToString();
+                    return targetState != null;
+
+                default:
+                    return false;
+            }
+        }
+
+        private bool TryJumpTimelineMilestoneByName(string name)
+        {
+            if (berserkTimeline == null)
+            {
+                berserkTimeline = GetComponent<BossBerserkTimeline>()
+                    ?? GetComponentInChildren<BossBerserkTimeline>()
+                    ?? FindAnyObjectByType<BossBerserkTimeline>();
+            }
+            if (berserkTimeline == null) return false;
+
+            BossBerserkTimeline.BerserkMilestone milestone = BossBerserkTimeline.BerserkMilestone.None;
+            switch (name.ToLowerInvariant())
+            {
+                case "m1":
+                case "m1_platformraise":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M1_PlatformRaise;
+                    break;
+                case "m2":
+                case "m2_minionsandbagsdrop":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M2_MinionsAndBagsDrop;
+                    break;
+                case "m3":
+                case "m3_carlmidair":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M3_CarlMidAir;
+                    break;
+                case "m4":
+                case "m4_triplesaw":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M4_TripleSaw;
+                    break;
+                case "m5":
+                case "m5_platformandobstacle":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M5_PlatformAndObstacle;
+                    break;
+                case "m6":
+                case "m6_arenaendreentry":
+                    milestone = BossBerserkTimeline.BerserkMilestone.M6_ArenaEndReentry;
+                    break;
+                default:
+                    return false;
+            }
+
+            if (!berserkTimeline.IsBerserkActive)
+            {
+                SetForm(BossFormType.Berserk, forceNotify: false);
+                berserkTimeline.StartBerserkTimeline();
+            }
+            berserkTimeline.JumpToMilestone(milestone);
+            return true;
         }
 
         #endregion
@@ -1312,7 +1520,8 @@ namespace Tether.Boss
                 if (hit == null) continue;
                 if (hit.gameObject == gameObject || hit.transform.IsChildOf(transform)) continue;
 
-                Transform targetRoot = hit.attachedRigidbody != null ? hit.attachedRigidbody.transform : hit.transform;
+                Rigidbody2D targetRb = hit.attachedRigidbody ?? hit.GetComponentInParent<Rigidbody2D>();
+                Transform targetRoot = targetRb != null ? targetRb.transform : hit.transform;
                 if (pushedTransforms.Contains(targetRoot)) continue;
                 pushedTransforms.Add(targetRoot);
 
@@ -1321,14 +1530,7 @@ namespace Tether.Boss
                     ? new Vector2(Mathf.Sign(dx), 0f)
                     : Vector2.right;
 
-                if (hit.attachedRigidbody != null)
-                {
-                    hit.attachedRigidbody.position += horizontalDir * pushDistance;
-                }
-                else
-                {
-                    targetRoot.position += (Vector3)(horizontalDir * pushDistance);
-                }
+                PushTargetWithRigidbody(targetRb, targetRoot, horizontalDir * pushDistance);
             }
 
             Transform[] specialTargets = { playerTransform, partnerTransform };
@@ -1343,9 +1545,22 @@ namespace Tether.Boss
                     Vector2 horizontalDir = Mathf.Abs(dx) > 0.0001f
                         ? new Vector2(Mathf.Sign(dx), 0f)
                         : Vector2.right;
-                    t.position += (Vector3)(horizontalDir * pushDistance);
+                    Rigidbody2D targetRb = t.GetComponent<Rigidbody2D>() ?? t.GetComponentInParent<Rigidbody2D>();
+                    PushTargetWithRigidbody(targetRb, t, horizontalDir * pushDistance);
                     pushedTransforms.Add(t);
                 }
+            }
+        }
+
+        private void PushTargetWithRigidbody(Rigidbody2D rb, Transform targetRoot, Vector2 delta)
+        {
+            if (rb != null)
+            {
+                rb.MovePosition(rb.position + delta);
+            }
+            else if (targetRoot != null)
+            {
+                targetRoot.position += (Vector3)delta;
             }
         }
 

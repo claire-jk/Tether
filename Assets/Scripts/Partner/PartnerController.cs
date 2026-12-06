@@ -1725,6 +1725,13 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (hitTarget == null || !IsValidPursuitTargetTransform(hitTarget.transform))
             return;
 
+        BossController hitBoss = hitTarget.GetComponent<BossController>() ?? hitTarget.GetComponentInParent<BossController>();
+        if (hitBoss != null && IsHalfAirBoss(hitBoss))
+        {
+            Debug.Log($"<color=yellow>[B1-06] 目標 {hitBoss.name} 處於半空狀態，取消追擊觸發（Source={source}）</color>");
+            return;
+        }
+
         if (source == PursuitTriggerSource.ParryCounter || IsRecalledOrRecalling)
         {
             string counterDetail = $"Target={hitTarget.name},Source={source},Mode=DirectCounterNoDash";
