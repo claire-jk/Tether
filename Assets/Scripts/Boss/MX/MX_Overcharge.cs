@@ -19,10 +19,10 @@ namespace Tether.Boss
         [SerializeField] private float shockwaveDamage = 35f;       // 全場衝擊波 35 傷害
         [SerializeField] private float weakPointRadius = 1.2f;
 
-        [Header("左右兩端小怪生成設定")]
+        [Header("左右兩端小怪生成設定（固定場地左右端點）")]
         [SerializeField] private GameObject minionPrefab;
-        [SerializeField] private float leftSpawnOffsetX = -8.0f;
-        [SerializeField] private float rightSpawnOffsetX = 8.0f;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float arenaHalfWidth = 8.0f;
         [SerializeField] private float spawnYOffset = 0f;
 
         [Header("弱點視覺表現（選填）")]
@@ -76,7 +76,7 @@ namespace Tether.Boss
             SpawnMinionsOnBothSides();
             SetWeakPointActive(true);
             OnChargeStarted?.Invoke();
-            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
+            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），固定場地左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
 
             chargeCoroutine = StartCoroutine(ChargeRoutine());
         }
@@ -114,9 +114,9 @@ namespace Tether.Boss
 
         private void SpawnMinionsOnBothSides()
         {
-            Vector3 anchor = bossTransform != null ? bossTransform.position : transform.position;
-            Vector3 leftPos = anchor + new Vector3(leftSpawnOffsetX, spawnYOffset, 0f);
-            Vector3 rightPos = anchor + new Vector3(rightSpawnOffsetX, spawnYOffset, 0f);
+            float halfW = Mathf.Abs(arenaHalfWidth);
+            Vector3 leftPos = new Vector3(arenaCenterX - halfW, spawnYOffset, 0f);
+            Vector3 rightPos = new Vector3(arenaCenterX + halfW, spawnYOffset, 0f);
 
             SpawnSingleMinion("MX_Overcharge_Minion_Left", leftPos);
             SpawnSingleMinion("MX_Overcharge_Minion_Right", rightPos);
@@ -334,6 +334,13 @@ namespace Tether.Boss
             Vector3 center = weakPointTransform != null ? weakPointTransform.position : transform.position;
             Gizmos.color = isCharging ? Color.red : Color.yellow;
             Gizmos.DrawWireSphere(center, weakPointRadius);
+
+            float halfW = Mathf.Abs(arenaHalfWidth);
+            Vector3 leftPos = new Vector3(arenaCenterX - halfW, spawnYOffset, 0f);
+            Vector3 rightPos = new Vector3(arenaCenterX + halfW, spawnYOffset, 0f);
+            Gizmos.color = new Color(1f, 0.45f, 0.2f, 0.9f);
+            Gizmos.DrawWireSphere(leftPos, 0.45f);
+            Gizmos.DrawWireSphere(rightPos, 0.45f);
         }
     }
 }

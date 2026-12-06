@@ -102,6 +102,12 @@ namespace Tether.Boss
                 case HarpoonPhase.HookFlying:
                     if (activeHook == null)
                     {
+                        DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                            phaseOrAction: "HookFlying_HookMissing",
+                            targetName: string.Empty,
+                            hit: false,
+                            detail: "Source=BossHarpoonPullState,Reason=HookDestroyedWhileFlying"
+                        );
                         EnterMissRecovery();
                     }
                     break;
@@ -139,6 +145,12 @@ namespace Tether.Boss
 
             if (hookedTarget == null || !hookedTarget.activeInHierarchy)
             {
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "PullingTarget_LostTarget",
+                    targetName: hookedTarget != null ? hookedTarget.name : string.Empty,
+                    hit: false,
+                    detail: "Source=BossHarpoonPullState,Reason=TargetNullOrInactiveDuringPull"
+                );
                 EnterMissRecovery();
                 return;
             }
@@ -265,6 +277,13 @@ namespace Tether.Boss
             activeHook = null;
             if (target == null || HookShot.IsNoraInAttackMode(target))
             {
+                string reason = target == null ? "NullTarget" : "NoraInAttackMode";
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "HookHitRejected",
+                    targetName: target != null ? target.name : string.Empty,
+                    hit: false,
+                    detail: $"Source=BossHarpoonPullState,Reason={reason}"
+                );
                 EnterMissRecovery();
                 return;
             }
@@ -280,6 +299,13 @@ namespace Tether.Boss
             }
             cachedSwitchManager?.SetHarpoonLock(true);
 
+            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                phaseOrAction: "HookPullStarted",
+                targetName: target.name,
+                hit: true,
+                detail: $"Source=BossHarpoonPullState,HitPos=({hitPoint.x:F2},{hitPoint.y:F2}),PullSpeed={pullSpeed:F1}"
+            );
+
             Debug.Log($"<color=purple>[Boss][死亡之勾] 命中 {target.name}，開始物理拉扯（{pullSpeed} unit/s，停在前方 {stopDistanceInFront} unit）</color>");
         }
 
@@ -288,6 +314,12 @@ namespace Tether.Boss
             activeHook = null;
             if (phase == HarpoonPhase.HookFlying)
             {
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "HookMissOrBlocked",
+                    targetName: string.Empty,
+                    hit: false,
+                    detail: "Source=BossHarpoonPullState,Reason=HookMissOrBlockedCallback"
+                );
                 EnterMissRecovery();
             }
         }
@@ -373,9 +405,24 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "SlashAndStun_Hit",
+                    targetName: targetRoot.name,
+                    hit: true,
+                    damage: slashDamage,
+                    detail: $"Source=BossHarpoonPullState,Stun={stunDuration:F2}"
+                );
                 Debug.Log($"<color=red>[Boss][死亡之勾斬擊] 命中 {targetRoot.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
-                break;
+                return;
             }
+
+            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                phaseOrAction: "SlashAndStun_Missed",
+                targetName: hookedTarget != null ? hookedTarget.name : string.Empty,
+                hit: false,
+                damage: 0f,
+                detail: $"Source=BossHarpoonPullState,Reason=NoTargetInSlashRadius({slashHitRadius:F2})"
+            );
         }
 
         private void CompleteState()

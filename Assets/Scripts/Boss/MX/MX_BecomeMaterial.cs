@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using UnityEditor.Search;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -138,7 +137,6 @@ namespace Tether.Boss
 
         private IEnumerator BecomeMaterialTimelineRoutine()
         {
-            // 0.0 秒：瞄準 0.8 秒（最後 0.2 秒鎖定方向），隨後發射勾爪
             float elapsed = 0f;
             Vector2 aimDir = ResolveAimDirection();
             lockedAimDir = aimDir;
@@ -171,7 +169,6 @@ namespace Tether.Boss
 
             LaunchHookToward(lockedAimDir);
 
-            // 若命中目標，沿 X 軸拉扯至 Boss 前方 stopDistance（維持當前 Y 高度，防穿牆），並設上限防卡死
             float pullTimer = 0f;
             while (!hookFinished)
             {
@@ -190,14 +187,19 @@ namespace Tether.Boss
                         slashHitPosition = endPos;
                         hasPulledTargetPos = true;
                         hookFinished = true;
-                        Debug.Log($"<color=yellow>[MX_Material] 達最大拉扯時間 {maxHookPullDuration:F1}s，強制結束拉扯並釋放控制</color>");
+
+                        DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                            phaseOrAction: "HookPullTimeout",
+                            targetName: hookedTarget != null ? hookedTarget.name : string.Empty,
+                            hit: true,
+                            detail: $"Source=MX_BecomeMaterial,Reason=MaxPullDurationReached({maxHookPullDuration:F2})"
+                        );
                     }
                 }
                 elapsed += Time.deltaTime;
                 yield return null;
             }
 
-            // 命中並拉扯完成後，依序執行斬擊（20 傷害）＋暈眩（0.8 秒）
             if (hookHitTarget && hookedTarget != null)
             {
                 ExecuteSlashAndStun();
@@ -217,10 +219,8 @@ namespace Tether.Boss
                 hookedTarget = null;
             }
 
-            // 以拉到的位置（若未勾中則以當前目標位置）作為方位基準
             RefreshDirectionContextFromPulledOrCurrentTarget();
 
-            // 2.5s：第一把下半場圓鋸（近側）
             if (elapsed < saw1SpawnTime)
             {
                 yield return new WaitForSeconds(saw1SpawnTime - elapsed);
@@ -228,7 +228,6 @@ namespace Tether.Boss
             }
             SpawnLowerSawForSide(RelativeSide.Near, 1);
 
-            // 5.5s：第二把下半場圓鋸（反側）
             if (elapsed < saw2SpawnTime)
             {
                 yield return new WaitForSeconds(saw2SpawnTime - elapsed);
@@ -236,7 +235,6 @@ namespace Tether.Boss
             }
             SpawnLowerSawForSide(RelativeSide.Opposite, 2);
 
-            // 8.5s：第三把下半場圓鋸（順側）
             if (elapsed < saw3SpawnTime)
             {
                 yield return new WaitForSeconds(saw3SpawnTime - elapsed);
@@ -298,9 +296,15 @@ namespace Tether.Boss
             activeHook = null;
             if (target == null || HookShot.IsNoraInAttackMode(target))
             {
+                string reason = target == null ? "NullTarget" : "NoraInAttackMode";
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "HookHitRejected",
+                    targetName: target != null ? target.name : string.Empty,
+                    hit: false,
+                    detail: $"Source=MX_BecomeMaterial,Reason={reason}"
+                );
                 cachedSwitchManager?.SetHarpoonLock(false);
                 hookFinished = true;
-                Debug.Log("<color=yellow>[MX_Material] 勾爪命中無效或目標處於攻擊模式，拉扯階段結束</color>");
                 return;
             }
 
@@ -314,7 +318,12 @@ namespace Tether.Boss
             }
             cachedSwitchManager?.SetHarpoonLock(true);
 
-            Debug.Log($"<color=cyan>[MX_Material] 勾爪命中 {target.name}，鎖定 E 切換並開始拉扯</color>");
+            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                phaseOrAction: "HookPullStarted",
+                targetName: target.name,
+                hit: true,
+                detail: $"Source=MX_BecomeMaterial,HitPos=({hitPoint.x:F2},{hitPoint.y:F2}),PullSpeed={hookPullSpeed:F1}"
+            );
         }
 
         private void HandleHookMiss()
@@ -322,18 +331,29 @@ namespace Tether.Boss
             activeHook = null;
             cachedSwitchManager?.SetHarpoonLock(false);
             hookFinished = true;
-            Debug.Log("<color=yellow>[MX_Material] 勾爪未命中，拉扯階段結束</color>");
+
+            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                phaseOrAction: "HookMissOrBlocked",
+                targetName: string.Empty,
+                hit: false,
+                detail: "Source=MX_BecomeMaterial,Reason=HookMissOrBlockedCallback"
+            );
         }
 
         private void StepHookPullFixedLike()
         {
             if (hookedTarget == null || !hookedTarget.activeInHierarchy)
             {
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "PullingTarget_LostTarget",
+                    targetName: hookedTarget != null ? hookedTarget.name : string.Empty,
+                    hit: false,
+                    detail: "Source=MX_BecomeMaterial,Reason=TargetNullOrInactiveDuringPull"
+                );
                 StopPullVelocity();
                 ReleaseHookControl();
                 cachedSwitchManager?.SetHarpoonLock(false);
                 hookFinished = true;
-                Debug.Log("<color=yellow>[MX_Material] 拉扯目標失效，拉扯階段結束</color>");
                 return;
             }
 
@@ -341,9 +361,7 @@ namespace Tether.Boss
             Vector2 currentPos = hookedRb != null ? hookedRb.position : (Vector2)hookedTarget.transform.position;
             float signX = currentPos.x >= origin.x ? -1f : 1f;
 
-            // 維持目前 Y 高度，僅沿 X 軸拉近至 Boss 前方 hookStopDistance，避免把玩家拖向半空目標點
             Vector2 desiredStop = new Vector2(origin.x + signX * hookStopDistance, currentPos.y);
-
             Vector2 toStop = desiredStop - currentPos;
             float dist = toStop.magnitude;
             if (dist <= 0.08f)
@@ -354,7 +372,6 @@ namespace Tether.Boss
                 slashHitPosition = currentPos;
                 hasPulledTargetPos = true;
                 hookFinished = true;
-                Debug.Log($"<color=green>[MX_Material] 勾爪拉扯結束！停在位置 {currentPos}</color>");
                 return;
             }
 
@@ -370,12 +387,10 @@ namespace Tether.Boss
                 slashHitPosition = currentPos;
                 hasPulledTargetPos = true;
                 hookFinished = true;
-                Debug.Log($"<color=green>[MX_Material] 勾爪拉扯遇牆停止！停在位置 {currentPos}</color>");
                 return;
             }
 
             Vector2 nextPos = currentPos + stepDir * allowedStep;
-
             if (hookedRb != null)
             {
                 hookedRb.MovePosition(nextPos);
@@ -458,8 +473,14 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "SlashAndStun_Hit",
+                    targetName: targetRoot.name,
+                    hit: true,
+                    damage: slashDamage,
+                    detail: $"Source=MX_BecomeMaterial,Stun={stunDuration:F2}"
+                );
                 hitApplied = true;
-                Debug.Log($"<color=red>[MX_Material][死亡之勾斬擊] 命中 {targetRoot.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
                 break;
             }
 
@@ -477,7 +498,23 @@ namespace Tether.Boss
                     hitPosition: hookedTarget.transform.position
                 );
                 CombatHitUtility.SendHit(hookedTarget, fallbackHit);
-                Debug.Log($"<color=red>[MX_Material][死亡之勾斬擊] 直接命中被勾目標 {hookedTarget.name}，造成 {slashDamage} 傷害並暈眩 {stunDuration:F1}s</color>");
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "SlashAndStun_FallbackHit",
+                    targetName: hookedTarget.name,
+                    hit: true,
+                    damage: slashDamage,
+                    detail: $"Source=MX_BecomeMaterial,Stun={stunDuration:F2}"
+                );
+            }
+            else if (!hitApplied)
+            {
+                DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                    phaseOrAction: "SlashAndStun_Missed",
+                    targetName: string.Empty,
+                    hit: false,
+                    damage: 0f,
+                    detail: $"Source=MX_BecomeMaterial,Reason=NoTargetInSlashRadius({slashHitRadius:F2})"
+                );
             }
         }
 
@@ -509,24 +546,24 @@ namespace Tether.Boss
         {
             if (directionResolver == null) return;
 
-            Vector3 origin = bossTransform != null ? bossTransform.position : transform.position;
             Transform activePlayer = FindActivePlayerTransform();
             Vector3 referencePos = hasPulledTargetPos
                 ? pulledTargetPos
-                : (activePlayer != null ? activePlayer.position : origin);
+                : (activePlayer != null ? activePlayer.position : transform.position);
 
-            float dx = referencePos.x - origin.x;
-            float sideSign = Mathf.Abs(dx) > 0.001f ? Mathf.Sign(dx) : 1f;
+            float centerX = directionResolver.ArenaCenterX;
+            float dxFromCenter = referencePos.x - centerX;
+            float sideSign = Mathf.Abs(dxFromCenter) > 0.001f ? Mathf.Sign(dxFromCenter) : 1f;
 
             WarningDirectionContext ctx = new WarningDirectionContext
             {
-                warningOrigin = origin,
+                warningOrigin = new Vector3(centerX, transform.position.y, transform.position.z),
                 playerPosAtWarning = referencePos,
                 sideSign = sideSign,
                 primarySide = RelativeSide.Near,
                 secondarySide = RelativeSide.SameSide
             };
-            directionResolver.CaptureWarningContext(origin, activePlayer);
+            directionResolver.CaptureWarningContext(ctx.warningOrigin, activePlayer);
             directionResolver.OverrideContext(ctx);
         }
 
@@ -534,12 +571,18 @@ namespace Tether.Boss
         {
             if (sawPrefab == null) return;
 
-            Vector3 targetPos = directionResolver != null
-                ? directionResolver.GetPositionForSide(side, yPos: lowerSawY)
-                : new Vector3(transform.position.x, lowerSawY, transform.position.z);
+            float centerX = directionResolver != null ? directionResolver.ArenaCenterX : 0f;
+            float startX;
+            if (directionResolver != null)
+            {
+                startX = directionResolver.GetPositionForSide(side, yPos: lowerSawY).x;
+            }
+            else
+            {
+                startX = side == RelativeSide.Near ? rightArenaEdgeX : leftArenaEdgeX;
+            }
 
-            bool spawnFromLeft = targetPos.x <= (bossTransform != null ? bossTransform.position.x : transform.position.x);
-            float startX = spawnFromLeft ? leftArenaEdgeX : rightArenaEdgeX;
+            bool spawnFromLeft = startX <= centerX;
             Vector2 sweepDir = spawnFromLeft ? Vector2.right : Vector2.left;
 
             Vector3 spawnPos = new Vector3(startX, lowerSawY, transform.position.z);
@@ -559,7 +602,6 @@ namespace Tether.Boss
             }
 
             OnMaterialSawSpawned?.Invoke(side, spawnPos);
-            Debug.Log($"<color=orange>[MX_Material] 第 {index} 把下半場圓鋸生成（方位：{side}，起點 X={startX:F1}，方向：{sweepDir}，速度={sawMoveSpeed}）</color>");
         }
 
         private static Transform FindActivePlayerTransform()

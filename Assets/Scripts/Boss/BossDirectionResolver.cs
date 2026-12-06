@@ -22,16 +22,22 @@ namespace Tether.Boss
 
     public class BossDirectionResolver : MonoBehaviour
     {
-        [Header("基準參考（留空自動尋找）")]
+        [Header("場地與基準參考（優先以場地中心／左右牆判定）")]
         [SerializeField] private Transform bossTransform;
         [SerializeField] private Transform playerTransform;
         [SerializeField] private Transform arenaCenterTransform;
+        [SerializeField] private Transform leftWallTransform;
+        [SerializeField] private Transform rightWallTransform;
+        [SerializeField] private float defaultArenaHalfWidth = 10f;
 
         private WarningDirectionContext cachedWarningContext;
         private bool hasCachedWarning;
 
         public WarningDirectionContext CachedWarningContext => cachedWarningContext;
         public bool HasCachedWarning => hasCachedWarning;
+        public float ArenaCenterX => ResolveArenaCenterX();
+        public float LeftWallX => ResolveLeftWallX();
+        public float RightWallX => ResolveRightWallX();
 
         private void Awake()
         {
@@ -47,6 +53,38 @@ namespace Tether.Boss
             }
         }
 
+        public float ResolveLeftWallX()
+        {
+            if (leftWallTransform != null) return leftWallTransform.position.x;
+            if (arenaCenterTransform != null) return arenaCenterTransform.position.x - Mathf.Abs(defaultArenaHalfWidth);
+            return -Mathf.Abs(defaultArenaHalfWidth);
+        }
+
+        public float ResolveRightWallX()
+        {
+            if (rightWallTransform != null) return rightWallTransform.position.x;
+            if (arenaCenterTransform != null) return arenaCenterTransform.position.x + Mathf.Abs(defaultArenaHalfWidth);
+            return Mathf.Abs(defaultArenaHalfWidth);
+        }
+
+        public float ResolveArenaCenterX()
+        {
+            if (arenaCenterTransform != null) return arenaCenterTransform.position.x;
+            if (leftWallTransform != null && rightWallTransform != null)
+            {
+                return (leftWallTransform.position.x + rightWallTransform.position.x) * 0.5f;
+            }
+            if (leftWallTransform != null)
+            {
+                return leftWallTransform.position.x + Mathf.Abs(defaultArenaHalfWidth);
+            }
+            if (rightWallTransform != null)
+            {
+                return rightWallTransform.position.x - Mathf.Abs(defaultArenaHalfWidth);
+            }
+            return 0f;
+        }
+
         public void OverrideContext(WarningDirectionContext context)
         {
             cachedWarningContext = context;
@@ -57,10 +95,23 @@ namespace Tether.Boss
         {
             Transform activePlayer = overridePlayer != null ? overridePlayer : (playerTransform != null ? playerTransform : FindPlayerTransform());
             Vector3 playerPos = activePlayer != null ? activePlayer.position : Vector3.zero;
-            Vector3 origin = customOrigin ?? (bossTransform != null ? bossTransform.position : (arenaCenterTransform != null ? arenaCenterTransform.position : transform.position));
 
-            float dx = playerPos.x - origin.x;
-            float sideSign = Mathf.Abs(dx) > 0.001f ? Mathf.Sign(dx) : 1f;
+            float centerX = ResolveArenaCenterX();
+            float baseY = arenaCenterTransform != null
+                ? arenaCenterTransform.position.y
+                : (customOrigin.HasValue ? customOrigin.Value.y : transform.position.y);
+            float baseZ = arenaCenterTransform != null
+                ? arenaCenterTransform.position.z
+                : (customOrigin.HasValue ? customOrigin.Value.z : transform.position.z);
+
+            Vector3 origin = customOrigin ?? new Vector3(centerX, baseY, baseZ);
+            if (!customOrigin.HasValue)
+            {
+                origin.x = centerX;
+            }
+
+            float dxFromCenter = playerPos.x - centerX;
+            float sideSign = Mathf.Abs(dxFromCenter) > 0.001f ? Mathf.Sign(dxFromCenter) : 1f;
 
             cachedWarningContext = new WarningDirectionContext
             {
@@ -78,23 +129,24 @@ namespace Tether.Boss
         {
             WarningDirectionContext ctx = contextOverride ?? (hasCachedWarning ? cachedWarningContext : CaptureWarningContext());
 
-            float distToPlayerAtWarning = Mathf.Abs(targetWorldPos.x - ctx.playerPosAtWarning.x);
-            float distOriginToPlayer = Mathf.Abs(ctx.warningOrigin.x - ctx.playerPosAtWarning.x);
+            float distToPlayer = Mathf.Abs(targetWorldPos.x - ctx.playerPosAtWarning.x);
+            float distToOppositeWall = Mathf.Abs(targetWorldPos.x - (ctx.sideSign > 0f ? ResolveLeftWallX() : ResolveRightWallX()));
+            float distToNearWall = Mathf.Abs(targetWorldPos.x - (ctx.sideSign > 0f ? ResolveRightWallX() : ResolveLeftWallX()));
 
-            float targetDeltaFromOrigin = targetWorldPos.x - ctx.warningOrigin.x;
-            bool sameDirectionAsPlayer = Mathf.Sign(targetDeltaFromOrigin) * ctx.sideSign >= 0f;
+            float targetDeltaFromCenter = targetWorldPos.x - ResolveArenaCenterX();
+            bool sameSideAsPlayer = Mathf.Sign(targetDeltaFromCenter) * ctx.sideSign >= 0f;
 
-            if (sameDirectionAsPlayer && distToPlayerAtWarning <= Mathf.Max(distOriginToPlayer, 1.5f))
+            if (sameSideAsPlayer && distToNearWall <= distToOppositeWall)
             {
                 return RelativeSide.Near;
             }
 
-            if (!sameDirectionAsPlayer)
+            if (!sameSideAsPlayer)
             {
                 return RelativeSide.Opposite;
             }
 
-            if (distToPlayerAtWarning > distOriginToPlayer + 1.5f)
+            if (distToPlayer > distToNearWall + 1.5f)
             {
                 return RelativeSide.Far;
             }
@@ -105,15 +157,18 @@ namespace Tether.Boss
         public Vector3 GetPositionForSide(RelativeSide side, float nearOffset = 2.5f, float farOffset = 7.0f, float sideOffset = 4.0f, float yPos = 0f, WarningDirectionContext? contextOverride = null)
         {
             WarningDirectionContext ctx = contextOverride ?? (hasCachedWarning ? cachedWarningContext : CaptureWarningContext());
-            float sign = ctx.sideSign;
+            float sign = ctx.sideSign; // +1 代表操控角色偏右，-1 代表操控角色偏左
+            float centerX = ResolveArenaCenterX();
+            float nearWallX = sign > 0f ? ResolveRightWallX() : ResolveLeftWallX();
+            float farWallX = sign > 0f ? ResolveLeftWallX() : ResolveRightWallX();
 
             float x = side switch
             {
-                RelativeSide.Near => ctx.playerPosAtWarning.x - sign * nearOffset,
-                RelativeSide.Far => ctx.warningOrigin.x - sign * farOffset,
-                RelativeSide.SameSide => ctx.warningOrigin.x + sign * sideOffset,
-                RelativeSide.Opposite => ctx.warningOrigin.x - sign * sideOffset,
-                _ => ctx.warningOrigin.x
+                RelativeSide.Near => Mathf.Clamp(ctx.playerPosAtWarning.x + sign * nearOffset, ResolveLeftWallX(), ResolveRightWallX()),
+                RelativeSide.Far => farWallX,
+                RelativeSide.SameSide => nearWallX,
+                RelativeSide.Opposite => farWallX,
+                _ => centerX
             };
 
             return new Vector3(x, yPos, ctx.warningOrigin.z);

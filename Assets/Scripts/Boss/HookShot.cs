@@ -88,7 +88,8 @@ namespace Tether.Boss
                     float stopDist = Mathf.Max(0f, hits[i].distance);
                     transform.position = currentPos + direction * stopDist;
                     traveledDistance += stopDist;
-                    FinishAsMiss($"HitObstacle:{col.gameObject.name}");
+                    string blockerDesc = DescribeBlocker(col);
+                    FinishAsMiss($"BlockedBy:{blockerDesc}");
                     return;
                 }
 
@@ -100,6 +101,12 @@ namespace Tether.Boss
                     if (IsNoraInAttackMode(targetRoot))
                     {
                         // 攻擊模式的諾拉不會被勾中
+                        DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                            phaseOrAction: "HookShot_BlockedByNoraAttackMode",
+                            targetName: targetRoot.name,
+                            hit: false,
+                            detail: $"Source=HookShot,Reason=NoraInAttackMode,Dist={Mathf.Max(0f, hits[i].distance):F2}"
+                        );
                         continue;
                     }
 
@@ -111,6 +118,14 @@ namespace Tether.Boss
                     transform.position = currentPos + direction * hitDist;
                     traveledDistance += hitDist;
                     finished = true;
+
+                    DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                        phaseOrAction: "HookShot_Hit",
+                        targetName: targetRoot.name,
+                        hit: true,
+                        detail: $"Source=HookShot,Dist={traveledDistance:F2},HitPos=({hitPoint.x:F2},{hitPoint.y:F2})"
+                    );
+
                     onHitTarget?.Invoke(targetRoot, hitPoint);
                     Destroy(gameObject);
                     return;
@@ -124,6 +139,25 @@ namespace Tether.Boss
             {
                 FinishAsMiss("MaxRangeReached");
             }
+        }
+
+        private static string DescribeBlocker(Collider2D col)
+        {
+            if (col == null) return "UnknownCollider";
+
+            OC_Bag bag = col.GetComponent<OC_Bag>() ?? col.GetComponentInParent<OC_Bag>();
+            if (bag != null && bag.IsAlive)
+            {
+                return $"CorpseBag:{bag.name}";
+            }
+
+            DestructibleProp prop = col.GetComponent<DestructibleProp>() ?? col.GetComponentInParent<DestructibleProp>();
+            if (prop != null)
+            {
+                return $"DestructibleProp:{prop.name}";
+            }
+
+            return $"{col.gameObject.name}(Tag={col.gameObject.tag},Layer={LayerMask.LayerToName(col.gameObject.layer)})";
         }
 
         private bool IsIgnoredCollider(Collider2D col)
@@ -218,6 +252,14 @@ namespace Tether.Boss
         {
             if (finished) return;
             finished = true;
+
+            DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
+                phaseOrAction: "HookShot_MissOrBlocked",
+                targetName: string.Empty,
+                hit: false,
+                detail: $"Source=HookShot,Reason={reason},Traveled={traveledDistance:F2}/{maxRange:F2}"
+            );
+
             onMissOrBlocked?.Invoke();
             Destroy(gameObject);
         }

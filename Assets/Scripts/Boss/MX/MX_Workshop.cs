@@ -74,7 +74,7 @@ namespace Tether.Boss
 
             RetreatBossToFarSide();
             OnWorkshopStarted?.Invoke();
-            Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉啟動！老卡爾退至遠側，所有物件自遠側生成。</color>");
+            Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉啟動！以場地遠側為基準退位與生成。</color>");
 
             workshopCoroutine = StartCoroutine(WorkshopTimelineRoutine());
         }
@@ -102,24 +102,16 @@ namespace Tether.Boss
         {
             if (bossTransform == null) return;
 
-            Vector3 farPos = directionResolver != null
-                ? directionResolver.GetPositionForSide(RelativeSide.Far, farOffset: farRetreatOffset, yPos: bossTransform.position.y)
-                : (bossTransform.position + Vector3.right * farRetreatOffset);
-
-            bossTransform.position = new Vector3(farPos.x, bossTransform.position.y, bossTransform.position.z);
+            float targetX = ResolveFarSpawnX();
+            bossTransform.position = new Vector3(targetX, bossTransform.position.y, bossTransform.position.z);
         }
 
         private float ResolveFarSpawnX()
         {
-            if (directionResolver != null && directionResolver.HasCachedWarning)
+            if (directionResolver != null)
             {
                 Vector3 farSidePos = directionResolver.GetPositionForSide(RelativeSide.Far, farOffset: farRetreatOffset);
                 return farSidePos.x;
-            }
-
-            if (bossTransform != null)
-            {
-                return bossTransform.position.x;
             }
 
             return farSpawnX;
@@ -127,9 +119,7 @@ namespace Tether.Boss
 
         private Vector2 ResolveSweepDirectionFromX(float spawnX)
         {
-            float centerX = directionResolver != null && directionResolver.HasCachedWarning
-                ? directionResolver.CachedWarningContext.warningOrigin.x
-                : 0f;
+            float centerX = directionResolver != null ? directionResolver.ArenaCenterX : 0f;
             return spawnX >= centerX ? Vector2.left : Vector2.right;
         }
 

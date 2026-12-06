@@ -218,6 +218,7 @@ namespace Tether.Boss
         {
             if (!IsAlive || isTransitionInvulnerable) return;
             SetAttackableByPlayerAndPartner(true);
+            SnapBossToGroundIfNeeded();
             LogBossBattleStart();
             if (!isBreakdownActive)
             {
@@ -225,7 +226,7 @@ namespace Tether.Boss
             }
             else
             {
-                SetForm(BossFormType.Breakdown, forceNotify: true);
+                SetForm(BossFormType.Breakdown, forceNotify: true, reason: "StaggerZeroPoise");
             }
         }
 
@@ -325,7 +326,7 @@ namespace Tether.Boss
         private void Start()
         {
             StateMachine.Initialize(IdleState);
-            SetForm(BossFormType.Calm, forceNotify: true);
+            SetForm(BossFormType.Calm, forceNotify: true, reason: "BattleInit");
 
             if (healthBar != null)
             {
@@ -867,19 +868,70 @@ namespace Tether.Boss
 
         public void GM_JumpToForm(BossFormType targetForm)
         {
+            GM_JumpToForm(targetForm, targetPhase: null);
+        }
+
+        public void GM_JumpToForm(BossFormType targetForm, int? targetPhase)
+        {
             if (!IsAlive) return;
             LogBossBattleStart();
             SetAttackableByPlayerAndPartner(true);
 
+            bool previousPhase2 = isPhase2;
+            bool phaseExplicitlySet = targetPhase.HasValue && (targetPhase.Value == 1 || targetPhase.Value == 2);
+
+            if (phaseExplicitlySet)
+            {
+                isPhase2 = targetPhase.Value == 2;
+                pendingPhaseTransition = false;
+                isTransitionInvulnerable = false;
+
+                if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
+                {
+                    berserkTimeline.StopBerserkTimeline(snapBossToArenaEnd: false);
+                }
+
+                if (isPhase2)
+                {
+                    m6EndedTriggered = true;
+                    pendingBerserkAfterAttack = false;
+                }
+                else
+                {
+                    berserkTimelineStarted = false;
+                }
+            }
+
             if (targetForm == BossFormType.Breakdown)
             {
+                currentPoise = 0f;
+                OnPoiseChanged?.Invoke(currentPoise, maxPoise);
+
                 if (!isBreakdownActive)
                 {
                     EnterBreakdownState();
                 }
                 else
                 {
-                    SetForm(BossFormType.Breakdown, forceNotify: true);
+                    SnapBossToGroundIfNeeded();
+                    SetForm(
+                        BossFormType.Breakdown,
+                        forceNotify: true,
+                        reason: $"GM_JumpToForm_Breakdown_P{(isPhase2 ? 2 : 1)}",
+                        allowPhase2Override: !phaseExplicitlySet
+                    );
+                }
+
+                if (previousPhase2 != isPhase2)
+                {
+                    OnPhaseChanged?.Invoke(isPhase2);
+                    DevToolsGMAndCsvLogger.Instance?.LogBossPhaseChanged(
+                        previousPhase2 ? "Phase2" : "Phase1",
+                        isPhase2 ? "Phase2" : "Phase1",
+                        currentHealth,
+                        maxHealth,
+                        "GM_JumpToForm_Breakdown"
+                    );
                 }
                 return;
             }
@@ -903,36 +955,83 @@ namespace Tether.Boss
                 }
             }
 
+            BossFormType resolvedForm = targetForm;
+
             if (targetForm == BossFormType.Angry)
             {
                 m6EndedTriggered = true;
             }
             else if (targetForm == BossFormType.Berserk)
             {
-                isPhase2 = false;
-                pendingPhaseTransition = false;
-                calmEndedTriggered = true;
-                waitingAngryNextSkill = false;
-                angrySkillCooldownTimer = 0f;
-                TryStartBerserkTimelineIfReady();
+                if (isPhase2)
+                {
+                    if (phaseExplicitlySet)
+                    {
+                        isPhase2 = false;
+                    }
+                    else
+                    {
+                        resolvedForm = BossFormType.Angry;
+                    }
+                }
+
+                if (!isPhase2)
+                {
+                    pendingPhaseTransition = false;
+                    calmEndedTriggered = true;
+                    waitingAngryNextSkill = false;
+                    angrySkillCooldownTimer = 0f;
+                    TryStartBerserkTimelineIfReady();
+                }
             }
             else if (targetForm == BossFormType.Calm)
             {
-                isPhase2 = false;
-                pendingPhaseTransition = false;
-                calmEndedTriggered = false;
-                m6EndedTriggered = false;
-                berserkTimelineStarted = false;
-                waitingAngryNextSkill = false;
-                angrySkillCooldownTimer = 0f;
-                if (battleStartTime >= 0f)
+                if (isPhase2)
                 {
-                    battleStartTime = Time.time;
+                    if (phaseExplicitlySet)
+                    {
+                        isPhase2 = false;
+                    }
+                    else
+                    {
+                        resolvedForm = BossFormType.Angry;
+                    }
+                }
+
+                if (!isPhase2)
+                {
+                    pendingPhaseTransition = false;
+                    calmEndedTriggered = false;
+                    m6EndedTriggered = false;
+                    berserkTimelineStarted = false;
+                    waitingAngryNextSkill = false;
+                    angrySkillCooldownTimer = 0f;
+                    if (battleStartTime >= 0f)
+                    {
+                        battleStartTime = Time.time;
+                    }
                 }
             }
 
             pendingBerserkAfterAttack = false;
-            SetForm(targetForm, forceNotify: true);
+            SetForm(
+                resolvedForm,
+                forceNotify: true,
+                reason: $"GM_JumpToForm_{resolvedForm}_P{(isPhase2 ? 2 : 1)}",
+                allowPhase2Override: !phaseExplicitlySet
+            );
+
+            if (previousPhase2 != isPhase2)
+            {
+                OnPhaseChanged?.Invoke(isPhase2);
+                DevToolsGMAndCsvLogger.Instance?.LogBossPhaseChanged(
+                    previousPhase2 ? "Phase2" : "Phase1",
+                    isPhase2 ? "Phase2" : "Phase1",
+                    currentHealth,
+                    maxHealth,
+                    $"GM_JumpToForm_{resolvedForm}"
+                );
+            }
         }
 
         public void GM_SetPoise(float poiseValue)
@@ -1228,7 +1327,7 @@ namespace Tether.Boss
 
             if (!berserkTimeline.IsBerserkActive)
             {
-                SetForm(BossFormType.Berserk, forceNotify: false);
+                SetForm(BossFormType.Berserk, forceNotify: false, reason: $"JumpToMilestone_{milestone}");
                 berserkTimeline.StartBerserkTimeline();
             }
             berserkTimeline.JumpToMilestone(milestone);
@@ -1248,7 +1347,7 @@ namespace Tether.Boss
 
             if (!isBreakdownActive && currentForm != BossFormType.Breakdown)
             {
-                SetForm(BossFormType.Angry, forceNotify: false);
+                SetForm(BossFormType.Angry, forceNotify: false, reason: "M6Ended");
             }
         }
 
@@ -1287,7 +1386,7 @@ namespace Tether.Boss
                 RefreshPoiseUI();
             }
 
-            SetForm(BossFormType.Angry, forceNotify: true);
+            SetForm(BossFormType.Angry, forceNotify: true, reason: "Phase2TransitionCompleted");
             OnPhaseChanged?.Invoke(true);
             DevToolsGMAndCsvLogger.Instance?.LogBossPhaseChanged("Phase1", "Phase2", currentHealth, maxHealth, "TransitionCompleted");
             DevToolsGMAndCsvLogger.Instance?.LogEvent("06_Boss", "Phase2Entered", $"Hp={currentHealth}/{maxHealth},Poise={currentPoise}/{maxPoise},ElapsedSec={BattleElapsedSec:F2}");
@@ -1356,7 +1455,7 @@ namespace Tether.Boss
 
             pendingBerserkAfterAttack = false;
             berserkTimelineStarted = true;
-            SetForm(BossFormType.Berserk, forceNotify: false);
+            SetForm(BossFormType.Berserk, forceNotify: false, reason: "CalmTimeout");
 
             if (berserkTimeline != null)
             {
@@ -1382,7 +1481,7 @@ namespace Tether.Boss
 
             if (isPhase2)
             {
-                SetForm(BossFormType.Angry, forceNotify: true);
+                SetForm(BossFormType.Angry, forceNotify: true, reason: "BerserkEnded_Phase2");
                 return;
             }
 
@@ -1391,7 +1490,7 @@ namespace Tether.Boss
 
             if (!isBreakdownActive && currentForm != BossFormType.Breakdown)
             {
-                SetForm(BossFormType.Angry, forceNotify: true);
+                SetForm(BossFormType.Angry, forceNotify: true, reason: "M6Ended");
             }
 
             if (!pendingPhaseTransition && !isTransitionInvulnerable && StateMachine.CurrentState != PhaseTransitionState && StateMachine.CurrentState != BreakdownState)
@@ -1489,13 +1588,16 @@ namespace Tether.Boss
             pendingBerserkAfterAttack = false;
             if (targetForm != currentForm)
             {
-                SetForm(targetForm, forceNotify: false);
+                string reason = targetForm == BossFormType.Berserk
+                    ? "CalmTimeout"
+                    : (targetForm == BossFormType.Angry ? "M6Ended" : "TimelineSync");
+                SetForm(targetForm, forceNotify: false, reason: reason);
             }
         }
 
-        private void SetForm(BossFormType nextForm, bool forceNotify)
+        private void SetForm(BossFormType nextForm, bool forceNotify, string reason = "", bool allowPhase2Override = true)
         {
-            if (isPhase2 && (nextForm == BossFormType.Calm || nextForm == BossFormType.Berserk))
+            if (allowPhase2Override && isPhase2 && (nextForm == BossFormType.Calm || nextForm == BossFormType.Berserk))
             {
                 nextForm = BossFormType.Angry;
             }
@@ -1506,7 +1608,8 @@ namespace Tether.Boss
             currentForm = nextForm;
             if (prevForm != nextForm)
             {
-                Debug.Log($"<color=cyan>[Boss 型態狀態機] {prevForm} -> {currentForm}（Phase2={isPhase2}，戰鬥經過時間：{BattleElapsedSec:F1}s）</color>");
+                string reasonText = string.IsNullOrWhiteSpace(reason) ? "Unspecified" : reason;
+                Debug.Log($"<color=cyan>[Boss 型態狀態機] {prevForm} -> {currentForm}（Reason={reasonText}，Phase2={isPhase2}，戰鬥經過時間：{BattleElapsedSec:F1}s）</color>");
                 DevToolsGMAndCsvLogger.Instance?.LogBossFormChanged(
                     prevForm,
                     currentForm,
@@ -1514,11 +1617,34 @@ namespace Tether.Boss
                     currentHealth,
                     maxHealth,
                     currentPoise,
-                    maxPoise
+                    maxPoise,
+                    reasonText
                 );
             }
 
             OnFormChanged?.Invoke(prevForm, currentForm);
+        }
+
+        private void SnapBossToGroundIfNeeded()
+        {
+            if (berserkTimeline != null && (berserkTimeline.IsBerserkActive || berserkTimeline.IsHalfAir))
+            {
+                berserkTimeline.SnapBossToGround(preserveCurrentX: true);
+                return;
+            }
+
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb != null && Mathf.Approximately(rb.gravityScale, 0f))
+            {
+                rb.gravityScale = 1f;
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
+            }
+
+            float groundY = berserkTimeline != null ? berserkTimeline.GroundReferenceY : 0f;
+            if (transform.position.y > groundY + 0.01f)
+            {
+                transform.position = new Vector3(transform.position.x, groundY, transform.position.z);
+            }
         }
 
         private void EnterBreakdownState()
@@ -1526,6 +1652,7 @@ namespace Tether.Boss
             if (isBreakdownActive) return;
 
             SetAttackableByPlayerAndPartner(true);
+            SnapBossToGroundIfNeeded();
 
             if (StateMachine.CurrentState != null && StateMachine.CurrentState != BreakdownState)
             {
@@ -1565,7 +1692,7 @@ namespace Tether.Boss
             isFacingLocked = false;
             isBreakdownActive = true;
 
-            SetForm(BossFormType.Breakdown, forceNotify: true);
+            SetForm(BossFormType.Breakdown, forceNotify: true, reason: "PoiseZeroBreak");
             OnPoiseBroken?.Invoke();
 
             currentPoise = 0f;
@@ -1585,6 +1712,7 @@ namespace Tether.Boss
             isCompletingBreakdown = true;
 
             SetAttackableByPlayerAndPartner(true);
+            SnapBossToGroundIfNeeded();
             isBreakdownActive = false;
             isFacingLocked = false;
             currentSequenceIndex = interruptedNextSequenceIndex;
@@ -1601,7 +1729,7 @@ namespace Tether.Boss
             ApplyShockwavePushOnly(radius, pushDistance);
 
             BossFormType nextForm = EvaluateTimelineForm();
-            SetForm(nextForm, forceNotify: true);
+            SetForm(nextForm, forceNotify: true, reason: "BreakdownEnded");
 
             Debug.Log($"<color=yellow>[Boss 爆條結束] 起身震退（半徑 {radius:F1}、推 {pushDistance:F1}、不傷害），韌性補滿，回到行動狀態！</color>");
 

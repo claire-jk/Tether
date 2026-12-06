@@ -8,6 +8,13 @@ using Tether.Boss;
 using Tether.Player;
 using UnityEngine;
 
+public enum BossGmTargetPhase
+{
+    Auto = 0,
+    Phase1 = 1,
+    Phase2 = 2
+}
+
 public class DevToolsGMAndCsvLogger : MonoBehaviour
 {
     public static DevToolsGMAndCsvLogger Instance { get; private set; }
@@ -106,12 +113,14 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private RemembranceConfig gmParryRemembrance;
 
     private int gmSelectedSkillIndex = 0;
+    private BossGmTargetPhase gmSelectedJumpPhase = BossGmTargetPhase.Auto;
     private string gmTimelineSummaryCache = "尚未查詢時間軸";
     private GUIStyle timelineLabelStyle;
 
-    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise)
+    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise, string reason = "")
     {
-        LogEvent("06_Boss", "FormChanged", $"From={fromForm},To={toForm},IsPhase2={isPhase2},Hp={hp:F0}/{maxHp:F0},Poise={poise:F0}/{maxPoise:F0}");
+        string reasonPart = string.IsNullOrWhiteSpace(reason) ? string.Empty : $",Reason={reason}";
+        LogEvent("06_Boss", "FormChanged", $"From={fromForm},To={toForm},IsPhase2={isPhase2},Hp={hp:F0}/{maxHp:F0},Poise={poise:F0}/{maxPoise:F0}{reasonPart}");
     }
 
     public void LogBossPhaseChanged(string fromPhase, string toPhase, float hp, float maxHp, string triggerReason)
@@ -185,6 +194,11 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
 
     public void GM_JumpToBossForm(BossFormType targetForm)
     {
+        GM_JumpToBossForm(targetForm, BossGmTargetPhase.Auto);
+    }
+
+    public void GM_JumpToBossForm(BossFormType targetForm, BossGmTargetPhase targetPhase)
+    {
         BossController boss = ResolveBossController();
         if (boss == null)
         {
@@ -192,9 +206,16 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             return;
         }
 
-        boss.GM_JumpToForm(targetForm);
-        LogEvent("06_Boss_GM", "JumpToForm", $"TargetForm={targetForm}");
-        LogInput($"Boss Form -> {targetForm}");
+        int? numericPhase = targetPhase switch
+        {
+            BossGmTargetPhase.Phase1 => 1,
+            BossGmTargetPhase.Phase2 => 2,
+            _ => null
+        };
+
+        boss.GM_JumpToForm(targetForm, numericPhase);
+        LogEvent("06_Boss_GM", "JumpToForm", $"TargetPhase={targetPhase},TargetForm={targetForm},ActualPhase2={boss.IsPhase2},ActualForm={boss.CurrentForm}");
+        LogInput($"Boss Phase/Form -> {targetPhase} / {targetForm} (Now P{(boss.IsPhase2 ? 2 : 1)}:{boss.CurrentForm})");
     }
 
     public void GM_SetBossPoise(float poiseValue)
@@ -1351,10 +1372,17 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         // 06 Boss 專用 GM 指令
         GUILayout.Label("06 Boss 專用 GM 指令");
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("型態:Calm")) GM_JumpToBossForm(BossFormType.Calm);
-        if (GUILayout.Button("型態:Berserk")) GM_JumpToBossForm(BossFormType.Berserk);
-        if (GUILayout.Button("型態:Angry")) GM_JumpToBossForm(BossFormType.Angry);
-        if (GUILayout.Button("型態:Breakdown")) GM_JumpToBossForm(BossFormType.Breakdown);
+        GUILayout.Label($"跳轉階段:{gmSelectedJumpPhase}", GUILayout.Width(115f));
+        if (GUILayout.Button("Auto")) gmSelectedJumpPhase = BossGmTargetPhase.Auto;
+        if (GUILayout.Button("P1")) gmSelectedJumpPhase = BossGmTargetPhase.Phase1;
+        if (GUILayout.Button("P2")) gmSelectedJumpPhase = BossGmTargetPhase.Phase2;
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("型態:Calm")) GM_JumpToBossForm(BossFormType.Calm, gmSelectedJumpPhase);
+        if (GUILayout.Button("型態:Berserk")) GM_JumpToBossForm(BossFormType.Berserk, gmSelectedJumpPhase);
+        if (GUILayout.Button("型態:Angry")) GM_JumpToBossForm(BossFormType.Angry, gmSelectedJumpPhase);
+        if (GUILayout.Button("型態:Breakdown")) GM_JumpToBossForm(BossFormType.Breakdown, gmSelectedJumpPhase);
         GUILayout.EndHorizontal();
 
         GUILayout.BeginHorizontal();
@@ -1650,6 +1678,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public void LogEvent(string category, string eventName, string detail) { }
     public string ExportCsvLog() => string.Empty;
     public void GM_JumpToBossForm(BossFormType targetForm) { }
+    public void GM_JumpToBossForm(BossFormType targetForm, BossGmTargetPhase targetPhase) { }
     public void GM_SetBossPoise(float poiseValue) { }
     public void GM_SetBossHp(float hpValue) { }
     public void GM_TriggerM6Ended() { }
@@ -1657,7 +1686,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     public void GM_CastBossSkill(string skillName) { }
     public OC_Bag GM_SpawnCorpseBagAtCursor() => null;
     public MinionController GM_SpawnMinionAtCursor() => null;
-    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise) { }
+    public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise, string reason = "") { }
     public void LogBossPhaseChanged(string fromPhase, string toPhase, float hp, float maxHp, string triggerReason) { }
     public void LogBossTimelineAdvanced(string milestone, float elapsedSec, BossFormType evaluatedForm, bool isPhase2, string fromSkill = "", string toSkill = "", string skippedSkills = "") { }
     public void LogBossAngrySkill(string skillName, string phase, bool interruptedByBreakdown, string detail = "") { }

@@ -75,7 +75,6 @@ namespace Tether.Boss
                 directionResolver.CaptureWarningContext();
             }
 
-            Debug.Log("<color=magenta>[MX_WorkshopCorpseDisposal] 工坊屍體處理啟動！0.0s 下半鋸(5,遠) -> 1.5s 上半鋸(15,反) -> 5.0s/7.5s 障礙物(6,反/順) -> 11.0s 下半鋸(15,新遠)</color>");
             disposeCoroutine = StartCoroutine(DisposalTimelineRoutine());
         }
 
@@ -113,51 +112,25 @@ namespace Tether.Boss
                 if (!s0Done && elapsed >= lowerSaw1Time)
                 {
                     s0Done = true;
-                    SpawnSawAtSide(
-                        side: RelativeSide.Far,
-                        band: OC_Saw.SawLaneBand.LowerLane_0_to_3,
-                        yPos: lowerSawY,
-                        speed: lowerSaw1Speed,
-                        owner: owner,
-                        label: "LowerSaw_0.0s"
-                    );
+                    SpawnSawAtSide(RelativeSide.Far, OC_Saw.SawLaneBand.LowerLane_0_to_3, lowerSawY, lowerSaw1Speed, owner, "LowerSaw_0.0s");
                 }
 
                 if (!s1Done && elapsed >= upperSawTime)
                 {
                     s1Done = true;
-                    SpawnSawAtSide(
-                        side: RelativeSide.Opposite,
-                        band: OC_Saw.SawLaneBand.UpperLane_2_5_to_10,
-                        yPos: upperSawY,
-                        speed: upperSawSpeed,
-                        owner: owner,
-                        label: "UpperSaw_1.5s"
-                    );
+                    SpawnSawAtSide(RelativeSide.Opposite, OC_Saw.SawLaneBand.UpperLane_2_5_to_10, upperSawY, upperSawSpeed, owner, "UpperSaw_1.5s");
                 }
 
                 if (!d1Done && elapsed >= debris1Time)
                 {
                     d1Done = true;
-                    SpawnDebrisAtSide(
-                        side: RelativeSide.Opposite,
-                        yPos: debrisY,
-                        speed: debrisSpeed,
-                        owner: owner,
-                        label: "Debris_5.0s"
-                    );
+                    SpawnDebrisAtSide(RelativeSide.Opposite, debrisY, debrisSpeed, owner, "Debris_5.0s");
                 }
 
                 if (!d2Done && elapsed >= debris2Time)
                 {
                     d2Done = true;
-                    SpawnDebrisAtSide(
-                        side: RelativeSide.SameSide,
-                        yPos: debrisY,
-                        speed: debrisSpeed,
-                        owner: owner,
-                        label: "Debris_7.5s"
-                    );
+                    SpawnDebrisAtSide(RelativeSide.SameSide, debrisY, debrisSpeed, owner, "Debris_7.5s");
                 }
 
                 if (!s2Done && elapsed >= lowerSaw2Time)
@@ -168,14 +141,7 @@ namespace Tether.Boss
                         directionResolver.CaptureWarningContext();
                     }
 
-                    SpawnSawAtSide(
-                        side: RelativeSide.Far,
-                        band: OC_Saw.SawLaneBand.LowerLane_0_to_3,
-                        yPos: lowerSawY,
-                        speed: lowerSaw2Speed,
-                        owner: owner,
-                        label: "LowerSaw_11.0s_NewFar"
-                    );
+                    SpawnSawAtSide(RelativeSide.Far, OC_Saw.SawLaneBand.LowerLane_0_to_3, lowerSawY, lowerSaw2Speed, owner, "LowerSaw_11.0s_NewFar");
                 }
 
                 elapsed += Time.deltaTime;
@@ -213,7 +179,6 @@ namespace Tether.Boss
             }
 
             OnDisposalHazardSpawned?.Invoke(label, side);
-            Debug.Log($"<color=red>[MX_WorkshopCorpseDisposal] 生成 {label}（方位={side}，起點 X={spawnX:F1}，方向={sweepDir}，速度={speed}）</color>");
         }
 
         private void SpawnDebrisAtSide(
@@ -239,7 +204,6 @@ namespace Tether.Boss
             }
 
             OnDisposalHazardSpawned?.Invoke(label, side);
-            Debug.Log($"<color=yellow>[MX_WorkshopCorpseDisposal] 生成 {label}（方位={side}，起點 X={spawnX:F1}，方向={sweepDir}，速度={speed}）</color>");
         }
 
         private float ResolveSideX(RelativeSide side)
@@ -250,15 +214,12 @@ namespace Tether.Boss
                 return pos.x;
             }
 
-            float centerX = bossTransform != null ? bossTransform.position.x : 0f;
-            return side == RelativeSide.SameSide ? centerX + arenaHalfWidth : centerX - arenaHalfWidth;
+            return side == RelativeSide.SameSide ? arenaHalfWidth : -arenaHalfWidth;
         }
 
         private Vector2 ResolveSweepDirectionFromX(float spawnX)
         {
-            float centerX = directionResolver != null && directionResolver.HasCachedWarning
-                ? directionResolver.CachedWarningContext.warningOrigin.x
-                : (bossTransform != null ? bossTransform.position.x : 0f);
+            float centerX = directionResolver != null ? directionResolver.ArenaCenterX : 0f;
             return spawnX >= centerX ? Vector2.left : Vector2.right;
         }
 

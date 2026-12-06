@@ -19,7 +19,7 @@ namespace Tether.Boss
         }
 
         [Header("Shoot the Duck 時序與屍袋參數")]
-        [SerializeField] private float dropDuration = 1.0f;            // 屍袋降下 1 秒（無小怪、無圓鋸）
+        [SerializeField] private float dropDuration = 1.0f;            // 0.0s 屍袋降下 1 秒（同時左右各 1 隻小怪）
         [SerializeField] private float sharedFuseDuration = 8.0f;      // 降下 1 秒後共用引信 8 秒
         [SerializeField] private float breakFlashDuration = 0.5f;      // 被打破後閃爍 0.5 秒
         [SerializeField] private float flashInterval = 0.08f;
@@ -35,7 +35,7 @@ namespace Tether.Boss
         [SerializeField] private float laneExplosionHeight = 20f;      // 直條全高
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
 
-        [Header("9.5 秒兩側下半場圓鋸與左右小怪設定")]
+        [Header("9.5 秒兩側下半場圓鋸與 0.0 秒左右小怪設定")]
         [SerializeField] private GameObject sawPrefab;
         [SerializeField] private float leftSawStartX = -10f;
         [SerializeField] private float rightSawStartX = 10f;
@@ -73,10 +73,13 @@ namespace Tether.Boss
             firstBrokenLaneIndex = -1;
             playerBrokenLaneCount = 0;
             hasLoggedDuckResult = false;
+
+            // 0.0 秒：屍袋降下同時，左右兩端各出現 1 隻小怪
+            SpawnSideMinions();
             BuildLanesAndSpawnHighAirBags();
 
             OnDuckStarted?.Invoke();
-            Debug.Log("<color=cyan>[MX_Duck] 啟動！三條直條各 1 個高空屍袋，先降下 1.0s 再進入 8.0s 共用引信。</color>");
+            Debug.Log("<color=cyan>[MX_Duck] 0.0s 啟動！左右小怪各 1 隻生成，三條直條屍袋降下 1.0s 後進入 8.0s 共用引信，9.5s 兩側圓鋸掃動。</color>");
 
             sequenceCoroutine = StartCoroutine(DuckTimelineRoutine());
         }
@@ -188,7 +191,7 @@ namespace Tether.Boss
 
         private IEnumerator DuckTimelineRoutine()
         {
-            // 0.0s ~ 1.0s：屍袋降下 1 秒（無小怪、無圓鋸）
+            // 0.0s ~ 1.0s：屍袋降下 1 秒（左右小怪已於 0.0s 生成，圓鋸尚未生成）
             float dropTimer = 0f;
             while (dropTimer < dropDuration)
             {
@@ -230,9 +233,9 @@ namespace Tether.Boss
                 yield return new WaitForSeconds(waitToSaw);
             }
 
-            // 9.5s：兩側下半場圓鋸朝中間掃、相撞消失；左右各生成 1 隻小怪
-            Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動，左右各生成 1 隻小怪！</color>");
-            SpawnLowerSawsAndSideMinions();
+            // 9.5s：兩側下半場圓鋸朝中間掃、相撞消失
+            Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動！</color>");
+            SpawnLowerSaws();
 
             RecordDuckHybridResult("Completed");
             isRunning = false;
@@ -377,39 +380,41 @@ namespace Tether.Boss
             Debug.Log($"<color=red>[MX_Duck] 直條 {laneIndex} 爆炸（X={laneCenterX:F2}，寬={laneExplosionWidth:F1}，高={laneExplosionHeight:F1}，傷害={laneExplosionDamage}）！</color>");
         }
 
-        private void SpawnLowerSawsAndSideMinions()
+        private void SpawnSideMinions()
         {
-            if (sawPrefab != null)
-            {
-                Vector3 leftPos = new Vector3(leftSawStartX, lowerSawY, transform.position.z);
-                Vector3 rightPos = new Vector3(rightSawStartX, lowerSawY, transform.position.z);
-
-                GameObject leftSaw = Instantiate(sawPrefab, leftPos, Quaternion.identity);
-                GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);
-                spawnedObjects.Add(leftSaw);
-                spawnedObjects.Add(rightSaw);
-
-                if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
-                {
-                    leftOcSaw.SetCollideWithOtherSaw(true);
-                }
-                if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
-                {
-                    rightOcSaw.SetCollideWithOtherSaw(true);
-                }
-
-                if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
-                {
-                    leftInit.Initialize(Vector2.right, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
-                }
-                if (rightSaw.TryGetComponent<ISawInitializable>(out var rightInit))
-                {
-                    rightInit.Initialize(Vector2.left, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
-                }
-            }
-
             SpawnSideMinion("MX_Duck_Minion_Left", new Vector3(leftMinionX, minionSpawnY, transform.position.z));
             SpawnSideMinion("MX_Duck_Minion_Right", new Vector3(rightMinionX, minionSpawnY, transform.position.z));
+        }
+
+        private void SpawnLowerSaws()
+        {
+            if (sawPrefab == null) return;
+
+            Vector3 leftPos = new Vector3(leftSawStartX, lowerSawY, transform.position.z);
+            Vector3 rightPos = new Vector3(rightSawStartX, lowerSawY, transform.position.z);
+
+            GameObject leftSaw = Instantiate(sawPrefab, leftPos, Quaternion.identity);
+            GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);
+            spawnedObjects.Add(leftSaw);
+            spawnedObjects.Add(rightSaw);
+
+            if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
+            {
+                leftOcSaw.SetCollideWithOtherSaw(true);
+            }
+            if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
+            {
+                rightOcSaw.SetCollideWithOtherSaw(true);
+            }
+
+            if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
+            {
+                leftInit.Initialize(Vector2.right, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
+            }
+            if (rightSaw.TryGetComponent<ISawInitializable>(out var rightInit))
+            {
+                rightInit.Initialize(Vector2.left, OC_Saw.SawLaneBand.LowerLane_0_to_3, gameObject);
+            }
         }
 
         private void SpawnSideMinion(string fallbackName, Vector3 pos)

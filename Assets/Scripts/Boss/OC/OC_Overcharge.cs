@@ -8,7 +8,7 @@ namespace Tether.Boss
         [Header("過載弱點設定（夥伴球可破壞）")]
         [SerializeField] private DestructionSourceFlags allowedBreakSources = DestructionSourceFlags.PartnerBallFlight;
         [SerializeField] private GameObject breakVfxPrefab;
-        [SerializeField] private float breakStaggerPoiseDamage = 25f;
+        [SerializeField] private float breakStaggerPoiseDamage = 0f;
         public UnityEvent onOverchargeBroken;
 
         private bool isBroken = false;
