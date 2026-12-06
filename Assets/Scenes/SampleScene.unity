@@ -1420,6 +1420,8 @@ MonoBehaviour:
   phaseTransitionDuration: 2.5
   playOpeningComboOnBattleStart: 1
   swingTriggerRange: 2
+  angrySkillIntervalSec: 1
+  chaseMoveSpeed: 2
   phase1Sequence: 040000000700000006000000080000000300000009000000
   phase2Sequence: 050000000a000000060000000b000000050000000c000000030000000d000000
   healthBar: {fileID: 1075084151}
@@ -1505,6 +1507,7 @@ MonoBehaviour:
   arenaLeftEndPoint: {fileID: 656551031}
   arenaRightEndPoint: {fileID: 1673416616}
   m6SpawnFromRightEnd: 1
+  m3AttackableDelaySec: 7.5
   bagPrefab: {fileID: 627293371017821010, guid: 4bb9a5f9db0b52548ad73ade107e9346, type: 3}
   bagDropPoints:
   - {fileID: 968430590}
@@ -1528,6 +1531,7 @@ MonoBehaviour:
   sweepDebrisPrefab: {fileID: 6778520977657885775, guid: 6bc7e0aea48fc4f4986ff700fed74f79, type: 3}
   debrisSpawnPointLeft: {fileID: 1616587874}
   debrisSpawnPointRight: {fileID: 919888185}
+  m5ExitDuration: 1
   obstaclePhaseDuration: 4
   m1BaseTime: 0
   m2BaseTime: 1.5
@@ -1537,13 +1541,13 @@ MonoBehaviour:
   m6BaseTime: 26.7
   enablePostureAxis: 1
   postureThresholds:
-  - label: "\u9580\u6ABB 900 -> M3 \u5713\u92F8\u4E09\u9023"
+  - label: "\u9580\u6ABB 900 -> M4 \u5713\u92F8\u4E09\u9023"
     postureThreshold: 900
     targetMilestone: 3
-  - label: "\u9580\u6ABB 750 -> M4 \u969C\u7919\u7269\u6383\u5834"
+  - label: "\u9580\u6ABB 750 -> M5 \u969C\u7919\u7269\u6383\u5834"
     postureThreshold: 750
     targetMilestone: 4
-  - label: "\u9580\u6ABB 600 -> M5 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
+  - label: "\u9580\u6ABB 600 -> M6 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
     postureThreshold: 600
     targetMilestone: 5
 --- !u!114 &235213636
@@ -1561,6 +1565,9 @@ MonoBehaviour:
   bossTransform: {fileID: 235213630}
   playerTransform: {fileID: 1763313303}
   arenaCenterTransform: {fileID: 0}
+  leftWallTransform: {fileID: 0}
+  rightWallTransform: {fileID: 0}
+  defaultArenaHalfWidth: 10
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -9305,8 +9312,8 @@ MonoBehaviour:
   shockwaveDamage: 35
   weakPointRadius: 1.2
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
-  leftSpawnOffsetX: -8
-  rightSpawnOffsetX: 8
+  arenaCenterX: 0
+  arenaHalfWidth: 8
   spawnYOffset: 0
   weakPointVisual: {fileID: 0}
   weakPointRenderer: {fileID: 0}
@@ -9424,12 +9431,17 @@ MonoBehaviour:
   directionResolver: {fileID: 235213636}
   bossTransform: {fileID: 235213630}
   hookAimDuration: 0.6
+  lockRemainingDuration: 0.2
   hookSpeed: 20
   hookWidth: 0.5
   hookRange: 20
   hookPullSpeed: 15
   hookStopDistance: 1.5
   maxHookPullDuration: 1.2
+  slashDamage: 20
+  stunDuration: 0.8
+  slashHitRadius: 2.2
+  wallCheckPadding: 0.25
   hookCollisionMask:
     serializedVersion: 2
     m_Bits: 4294967295

@@ -41,6 +41,32 @@ namespace Tether.Boss
 
     internal static class BossArenaCleanupUtility
     {
+        public static int ClearArenaMinions(string reason = "PhaseTransitionCleanup")
+        {
+            MinionController[] minions = Object.FindObjectsByType<MinionController>();
+            if (minions == null || minions.Length == 0) return 0;
+
+            int clearedCount = 0;
+            for (int i = 0; i < minions.Length; i++)
+            {
+                MinionController minion = minions[i];
+                if (minion == null) continue;
+
+                if (minion.IsAlive)
+                {
+                    minion.KillImmediately(reason);
+                    clearedCount++;
+                }
+                else if (minion.gameObject != null)
+                {
+                    Object.Destroy(minion.gameObject);
+                    clearedCount++;
+                }
+            }
+
+            return clearedCount;
+        }
+
         public static int ClearArenaHazards(BossController boss)
         {
             if (boss == null) return 0;
@@ -281,7 +307,7 @@ namespace Tether.Boss
             finishedNormally = false;
 
             int cleared = BossArenaCleanupUtility.ClearArenaHazards(boss);
-            Debug.Log($"<color=yellow>[Boss 爆條] 跪下 {duration:F1} 秒！已清除 {cleared} 個危險物件（不造成傷害、韌性不累積）</color>");
+            Debug.Log($"<color=yellow>[Boss 爆條] 跪下 {duration:F1} 秒！已清除 {cleared} 個危險物件（不造成傷害、韌性不累積、保留小怪）</color>");
         }
 
         public override void LogicUpdate()
@@ -307,7 +333,7 @@ namespace Tether.Boss
     }
 
     /// <summary>
-    /// 一階段轉二階段轉場狀態：2.5 秒無敵、怒吼、清場
+    /// 一階段轉二階段轉場狀態：2.5 秒無敵、怒吼、清場（含清除小怪）
     /// </summary>
     public class BossPhaseTransitionState : BossState
     {
@@ -364,8 +390,9 @@ namespace Tether.Boss
             if (arenaCleared) return;
             arenaCleared = true;
 
-            int clearedCount = BossArenaCleanupUtility.ClearArenaHazards(boss);
-            Debug.Log($"<color=cyan>[Boss 轉場] 清場完成，共清除 {clearedCount} 個場上投射物／危險物件</color>");
+            int clearedHazards = BossArenaCleanupUtility.ClearArenaHazards(boss);
+            int clearedMinions = BossArenaCleanupUtility.ClearArenaMinions("PhaseTransitionCleanup");
+            Debug.Log($"<color=cyan>[Boss 轉場] 清場完成，共清除 {clearedHazards} 個場上投射物／危險物件與 {clearedMinions} 隻小怪</color>");
         }
     }
 }

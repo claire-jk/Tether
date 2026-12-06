@@ -15,7 +15,7 @@ namespace Tether.Boss
         [Header("過載扣栓槍參數")]
         [SerializeField] private float chargeDuration = 4.0f;       // 蓄力 4 秒
         [SerializeField] private float stunDuration = 3.0f;         // 中斷後僵直 3 秒
-        [SerializeField] private float recoveryDuration = 1.0f;     // 結束後 1 秒後搖
+        [SerializeField] private float recoveryDuration = 1.0f;     // 衝擊波後 1 秒後搖
         [SerializeField] private float shockwaveDamage = 35f;       // 全場衝擊波 35 傷害
         [SerializeField] private float weakPointRadius = 1.2f;
 
@@ -175,9 +175,9 @@ namespace Tether.Boss
             SetWeakPointActive(false);
             RecordOverchargeResult("InterruptedByPartnerBall", interrupted: true, damageDealt: 0f);
             OnWeakPointInterrupted?.Invoke();
-            Debug.Log($"<color=green>[MX_Overcharge] 弱點被夥伴球擊破！中斷蓄力並進入 {stunDuration:F1} 秒僵直。</color>");
+            Debug.Log($"<color=green>[MX_Overcharge] 弱點被夥伴球擊破！中斷蓄力並進入 {stunDuration:F1} 秒僵直（結束後直接完成本招，無後搖）。</color>");
 
-            chargeCoroutine = StartCoroutine(StunAndRecoveryRoutine());
+            chargeCoroutine = StartCoroutine(StunRoutine());
             return true;
         }
 
@@ -246,12 +246,10 @@ namespace Tether.Boss
             OnSequenceFinished?.Invoke();
         }
 
-        private IEnumerator StunAndRecoveryRoutine()
+        private IEnumerator StunRoutine()
         {
             ApplyBossStun(stunDuration);
             yield return new WaitForSeconds(stunDuration);
-
-            yield return StartCoroutine(PostActionRecoveryRoutine());
 
             chargeCoroutine = null;
             OnSequenceFinished?.Invoke();
@@ -262,7 +260,7 @@ namespace Tether.Boss
             float rec = Mathf.Max(0f, recoveryDuration);
             if (rec > 0f)
             {
-                Debug.Log($"<color=yellow>[MX_Overcharge] 進入結束後搖（{rec:F1}s）</color>");
+                Debug.Log($"<color=yellow>[MX_Overcharge] 衝擊波後進入結束後搖（{rec:F1}s）</color>");
                 yield return new WaitForSeconds(rec);
             }
         }
@@ -323,10 +321,6 @@ namespace Tether.Boss
             if (bossController == null) return;
 
             bossController.ApplyStun(duration);
-            if (bossController is IBossStaggerable staggerable)
-            {
-                staggerable.ApplyStagger(duration);
-            }
         }
 
         private void OnDrawGizmosSelected()

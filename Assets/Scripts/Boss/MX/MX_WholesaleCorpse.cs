@@ -5,6 +5,66 @@ using UnityEngine;
 
 namespace Tether.Boss
 {
+    /// <summary>
+    /// 可重用的材料採集步驟執行器：負責完整驅動 BossHarvestState（含 LogicUpdate 與 PhysicsUpdate），
+    /// 避免外部呼叫者只呼叫 LogicUpdate 導致衝刺位移與撞破屍袋失效。
+    /// </summary>
+    public sealed class HarvestStepExecutor
+    {
+        private readonly BossController bossController;
+        private readonly float maxDuration;
+
+        public HarvestStepExecutor(BossController bossController, float maxDuration = 4.0f)
+        {
+            this.bossController = bossController;
+            this.maxDuration = Mathf.Max(0.1f, maxDuration);
+        }
+
+        public IEnumerator ExecuteRoutine()
+        {
+            if (bossController == null || !bossController.IsAlive) yield break;
+
+            BossHarvestState harvest = new BossHarvestState(bossController);
+            bool entered = false;
+
+            try
+            {
+                harvest.Enter();
+                entered = true;
+
+                float elapsed = 0f;
+                while (elapsed < maxDuration && bossController != null && bossController.IsAlive)
+                {
+                    harvest.LogicUpdate();
+
+                    if (bossController.StateMachine == null || bossController.StateMachine.CurrentState != harvest)
+                    {
+                        break;
+                    }
+
+                    yield return new WaitForFixedUpdate();
+
+                    if (bossController == null || !bossController.IsAlive) break;
+                    harvest.PhysicsUpdate();
+
+                    if (bossController.StateMachine == null || bossController.StateMachine.CurrentState != harvest)
+                    {
+                        break;
+                    }
+
+                    elapsed += Time.fixedDeltaTime;
+                }
+            }
+            finally
+            {
+                if (entered)
+                {
+                    harvest.Exit();
+                }
+            }
+        }
+    }
+
     public class MX_WholesaleCorpse : MonoBehaviour
     {
         [Header("核心引用")]
@@ -16,6 +76,7 @@ namespace Tether.Boss
         [SerializeField] private float[] waveDropTimes = { 0f, 6f, 12f }; // 0 / 6 / 12 秒三波
         [SerializeField] private int bagsPerWave = 5;                   // 每波 5 個地面屍袋
         [SerializeField] private float damagePerRemainingBag = 10f;     // 每個剩餘屍袋 10 點全場傷害
+        [SerializeField] private float maxHarvestStepDuration = 4.0f;    // 單次採集流程安全上限
 
         [Header("地面落點與重疊引爆設定")]
         [SerializeField] private Transform[] waveSpawnPoints;
@@ -198,19 +259,8 @@ namespace Tether.Boss
         {
             if (bossController == null) yield break;
 
-            BossHarvestState harvest = new BossHarvestState(bossController);
-            harvest.Enter();
-
-            float safetyTimer = 0f;
-            float maxHarvestDuration = 4.0f;
-            while (safetyTimer < maxHarvestDuration && bossController != null && bossController.IsAlive)
-            {
-                safetyTimer += Time.deltaTime;
-                harvest.LogicUpdate();
-                yield return null;
-            }
-
-            harvest.Exit();
+            HarvestStepExecutor executor = new HarvestStepExecutor(bossController, maxHarvestStepDuration);
+            yield return executor.ExecuteRoutine();
         }
 
         private Vector3 ResolveLandingPosition(int waveIndex, int indexInWave, int totalInWave)

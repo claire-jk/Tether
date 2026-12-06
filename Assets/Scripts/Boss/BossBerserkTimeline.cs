@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using UnityEditor.Search;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -57,8 +58,8 @@ namespace Tether.Boss
         [SerializeField] private Transform arenaRightEndPoint;        // 場地右盡頭（M6 出場點）
         [SerializeField] private bool m6SpawnFromRightEnd = true;
 
-        [Header("M3 可被攻擊延遲設定（M3 開始後 7.5 秒可被佩妮洛普攻擊）")]
-        [SerializeField] private float m3AttackableDelaySec = 7.5f;
+        [Header("M3 可被攻擊延遲設定（M3 開始後 1.0 秒，即時間軸 7.5 秒可被佩妮洛普攻擊）")]
+        [SerializeField] private float m3AttackableDelaySec = 1.0f;
 
         [Header("M2：屍袋降下（3 個、不重複隨機、降下 1 秒不傷害）")]
         [SerializeField] private GameObject bagPrefab;                // 掛有 OC_Bag + DestructibleProp 的 Prefab
@@ -523,7 +524,7 @@ namespace Tether.Boss
             if (currentMilestone == BerserkMilestone.M3_CarlMidAir)
             {
                 bossController.SetAttackableByPlayerAndPartner(true);
-                Debug.Log($"<color=green>[BossBerserkTimeline] M3 開始 {delaySec:F1}s，老卡爾恢復可被佩妮洛普攻擊與諾拉指定。</color>");
+                Debug.Log($"<color=green>[BossBerserkTimeline] M3 開始 {delaySec:F1}s（時間軸 {timelineElapsed:F1}s），老卡爾恢復可被佩妮洛普攻擊與諾拉指定。</color>");
             }
         }
 
