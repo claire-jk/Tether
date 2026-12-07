@@ -1507,7 +1507,7 @@ MonoBehaviour:
   arenaLeftEndPoint: {fileID: 656551031}
   arenaRightEndPoint: {fileID: 1673416616}
   m6SpawnFromRightEnd: 1
-  m3AttackableDelaySec: 7.5
+  m3AttackableDelaySec: 1
   bagPrefab: {fileID: 627293371017821010, guid: 4bb9a5f9db0b52548ad73ade107e9346, type: 3}
   bagDropPoints:
   - {fileID: 968430590}
@@ -1543,13 +1543,13 @@ MonoBehaviour:
   postureThresholds:
   - label: "\u9580\u6ABB 900 -> M4 \u5713\u92F8\u4E09\u9023"
     postureThreshold: 900
-    targetMilestone: 3
+    targetMilestone: 4
   - label: "\u9580\u6ABB 750 -> M5 \u969C\u7919\u7269\u6383\u5834"
     postureThreshold: 750
-    targetMilestone: 4
+    targetMilestone: 5
   - label: "\u9580\u6ABB 600 -> M6 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
     postureThreshold: 600
-    targetMilestone: 5
+    targetMilestone: 6
 --- !u!114 &235213636
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4470,6 +4470,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RestPointZone
   isPlayerInside: 0
+  restOnEnter: 1
+  restInteractKey: 0
   testEquipKey: 0
 --- !u!61 &860175866
 BoxCollider2D:
@@ -7788,6 +7790,7 @@ MonoBehaviour:
   maxHealth: 100
   maxHealCharges: 3
   healPercentOfMax: 0.4
+  deathHandlerBehaviour: {fileID: 0}
 --- !u!1 &1784138456
 GameObject:
   m_ObjectHideFlags: 0
@@ -9285,6 +9288,7 @@ MonoBehaviour:
   - 12
   bagsPerWave: 5
   damagePerRemainingBag: 10
+  maxHarvestStepDuration: 4
   waveSpawnPoints: []
   groundY: 0
   waveStartX: -6

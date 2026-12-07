@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Loadout_NB_Light
   m_EditorClassIdentifier: Assembly-CSharp::LoadoutConfig
   nbTool: {fileID: 11400000, guid: 1b01ab892240bcd48817fd1163cbb9e4, type: 2}
-  abTool: {fileID: 11400000, guid: c3eb4ff254303494090f12db1f76368f, type: 2}
-  fbTool: {fileID: 11400000, guid: 4314fbb36f8a27a48a5442dec1e12cfa, type: 2}
+  abTool: {fileID: 11400000, guid: fe418725174aba74492e10f75bdde0aa, type: 2}
+  fbTool: {fileID: 11400000, guid: 8628201bf464b3540b986f37a34841e9, type: 2}
   equippedRemembrance: {fileID: 11400000, guid: fea9a0fddc1dfca48904fd09be58f734, type: 2}
   nmNormal: {fileID: 11400000, guid: fea9a0fddc1dfca48904fd09be58f734, type: 2}
   nmAttack: {fileID: 11400000, guid: de6e1c850b0288741a7d62dddac60a78, type: 2}
