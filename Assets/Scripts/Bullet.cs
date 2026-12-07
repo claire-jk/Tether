@@ -256,6 +256,12 @@ public class Bullet : MonoBehaviour
         if (sr != null) sr.color = Color.yellow;
     }
 
+    public void ApplyDamageAndPoiseByRatio(float finalDamage, float customRatio = 0f)
+    {
+        damage = finalDamage;
+        poiseDamage = PoiseRatioSettings.CalculatePoise(finalDamage, customRatio);
+    }
+
     private void DeployFormationAndDestroy(Vector2 hitPoint, string hitName)
     {
         if (hasDeployedFormation) return;

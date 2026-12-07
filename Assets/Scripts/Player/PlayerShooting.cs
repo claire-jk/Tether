@@ -928,7 +928,8 @@ namespace Tether.Player
 
             bool isFinalComboHit = comboCount >= Mathf.Max(1, maxComboHits);
             float baseDmg = ComputeRolledBaseDamage();
-            float basePoise = normalPoiseDamage * GetCombinedPoiseMultiplier();
+            float poiseMult = (nbToolConfig != null && nbToolConfig.poiseMultiplier > 0f) ? nbToolConfig.poiseMultiplier : 1f;
+            float basePoise = PoiseRatioSettings.CalculatePoise(baseDmg) * poiseMult;
             string attackId = NextAttackId($"PLY_NORMAL");
 
             DevToolsGMAndCsvLogger.Instance?.LogEvent(

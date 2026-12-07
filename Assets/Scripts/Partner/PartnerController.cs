@@ -505,7 +505,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private float CalculatePoiseFromDamage(float finalDamage)
     {
-        return finalDamage / PoiseDamageDivisor;
+        return PoiseRatioSettings.CalculatePoise(finalDamage);
     }
 
     private float RollNoraAttackDamage()
@@ -2179,7 +2179,7 @@ public class HomingCorpseChunk : MonoBehaviour
         target = targetTransform;
         velocityDir = initialDir.sqrMagnitude > 0.001f ? initialDir.normalized : Vector2.right;
         damage = chunkDamage;
-        poiseDamage = chunkPoise > 0f ? chunkPoise : chunkDamage / 1.875f;
+        poiseDamage = chunkPoise > 0f ? chunkPoise : PoiseRatioSettings.CalculatePoise(chunkDamage);
         owner = ownerObj;
         enemyLayer = targetLayer;
         onHitCallback = onHit;
@@ -2236,7 +2236,7 @@ public class HomingCorpseChunk : MonoBehaviour
         if (hasHit) return;
         hasHit = true;
 
-        float finalPoise = poiseDamage > 0f ? poiseDamage : damage / 1.875f;
+        float finalPoise = poiseDamage > 0f ? poiseDamage : PoiseRatioSettings.CalculatePoise(damage);
         CombatHitInfo hitInfo = new CombatHitInfo(
             damage: damage,
             poiseDamage: finalPoise,

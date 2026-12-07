@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: AB_Tranq
   displayName: "\u6291\u5236\u5F48"
   slotType: 1
-  acquireMethodType: 0
+  acquireMethodType: 2
   description: 
   acquisitionMethod: "\u521D\u59CB\u6301\u6709"
   functionalBulletType: 1

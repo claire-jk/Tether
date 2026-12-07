@@ -19,7 +19,11 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private MonoBehaviour restPointProviderBehaviour; // 可掛實作 IRestPointProvider 的元件
     [SerializeField] private bool isAtRestPoint = false;              // 若未指定 IRestPointProvider，可用此旗標測試是否在休息點
     [SerializeField] private float defaultRecallInvincibleTime = 0.2f; // 06 收回無敵預設秒數（由追憶配置覆寫）
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    [Header("開發版 GM 測試用（僅 Editor / Development Build 生效）")]
     [SerializeField] private bool gmBypassRestPointAndUnlock = false; // 開發版 GM 測試用：允許隨處換裝與忽略未解鎖限制
+#endif
 
     [Header("1.1 受擊無敵與閃爍表現")]
     [SerializeField] private float damageInvincibleDuration = 1.0f;   // 受擊無敵時間（預設 1 秒）
@@ -33,17 +37,29 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float obstaclePushCheckRadius = 0.65f;
     [SerializeField] private float wallPinInvincibleDuration = 1.0f;
 
-    public bool IsAtRestPoint => gmBypassRestPointAndUnlock || (restPointProviderBehaviour is IRestPointProvider provider
-        ? provider.IsAtRestPoint
-        : isAtRestPoint);
+    public bool IsAtRestPoint =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmBypassRestPointAndUnlock ||
+#endif
+        (restPointProviderBehaviour is IRestPointProvider provider
+            ? provider.IsAtRestPoint
+            : isAtRestPoint);
 
     public LoadoutConfig ActiveLoadout => activeLoadout;
     public InventoryData Inventory => inventoryData;
     public bool IsDamageInvincible => damageInvincibleTimer > 0f;
     public bool IsRecallInvincibleActive => recallInvincibleTimer > 0f;
     public bool IsInvincible => IsDamageInvincible || IsRecallInvincibleActive;
-    public bool HasUpwardSlashUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.UpwardSlashUnlocked);
-    public bool HasDownwardDiveUnlocked => gmBypassRestPointAndUnlock || (inventoryData != null && inventoryData.DownwardDiveUnlocked);
+    public bool HasUpwardSlashUnlocked =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmBypassRestPointAndUnlock ||
+#endif
+        (inventoryData != null && inventoryData.UpwardSlashUnlocked);
+    public bool HasDownwardDiveUnlocked =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmBypassRestPointAndUnlock ||
+#endif
+        (inventoryData != null && inventoryData.DownwardDiveUnlocked);
 
     public event Action<LoadoutConfig> OnLoadoutChanged;
     public event Action<bool> OnChargeDashReadyChanged;
@@ -277,19 +293,28 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     public bool IsToolUnlocked(WeaponConfig tool)
     {
-        if (tool == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+        if (tool == null || inventoryData == null) return true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (gmBypassRestPointAndUnlock) return true;
+#endif
         return inventoryData.HasAmmo(tool);
     }
 
     public bool IsRemembranceUnlocked(RemembranceConfig remembrance)
     {
-        if (remembrance == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+        if (remembrance == null || inventoryData == null) return true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (gmBypassRestPointAndUnlock) return true;
+#endif
         return inventoryData.HasRemembrance(remembrance);
     }
 
     private bool ValidateLoadoutUnlocked(LoadoutConfig loadout)
     {
-        if (loadout == null || inventoryData == null || gmBypassRestPointAndUnlock) return true;
+        if (loadout == null || inventoryData == null) return true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (gmBypassRestPointAndUnlock) return true;
+#endif
 
         for (int i = 0; i < LoadoutConfig.ToolSlotCount; i++)
         {
@@ -386,6 +411,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         return TryEquipLoadout(workingConfig);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public bool GmEquipRemembrance(RemembranceConfig targetRemembrance)
     {
         if (targetRemembrance == null) return false;
@@ -406,6 +432,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         gmBypassRestPointAndUnlock = bypass;
     }
+#endif
 
     public bool TrySetRemembranceSlot(int slotIndex, RemembranceConfig newRemembrance)
     {
@@ -584,10 +611,24 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
+    private bool IsInDefenseRecalledMode()
+    {
+        return switchManager != null && switchManager.currentState == GameControlState.Recalled;
+    }
+
     private void UpdateChargeDashInput()
     {
         releaseChargedDashOnCurrentFrame = false;
         releaseChargedDashDirX = 0f;
+
+        if (!IsInDefenseRecalledMode())
+        {
+            if (shiftHoldTimer > 0f || isChargingDash)
+            {
+                CancelChargeDashState();
+            }
+            return;
+        }
 
         bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         bool shiftReleased = Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift);
@@ -661,7 +702,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (hitStunTimer > 0f)
         {
             EndDoubleJumpWindow();
-            CancelChargeDashState();
             hitStunTimer -= Time.deltaTime;
             if (Input.GetKeyDown(KeyCode.E))
             {
@@ -729,6 +769,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         HandleJumping();
         EvaluateDoubleJumpDestructibles();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (Input.GetKeyDown(KeyCode.K))
         {
             CombatHitInfo testHit = new CombatHitInfo(
@@ -743,6 +784,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             );
             CombatHitUtility.SendHit(gameObject, testHit);
         }
+#endif
 
         GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
         if (currentState == GameControlState.Recalled)
@@ -1102,6 +1144,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Jump, now, new Vector2(moveX, 0f)));
         }
 
+        bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         bool shiftJustPressed = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
         bool dirJustPressed = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)
                               || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow);
@@ -1112,10 +1155,10 @@ public class PlayerController : MonoBehaviour, IDamageable
             float dirX = Mathf.Sign(moveX);
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), true));
         }
-        else if (hasHorizontalInput && (shiftJustPressed || dirJustPressed))
+        else if (hasHorizontalInput && (shiftJustPressed || (shiftHeld && dirJustPressed)))
         {
             float dirX = Mathf.Sign(moveX);
-            bool chargedDash = isChargingDash;
+            bool chargedDash = IsInDefenseRecalledMode() && isChargingDash;
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedDash));
         }
 
@@ -1829,6 +1872,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         playerSpriteRenderer.color = baseColor;
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     [ContextMenu("測試：套用配置（驗收休息點限制）")]
     private void ContextMenuTestEquipLoadout()
     {
@@ -1855,5 +1899,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         healthSystem.TakeDamage(10f);
         Debug.Log($"[ContextMenu] 扣血測試：{before} -> {healthSystem.CurrentHealth}");
     }
+#endif
     #endregion
 }

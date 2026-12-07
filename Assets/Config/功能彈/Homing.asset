@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1fe43515cc6d31c44abb41691036f462, type: 3}
   m_Name: Homing
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
-  weaponId: AB_Tranq
+  weaponId: AB_Target
   displayName: "\u8FFD\u8E64\u5F48"
   slotType: 1
-  acquireMethodType: 0
+  acquireMethodType: 2
   description: 
   acquisitionMethod: "\u5546\u5E97\u6216\u4E3B\u7DDA"
   functionalBulletType: 4

@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -39,7 +38,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     [SerializeField] private float gmTargetHpValue = 500f;
     [SerializeField]
     private string[] gmBossSkillNames =
-        {
+    {
         "OpeningCombo",
         "Swing",
         "Bolt",
@@ -101,13 +100,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private string currentBossId = "FreeRoam";
     private float battleStartTime = 0f;
 
-    public bool IsGodModeEnabled => gmGodMode;
-    public bool IsInfiniteHealEnabled => gmInfiniteHeal;
-    public bool IsShowHitboxesEnabled => gmShowHitboxes;
-    public bool IsBypassRestPointAndUnlockEnabled => gmBypassRestPointAndUnlock;
-
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-
     [Header("06 清單解鎖 GM 操作")]
     [SerializeField] private InventoryData gmTargetInventory;
     [SerializeField] private RemembranceConfig gmParryRemembrance;
@@ -116,7 +109,156 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
     private BossGmTargetPhase gmSelectedJumpPhase = BossGmTargetPhase.Auto;
     private string gmTimelineSummaryCache = "尚未查詢時間軸";
     private GUIStyle timelineLabelStyle;
+#endif
 
+    public bool IsGodModeEnabled =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmGodMode;
+#else
+        false;
+#endif
+
+    public bool IsInfiniteHealEnabled =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmInfiniteHeal;
+#else
+        false;
+#endif
+
+    public bool IsShowHitboxesEnabled =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmShowHitboxes;
+#else
+        false;
+#endif
+
+    public bool IsBypassRestPointAndUnlockEnabled =>
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        gmBypassRestPointAndUnlock;
+#else
+        false;
+#endif
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        baseFixedDeltaTime = Time.fixedDeltaTime > 0f ? Time.fixedDeltaTime : 0.02f;
+
+        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
+        if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
+        if (partnerController == null) partnerController = FindAnyObjectByType<PartnerController>();
+        if (switchManager == null) switchManager = FindAnyObjectByType<SwitchManager>();
+        if (healthSystem == null) healthSystem = FindAnyObjectByType<HealthSystem>();
+        if (activeDummy == null) activeDummy = FindAnyObjectByType<GMTargetDummy>();
+        if (bossController == null) bossController = FindAnyObjectByType<BossController>();
+
+        ResetBattleBuffer("FreeRoam", startNow: false);
+        LogEvent("System", "Init", "DevToolsGMAndCsvLogger initialized (per-boss-battle CSV mode)");
+#else
+        gameObject.SetActive(false);
+#endif
+    }
+
+    private void OnEnable()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (CombatInputBuffer.Instance != null)
+        {
+            CombatInputBuffer.Instance.OnActionInterrupted += HandleCombatInterrupted;
+        }
+
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealChargesChanged += HandleHealChargesChangedForInfiniteHeal;
+            healthSystem.OnHealthChanged += HandleHealthChangedForInfiniteHeal;
+        }
+#endif
+    }
+
+    private void OnDisable()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (CombatInputBuffer.Instance != null)
+        {
+            CombatInputBuffer.Instance.OnActionInterrupted -= HandleCombatInterrupted;
+        }
+
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealChargesChanged -= HandleHealChargesChangedForInfiniteHeal;
+            healthSystem.OnHealthChanged -= HandleHealthChangedForInfiniteHeal;
+        }
+#endif
+    }
+
+    private void Update()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (gmGodMode && healthSystem != null && !healthSystem.IsDead && healthSystem.CurrentHealth < healthSystem.MaxHealth)
+        {
+            healthSystem.RequestHeal(new HealRequest(healthSystem.MaxHealth - healthSystem.CurrentHealth, "GM_GodMode", gameObject));
+        }
+
+        if (Input.GetKeyDown(toggleGmPanelKey))
+        {
+            showGmPanel = !showGmPanel;
+            if (showGmPanel)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            LogInput($"GM Panel -> {(showGmPanel ? "OPEN" : "CLOSE")}");
+        }
+
+        if (Input.GetKeyDown(toggleRestPointKey) && playerController != null)
+        {
+            bool nextRest = !playerController.IsAtRestPoint;
+            playerController.SetRestPointState(nextRest);
+            LogEvent("GM", "ToggleRestPoint", $"IsAtRestPoint={nextRest}");
+            LogInput($"Toggle RestPoint -> {nextRest}");
+            Debug.Log($"<color=cyan>[GM] 切換休息點狀態：{nextRest}</color>");
+        }
+
+        if (Input.GetKeyDown(triggerButcherKey) && partnerController != null)
+        {
+            bool ok = partnerController.TryTriggerButcherChunks();
+            LogEvent("GM", "TriggerButcher", $"Triggered={ok}");
+            LogInput($"Trigger Butcher -> {ok}");
+        }
+
+        if (Input.GetKeyDown(triggerParryAndCounterKey) && partnerController != null)
+        {
+            partnerController.TriggerParry();
+            partnerController.TriggerRebelCounterPursuit();
+            LogEvent("GM", "TriggerParryAndCounter", "Parry + Rebel Counter triggered");
+            LogInput("Trigger Parry + Counter");
+        }
+
+        if (Input.GetKeyDown(exportCsvKey))
+        {
+            ExportCsvLog();
+        }
+
+        if (Input.GetKeyDown(resetCooldownsKey))
+        {
+            GM_ResetAllCooldowns();
+        }
+
+        if (Input.GetKeyDown(forcePursuitOnCursorKey))
+        {
+            GM_ForcePursuitOnCursorEnemy();
+        }
+#endif
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public void LogBossFormChanged(BossFormType fromForm, BossFormType toForm, bool isPhase2, float hp, float maxHp, float poise, float maxPoise, string reason = "")
     {
         string reasonPart = string.IsNullOrWhiteSpace(reason) ? string.Empty : $",Reason={reason}";
@@ -630,57 +772,6 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         LogInput($"GM Equip Remembrance -> {gmParryRemembrance.name}");
     }
 
-    private void Awake()
-    {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        Instance = this;
-
-        baseFixedDeltaTime = Time.fixedDeltaTime > 0f ? Time.fixedDeltaTime : 0.02f;
-
-        if (playerController == null) playerController = FindAnyObjectByType<PlayerController>();
-        if (playerShooting == null) playerShooting = FindAnyObjectByType<PlayerShooting>();
-        if (partnerController == null) partnerController = FindAnyObjectByType<PartnerController>();
-        if (switchManager == null) switchManager = FindAnyObjectByType<SwitchManager>();
-        if (healthSystem == null) healthSystem = FindAnyObjectByType<HealthSystem>();
-        if (activeDummy == null) activeDummy = FindAnyObjectByType<GMTargetDummy>();
-        if (bossController == null) bossController = FindAnyObjectByType<BossController>();
-
-        ResetBattleBuffer("FreeRoam", startNow: false);
-        LogEvent("System", "Init", "DevToolsGMAndCsvLogger initialized (per-boss-battle CSV mode)");
-    }
-
-    private void OnEnable()
-    {
-        if (CombatInputBuffer.Instance != null)
-        {
-            CombatInputBuffer.Instance.OnActionInterrupted += HandleCombatInterrupted;
-        }
-
-        if (healthSystem != null)
-        {
-            healthSystem.OnHealChargesChanged += HandleHealChargesChangedForInfiniteHeal;
-            healthSystem.OnHealthChanged += HandleHealthChangedForInfiniteHeal;
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (CombatInputBuffer.Instance != null)
-        {
-            CombatInputBuffer.Instance.OnActionInterrupted -= HandleCombatInterrupted;
-        }
-
-        if (healthSystem != null)
-        {
-            healthSystem.OnHealChargesChanged -= HandleHealChargesChangedForInfiniteHeal;
-            healthSystem.OnHealthChanged -= HandleHealthChangedForInfiniteHeal;
-        }
-    }
-
     private void HandleCombatInterrupted(InterruptCause cause)
     {
         LogInput($"Interrupt -> {cause}");
@@ -924,64 +1015,6 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         }
 
         return null;
-    }
-
-    private void Update()
-    {
-        if (gmGodMode && healthSystem != null && !healthSystem.IsDead && healthSystem.CurrentHealth < healthSystem.MaxHealth)
-        {
-            healthSystem.RequestHeal(new HealRequest(healthSystem.MaxHealth - healthSystem.CurrentHealth, "GM_GodMode", gameObject));
-        }
-
-        if (Input.GetKeyDown(toggleGmPanelKey))
-        {
-            showGmPanel = !showGmPanel;
-            if (showGmPanel)
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
-            LogInput($"GM Panel -> {(showGmPanel ? "OPEN" : "CLOSE")}");
-        }
-
-        if (Input.GetKeyDown(toggleRestPointKey) && playerController != null)
-        {
-            bool nextRest = !playerController.IsAtRestPoint;
-            playerController.SetRestPointState(nextRest);
-            LogEvent("GM", "ToggleRestPoint", $"IsAtRestPoint={nextRest}");
-            LogInput($"Toggle RestPoint -> {nextRest}");
-            Debug.Log($"<color=cyan>[GM] 切換休息點狀態：{nextRest}</color>");
-        }
-
-        if (Input.GetKeyDown(triggerButcherKey) && partnerController != null)
-        {
-            bool ok = partnerController.TryTriggerButcherChunks();
-            LogEvent("GM", "TriggerButcher", $"Triggered={ok}");
-            LogInput($"Trigger Butcher -> {ok}");
-        }
-
-        if (Input.GetKeyDown(triggerParryAndCounterKey) && partnerController != null)
-        {
-            partnerController.TriggerParry();
-            partnerController.TriggerRebelCounterPursuit();
-            LogEvent("GM", "TriggerParryAndCounter", "Parry + Rebel Counter triggered");
-            LogInput("Trigger Parry + Counter");
-        }
-
-        if (Input.GetKeyDown(exportCsvKey))
-        {
-            ExportCsvLog();
-        }
-
-        if (Input.GetKeyDown(resetCooldownsKey))
-        {
-            GM_ResetAllCooldowns();
-        }
-
-        if (Input.GetKeyDown(forcePursuitOnCursorKey))
-        {
-            GM_ForcePursuitOnCursorEnemy();
-        }
     }
 
     public void GM_EquipFunctionalBullet(FunctionalBulletType type)
@@ -1649,15 +1682,6 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         return sb.ToString().Trim();
     }
 #else
-    private void Awake()
-    {
-        gameObject.SetActive(false);
-    }
-
-    public bool IsGodModeEnabled => false;
-    public bool IsInfiniteHealEnabled => false;
-    public bool IsShowHitboxesEnabled => false;
-    public bool IsBypassRestPointAndUnlockEnabled => false;
     public DestructibleProp GM_SpawnDestructiblePropAtCursor() => null;
     public void GM_ShowDestructibleSources() { }
     public void GM_SetBypassRestPointAndUnlock(bool enabled) { }

@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1fe43515cc6d31c44abb41691036f462, type: 3}
   m_Name: FB_Heal
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
-  weaponId: FB_Normal
+  weaponId: FB_Heal
   displayName: "\u91AB\u7642\u9663"
   slotType: 2
-  acquireMethodType: 0
+  acquireMethodType: 2
   description: 
   acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
   functionalBulletType: 0

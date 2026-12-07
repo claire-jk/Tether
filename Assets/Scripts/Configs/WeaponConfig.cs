@@ -10,9 +10,11 @@ public enum CorpseToolSlotType
 
 public enum CorpseToolAcquireMethod
 {
-    Default,      // 預設（初始持有）
-    Shop,         // 商店
-    MainStory     // 主線
+    Default,             // 預設（初始持有）
+    Shop,                // 商店
+    MainStory,           // 主線（通用／舊版相容）
+    MidLayerMainStory,   // 中層主線
+    UpperLayerMainStory  // 上層主線
 }
 
 [CreateAssetMenu(fileName = "NewWeaponConfig", menuName = "Tether/06 Config/Weapon Config (屍鍛工具)")]
@@ -25,8 +27,13 @@ public class WeaponConfig : ScriptableObject
     public CorpseToolAcquireMethod acquireMethodType = CorpseToolAcquireMethod.Default;
     [TextArea(2, 4)]
     public string description;
-    [Tooltip("取得方式說明（例如：初始持有、商店兌換、主線推進解鎖等）")]
+    [Tooltip("取得方式說明（例如：初始持有、商店兌換、中層主線、上層主線解鎖等）")]
     public string acquisitionMethod = "預設";
+
+    public bool IsMainStory =>
+        acquireMethodType == CorpseToolAcquireMethod.MainStory ||
+        acquireMethodType == CorpseToolAcquireMethod.MidLayerMainStory ||
+        acquireMethodType == CorpseToolAcquireMethod.UpperLayerMainStory;
 
     [Header("3.4 功能彈 (AB_) 配置")]
     [Tooltip("功能彈效果類型（取代字串比對；AB_Tranq 等也可明確指定）")]

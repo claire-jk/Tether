@@ -32,12 +32,23 @@ public interface IHealReceiver
     HealResult RequestHeal(HealRequest request);
 }
 
+/// <summary>
+/// 死亡流程預留介面：供後續死亡結算、重生或關卡流程系統實作並掛載
+/// </summary>
+public interface IDeathHandler
+{
+    void OnEntityDeath(HealthSystem source);
+}
+
 public class HealthSystem : MonoBehaviour, IDamageable, IHealReceiver
 {
     [Header("01 戰鬥基礎規則：血量與 Q 回復")]
     [SerializeField] private float maxHealth = 100f;
     [SerializeField] private int maxHealCharges = 3;
     [SerializeField][Range(0f, 1f)] private float healPercentOfMax = 0.4f;
+
+    [Header("死亡流程預留（選填）")]
+    [SerializeField] private MonoBehaviour deathHandlerBehaviour; // 未來可掛載實作 IDeathHandler 的元件
 
     private float currentHealth;
     private int currentHealCharges;
@@ -55,6 +66,8 @@ public class HealthSystem : MonoBehaviour, IDamageable, IHealReceiver
     public event Action<int, int> OnHealChargesChanged;          // (current, max)
     public event Action<HealResult, string> OnHealApplied;       // (result, source)
     public event Action OnDied;
+    public event Action<HealthSystem> OnBeforeDeath;             // 死亡流程預留：死亡狀態確立前通知
+    public event Action<HealthSystem> OnDeathHandled;            // 死亡流程預留：死亡事件與外部處理器通知後
 
     private void Awake()
     {
@@ -86,14 +99,59 @@ public class HealthSystem : MonoBehaviour, IDamageable, IHealReceiver
 
         if (currentHealth <= 0f)
         {
-            isDead = true;
-            DevToolsGMAndCsvLogger.Instance?.LogEvent(
-                "01_Log",
-                "Death",
-                $"Target={gameObject.name},FinalHP={currentHealth:F1}/{maxHealth:F1}"
-            );
-            OnDied?.Invoke();
+            EnterDeathState();
         }
+    }
+
+    private void EnterDeathState()
+    {
+        if (isDead) return;
+
+        OnBeforeDeath?.Invoke(this);
+        isDead = true;
+
+        DevToolsGMAndCsvLogger.Instance?.LogEvent(
+            "01_Log",
+            "Death",
+            $"Target={gameObject.name},FinalHP={currentHealth:F1}/{maxHealth:F1}"
+        );
+
+        OnDied?.Invoke();
+
+        if (deathHandlerBehaviour is IDeathHandler handler)
+        {
+            handler.OnEntityDeath(this);
+        }
+
+        OnDeathHandled?.Invoke(this);
+    }
+
+    /// <summary>
+    /// 死亡流程預留接口：外部流程系統可直接設定死亡旗標（若設為 true 且血量大於 0，會將血量歸零並觸發死亡通知）
+    /// </summary>
+    public void SetDeathState(bool dead)
+    {
+        if (dead)
+        {
+            currentHealth = 0f;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            EnterDeathState();
+        }
+        else
+        {
+            isDead = false;
+        }
+    }
+
+    /// <summary>
+    /// 死亡流程預留接口：供後續復活流程呼叫，恢復指定比例血量並解除死亡狀態
+    /// </summary>
+    public void Revive(float healthRatio = 1f)
+    {
+        float clampedRatio = Mathf.Clamp01(healthRatio);
+        isDead = false;
+        currentHealth = Mathf.Max(1f, maxHealth * clampedRatio);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
 
     /// <summary>
@@ -179,7 +237,7 @@ public class HealthSystem : MonoBehaviour, IDamageable, IHealReceiver
     }
 
     /// <summary>
-    /// 回休息點重置：補滿血量、補滿 3 次回復次數、重置所有冷卻
+    /// 回休息點重置：補滿血量、補滿回復次數、重置所有冷卻
     /// </summary>
     public void ResetAtRestPoint()
     {

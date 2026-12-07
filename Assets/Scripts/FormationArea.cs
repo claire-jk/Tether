@@ -5,13 +5,15 @@ using Tether.Player;
 
 public enum FormationEffectType
 {
-    FB_Normal, // 降解陣：半徑 5、每秒 15 傷、持續 10s、冷卻 10s
+    FB_Normal, // 降解陣：半徑 5、每秒 15 傷（削韌 8）、持續 10s、冷卻 10s
     FB_Haste,  // 增幅陣：半徑 2.5、射擊間隔與連段冷卻 ÷1.2、持續 10s、冷卻 30s
     FB_Heal    // 醫療陣：半徑 2.5、每秒回 2% 最大血量、持續 10s、冷卻 60s
 }
 
 public class FormationArea : MonoBehaviour
 {
+    private const float PoiseDamageRatio = 1.875f;
+
     [Header("陣地效果類型 (3.5 三種陣地效果)")]
     [SerializeField] private FormationEffectType effectType = FormationEffectType.FB_Normal;
 
@@ -23,7 +25,7 @@ public class FormationArea : MonoBehaviour
     [Header("陣式區域數值")]
     [SerializeField] private float radius = 5f;           // 陣式影響半徑
     [SerializeField] private float damage = 15f;          // 每秒傷害（FB_Normal = 15）
-    [SerializeField] private float poiseDamage = 0f;      // 每脈衝削韌
+    [SerializeField] private float poiseDamage = PoiseRatioSettings.CalculatePoise(15f);
     [SerializeField] private float healPercentPerSec = 0.02f; // 每秒回血比例（FB_Heal = 2% 最大血量）
     [SerializeField] private float hasteDivisor = 1.2f;   // 增幅陣射擊間隔與連段冷卻除數（÷1.2）
 
@@ -77,6 +79,7 @@ public class FormationArea : MonoBehaviour
             if (config.formationDamagePerSec >= 0f && effectType == FormationEffectType.FB_Normal)
             {
                 damage = config.formationDamagePerSec;
+                poiseDamage = PoiseRatioSettings.CalculatePoise(damage);
             }
             if (config.formationHealPercentPerSec > 0f && effectType == FormationEffectType.FB_Heal)
             {
@@ -122,7 +125,7 @@ public class FormationArea : MonoBehaviour
             default:
                 radius = 5f;
                 damage = 15f;
-                poiseDamage = 0f;
+                poiseDamage = PoiseRatioSettings.CalculatePoise(damage);
                 healPercentPerSec = 0f;
                 hasteDivisor = 1f;
                 break;
@@ -228,7 +231,7 @@ public class FormationArea : MonoBehaviour
         {
             if (col == null) continue;
 
-            // 1. 敵人／Boss 分支：FB_Normal 造成每秒 15 傷
+            // 1. 敵人／Boss 分支：FB_Normal 造成每秒 15 傷與 8 削韌
             if (effectType == FormationEffectType.FB_Normal &&
                 (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null))
             {
@@ -244,7 +247,7 @@ public class FormationArea : MonoBehaviour
                 );
 
                 CombatHitUtility.SendHit(col.gameObject, hitInfo);
-                Debug.Log($"<color=red>[Formation] 降解陣對 {col.name} 造成 {damage} 點持續傷害！</color>");
+                Debug.Log($"<color=red>[Formation] 降解陣對 {col.name} 造成 {damage} 點持續傷害與 {poiseDamage:F1} 削韌！</color>");
             }
 
             // 2. 操控角色分支：FB_Heal 每秒回復 2% 最大血量

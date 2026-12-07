@@ -15,7 +15,7 @@ MonoBehaviour:
   nbTool: {fileID: 11400000, guid: 7a28056e795cabb4194e14805f2e74f7, type: 2}
   abTool: {fileID: 11400000, guid: c3eb4ff254303494090f12db1f76368f, type: 2}
   fbTool: {fileID: 11400000, guid: 4314fbb36f8a27a48a5442dec1e12cfa, type: 2}
-  equippedRemembrance: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}
+  equippedRemembrance: {fileID: 11400000, guid: fea9a0fddc1dfca48904fd09be58f734, type: 2}
   nmNormal: {fileID: 11400000, guid: fea9a0fddc1dfca48904fd09be58f734, type: 2}
   nmAttack: {fileID: 11400000, guid: de6e1c850b0288741a7d62dddac60a78, type: 2}
   nmParry: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}

@@ -25,7 +25,7 @@ public class StatusEffectDefinition
     public StatusStackRule StackRule = StatusStackRule.StackAndRefresh;
     public float TickInterval = 1f;
     public float DamagePerStackPerTick = 20f;
-    public float PoiseDamagePerStackPerTick = 2f;
+    public float PoiseDamagePerStackPerTick = PoiseRatioSettings.CalculatePoise(20f);
 }
 
 [Serializable]
@@ -65,7 +65,7 @@ public struct StatusEffectUIData
 
 public class StatusEffectSystem : MonoBehaviour
 {
-    [Header("報喪彈預設設定（01 狀態效果：5 層、25s、每層每秒 20 傷）")]
+    [Header("報喪彈預設設定（01 狀態效果：5 層、25s、每層每秒 20 傷 / ~10.7 削韌）")]
     [SerializeField]
     private StatusEffectDefinition mourningDefinition = new StatusEffectDefinition
     {
@@ -76,7 +76,7 @@ public class StatusEffectSystem : MonoBehaviour
         StackRule = StatusStackRule.StackAndRefresh,
         TickInterval = 1f,
         DamagePerStackPerTick = 20f,
-        PoiseDamagePerStackPerTick = 2f
+        PoiseDamagePerStackPerTick = 20f / 1.875f
     };
 
     [Header("其他通用狀態效果設定表")]
