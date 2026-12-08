@@ -357,8 +357,8 @@ namespace Tether.Boss
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
                 if (hookedTarget != null && (col.gameObject == hookedTarget || col.transform.IsChildOf(hookedTarget.transform))) continue;
 
-                bool isTargetDamageable = col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null;
-                if (isTargetDamageable) continue;
+                if (!BossEnemyTargetFilter.TryGetValidControllableTarget(col, out GameObject targetRoot, out IDamageable damageable))
+                    continue;
 
                 float safeDist = Mathf.Max(0f, hits[i].distance - wallCheckPadding);
                 if (safeDist < allowed)

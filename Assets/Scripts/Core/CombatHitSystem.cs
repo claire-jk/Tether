@@ -67,6 +67,34 @@ public interface IDamageable
 
 public static class CombatHitUtility
 {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // 開發版 GM 開關（預設關閉，正式版不會編譯此段）
+    public static bool ShowDamageNumbersInDev { get; set; } = false;
+#else
+    public static bool ShowDamageNumbersInDev => false;
+#endif
+
+    public static void GM_SetShowDamageNumbers(bool enabled)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        ShowDamageNumbersInDev = enabled;
+        Debug.Log($"<color=cyan>[1.2_CombatHit] GM 傷害數字顯示開關：{(enabled ? "開啟" : "關閉")}</color>");
+#else
+        Debug.Log("[1.2_CombatHit] 正式版不支援顯示傷害數字。");
+#endif
+    }
+
+    private static bool ShouldShowDamageNumber(CombatHitInfo hitInfo)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (!ShowDamageNumbersInDev) return false;
+        if (hitInfo.SourceType == DamageSourceType.StatusEffect) return false;
+        return GameUIManager.Instance != null;
+#else
+        return false;
+#endif
+    }
+
     private static void LogHitSent(GameObject target, CombatHitInfo hitInfo, string resultTag)
     {
         string targetName = target != null ? target.name : "None";
@@ -77,7 +105,9 @@ public static class CombatHitUtility
             $"Poise={hitInfo.PoiseDamage:F1},HitPos=({hitInfo.HitPosition.x:F2},{hitInfo.HitPosition.y:F2})";
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent("1.2_CombatHit", "HitSent", detail);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         Debug.Log($"<color=orange>[CombatHit][{resultTag}] {detail}</color>");
+#endif
     }
 
     private static void LogDealDamage(GameObject target, CombatHitInfo hitInfo, string receiverMode)
@@ -93,7 +123,7 @@ public static class CombatHitUtility
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "DealDamage", detail);
 
-        if (hitInfo.SourceType != DamageSourceType.StatusEffect && GameUIManager.Instance != null)
+        if (ShouldShowDamageNumber(hitInfo))
         {
             GameUIManager.Instance.RecordDamageAndShowNumber(
                 hitInfo.Damage,

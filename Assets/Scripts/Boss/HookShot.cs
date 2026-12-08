@@ -82,6 +82,12 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (IsIgnoredCollider(col)) continue;
 
+                // 小怪不阻擋也不會被勾中，直接略過
+                if (col.GetComponentInParent<MinionController>() != null)
+                {
+                    continue;
+                }
+
                 // 1. 優先檢查地形／地面屍袋／障礙物
                 if (IsTerrainCorpseOrObstacle(col))
                 {
@@ -93,14 +99,11 @@ namespace Tether.Boss
                     return;
                 }
 
-                // 2. 檢查可受擊目標
-                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
-                if (damageable != null)
+                // 2. 只檢查可被勾中的操控角色（排除小怪與攻擊模式諾拉）
+                if (BossEnemyTargetFilter.TryGetValidControllableTarget(col, out GameObject targetRoot, out _))
                 {
-                    GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
                     if (IsNoraInAttackMode(targetRoot))
                     {
-                        // 攻擊模式的諾拉不會被勾中
                         DevToolsGMAndCsvLogger.Instance?.LogDeathHook(
                             phaseOrAction: "HookShot_BlockedByNoraAttackMode",
                             targetName: targetRoot.name,
@@ -180,6 +183,7 @@ namespace Tether.Boss
         private static bool IsTerrainCorpseOrObstacle(Collider2D col)
         {
             if (col == null) return false;
+            if (col.GetComponentInParent<MinionController>() != null) return false;
 
             OC_Bag bag = col.GetComponent<OC_Bag>() ?? col.GetComponentInParent<OC_Bag>();
             if (bag != null && bag.IsAlive)
@@ -216,8 +220,8 @@ namespace Tether.Boss
                 return !col.isTrigger;
             }
 
-            bool isDamageable = col.GetComponent<IDamageable>() != null || col.GetComponentInParent<IDamageable>() != null;
-            if (!col.isTrigger && !isDamageable && tagName != "player" && tagName != "partner")
+            bool isControllable = col.GetComponentInParent<PlayerController>() != null || col.GetComponentInParent<PartnerController>() != null;
+            if (!col.isTrigger && !isControllable && tagName != "player" && tagName != "partner")
             {
                 return true;
             }

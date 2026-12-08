@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: AB_Break
   displayName: "\u70B8\u85E5\u5F48"
   slotType: 1
-  acquireMethodType: 2
+  acquireMethodType: 4
   description: 
   acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
   functionalBulletType: 6

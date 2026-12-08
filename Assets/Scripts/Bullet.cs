@@ -337,6 +337,7 @@ public class Bullet : MonoBehaviour
             }
         }
 
+        // 炸藥彈維持直線飛行，不啟用追蹤
         if (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
         {
             isHoming = false;
@@ -349,6 +350,7 @@ public class Bullet : MonoBehaviour
         if (isFunctionalBullet && functionalType == FunctionalBulletType.Explosive)
         {
             isHoming = false;
+            homingTarget = null;
             return;
         }
 

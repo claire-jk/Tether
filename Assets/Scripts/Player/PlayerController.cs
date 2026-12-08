@@ -1,10 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using Tether.Boss;
 using Tether.Core;
-using UnityEditor.Search;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IDamageable
@@ -108,27 +106,16 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float comboStepDistance = 0.5f;   // 每次連段位移 0.5 unit
     [SerializeField] private float comboStepDuration = 0.08f;  // 小位移持續時間
 
-    [Header("近戰棺槨連招系統")]
-    [SerializeField] private Transform attackPoint;
-    [SerializeField] private float attackRange = 0.8f;
-    [SerializeField] private float baseMeleeDamage = 20f;
-    [SerializeField] private float baseMeleePoiseDamage = 12f;
+    [Header("撞擊判定圖層")]
     [SerializeField] private LayerMask enemyLayer;
-    [SerializeField] private float comboForwardImpulse = 2.5f;
 
     [Header("機體資源與血量（已由 HealthSystem 統籌）")]
     [SerializeField] private float defaultHitStunDuration = 0.2f; // 01 預設受擊硬直 0.2s
-
-    [Header("投擲拋物線參數")]
-    [SerializeField] private TrajectoryLine trajectoryLine;
-    [SerializeField] private float throwForce = 18f;
-    [SerializeField] private float partnerGravityScale = 1f;
 
     [Header("6.2 收回無敵可辨識表現（程式與美術對接）")]
     [SerializeField] private bool tintSpriteOnRecallInvincible = true;
     [SerializeField] private Color recallInvincibleTintColor = new Color(0.65f, 0.92f, 1f, 1f);
     [SerializeField] private GameObject recallInvincibleVfxRoot; // 美術可掛載收回無敵特效物件
-    private bool isAimingThrow = false;
 
     // 喝水、受擊硬直、暈眩、強制拉扯、無敵計時與操控交接狀態變數
     [SerializeField] private float healDuration = 2.0f;
@@ -200,12 +187,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     private float releaseChargedDashDirX;
     private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
 
-    // 攻擊與連段位移內部狀態
+    // 攻擊小位移內部狀態
     private float attackMoveTimer;
     private float comboStepSpeed;
-    private int comboStep = 0;
-    private float lastComboTime;
-    private float comboResetDelay = 1.0f;
 
     private Tether.Player.PlayerShooting playerShooting;
     private readonly List<BufferedCommand> frameCommandList = new List<BufferedCommand>();
@@ -476,11 +460,6 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void HandlePartnerRecalledControl()
     {
         isPartnerControlling = true;
-        isAimingThrow = false;
-        if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
-        {
-            trajectoryLine.HideLine();
-        }
 
         float invincibleDuration = GetCurrentRecallInvincibleDuration();
         if (invincibleDuration > 0f)
@@ -787,20 +766,6 @@ public class PlayerController : MonoBehaviour, IDamageable
             CombatHitUtility.SendHit(gameObject, testHit);
         }
 #endif
-
-        GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
-        if (currentState == GameControlState.Recalled)
-        {
-            HandleRecalledCombatInputs();
-        }
-        else
-        {
-            if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
-            {
-                trajectoryLine.HideLine();
-            }
-            isAimingThrow = false;
-        }
     }
 
     private void FixedUpdate()
@@ -1469,7 +1434,9 @@ public class PlayerController : MonoBehaviour, IDamageable
             }
 
             bool isEnemy = enemyLayer.value != 0 && ((enemyLayer.value & (1 << col.gameObject.layer)) != 0);
-            if (isEnemy || col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null)
+            if (isEnemy || col.CompareTag("Enemy") || col.CompareTag("Boss")
+                || col.GetComponentInParent<BossController>() != null
+                || col.GetComponentInParent<MinionController>() != null)
             {
                 GameObject targetRoot = col.attachedRigidbody != null ? col.attachedRigidbody.gameObject : col.gameObject;
                 if (!dashDamagedTargets.Contains(targetRoot))
@@ -1522,24 +1489,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (rb.bodyType == RigidbodyType2D.Dynamic)
         {
             rb.linearVelocity = new Vector2(comboStepSpeed, rb.linearVelocity.y);
-        }
-    }
-
-    #endregion
-
-    #region 防禦招式組 (Recalled)
-
-    private void HandleRecalledCombatInputs()
-    {
-        if (Time.time - lastComboTime > comboResetDelay)
-        {
-            comboStep = 0;
-        }
-
-        isAimingThrow = false;
-        if (trajectoryLine != null && trajectoryLine.gameObject.activeSelf)
-        {
-            trajectoryLine.HideLine();
         }
     }
 
@@ -1783,12 +1732,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             Gizmos.color = new Color(0.2f, 0.9f, 1f, 0.9f);
             Gizmos.DrawWireSphere(transform.position, doubleJumpBreakRadius);
-        }
-
-        if (attackPoint != null)
-        {
-            Gizmos.color = Color.red;
-            Gizmos.DrawWireSphere(attackPoint.position, attackRange);
         }
 
         if (isDashing)

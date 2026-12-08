@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
@@ -47,6 +46,13 @@ namespace Tether.Boss
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private InventoryData inventoryData;
         [SerializeField] private BossBerserkTimeline berserkTimeline;
+
+        [Header("戰鬥進場條件（玩家進入場地才開始）")]
+        [SerializeField] private bool requirePlayerEnterArena = true;
+        [SerializeField] private Collider2D arenaTriggerZone;
+        [SerializeField] private bool useArenaBoundsFallback = false;
+        [SerializeField] private Bounds arenaBounds = new Bounds(Vector3.zero, new Vector3(24f, 12f, 10f));
+        private bool hasPlayerEnteredArena = false;
 
         [Header("06 首領身分與擊敗解鎖")]
         [SerializeField] private BossEncounterType encounterType = BossEncounterType.OldCarl;
@@ -123,7 +129,7 @@ namespace Tether.Boss
         [Header("頭頂 UI 血條")]
         [SerializeField] private EnemyHealthBar healthBar;
 
-        [Header("型態狀態機（平靜時間到 → 狂暴；M6 結束 → 憤怒；爆條破防）")]
+        [Header("型態狀態機（平靜時間到 → 狂暴；M6 結束 → 憤怒；爆條破防→憤怒）")]
         [Tooltip("平靜型態持續秒數（含開場連招），時間到轉為狂暴 Berserk")]
         [SerializeField] private float calmDurationSec = 10f;
         [Tooltip("平靜型態每秒韌性回復量")]
@@ -173,6 +179,7 @@ namespace Tether.Boss
         public BossAttackState AttackState { get; private set; }
 
         public bool IsAlive => !isDead && currentHealth > 0f;
+        public bool HasPlayerEnteredArena => !requirePlayerEnterArena || hasPlayerEnteredArena;
         public float CurrentHealth => currentHealth;
         public float MaxHealth => maxHealth;
         public float CurrentPoise => currentPoise;
@@ -198,6 +205,39 @@ namespace Tether.Boss
         public Transform PartnerTransform => partnerTransform;
         public SpriteRenderer SpriteRenderer => spriteRenderer;
 
+        public void NotifyPlayerEnteredArena()
+        {
+            if (hasPlayerEnteredArena) return;
+            hasPlayerEnteredArena = true;
+            LogBossBattleStart();
+        }
+
+        private void CheckPlayerArenaEntry()
+        {
+            if (!requirePlayerEnterArena || hasPlayerEnteredArena) return;
+
+            if (playerTransform == null)
+            {
+                GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                if (playerObj != null)
+                {
+                    playerTransform = playerObj.transform;
+                }
+            }
+            if (playerTransform == null) return;
+
+            if (arenaTriggerZone != null && arenaTriggerZone.OverlapPoint(playerTransform.position))
+            {
+                NotifyPlayerEnteredArena();
+                return;
+            }
+
+            if (useArenaBoundsFallback && arenaBounds.Contains(playerTransform.position))
+            {
+                NotifyPlayerEnteredArena();
+            }
+        }
+
         public void SetAttackableByPlayerAndPartner(bool attackable)
         {
             if (isAttackableByPlayerAndPartner == attackable) return;
@@ -210,6 +250,7 @@ namespace Tether.Boss
             if (!IsAlive || isTransitionInvulnerable) return;
             float clampedDuration = Mathf.Max(0.05f, duration);
             bossStunTimer = Mathf.Max(bossStunTimer, clampedDuration);
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             Debug.Log($"<color=yellow>[Boss] 受到僵直／暈眩 {clampedDuration:F2}s！</color>");
         }
@@ -219,6 +260,7 @@ namespace Tether.Boss
             if (!IsAlive || isTransitionInvulnerable) return;
             SetAttackableByPlayerAndPartner(true);
             SnapBossToGroundIfNeeded();
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             if (!isBreakdownActive)
             {
@@ -235,6 +277,7 @@ namespace Tether.Boss
             currentHealth = maxHealth;
             currentPoise = Mathf.Max(0f, maxPoise);
             currentForm = BossFormType.Calm;
+            hasPlayerEnteredArena = !requirePlayerEnterArena;
             isBreakdownActive = false;
             pendingBerserkAfterAttack = false;
             isAttackableByPlayerAndPartner = true;
@@ -365,6 +408,14 @@ namespace Tether.Boss
                 return;
             }
 
+            CheckPlayerArenaEntry();
+
+            if (!HasPlayerEnteredArena)
+            {
+                HandleFacing();
+                return;
+            }
+
             if (bossStunTimer > 0f)
             {
                 bossStunTimer = Mathf.Max(0f, bossStunTimer - Time.deltaTime);
@@ -405,7 +456,7 @@ namespace Tether.Boss
                 return;
             }
 
-            if (IsStunned) return;
+            if (!HasPlayerEnteredArena || IsStunned) return;
 
             if (StateMachine.CurrentState != null)
                 StateMachine.CurrentState.PhysicsUpdate();
@@ -511,6 +562,7 @@ namespace Tether.Boss
         {
             if (!IsAlive || isBreakdownActive || IsStunned) return;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             isRunningOpeningCombo = true;
             BoltState.SetChainToBackhand(true);
@@ -536,6 +588,7 @@ namespace Tether.Boss
             if (berserkTimeline != null && berserkTimeline.IsBerserkActive) return;
             if (StateMachine.CurrentState == PhaseTransitionState || StateMachine.CurrentState == BreakdownState) return;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             activeSequenceAttackState = AttackState;
             TrackSkillStart(AttackState, GetSkillLabel(AttackState));
@@ -612,6 +665,7 @@ namespace Tether.Boss
             if (skillState == null || !IsAlive || isBreakdownActive || IsStunned) return;
             if (skillState == BloodSeekState && !isPhase2) return;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
             if (skillState != DashAttackState && skillState != BoltState)
@@ -692,6 +746,7 @@ namespace Tether.Boss
             }
 
             bool isFirstActionOfBattle = !battleStartedLogged;
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
             if ((isFirstActionOfBattle && playOpeningComboOnBattleStart) || (!openingComboCompleted && playOpeningComboOnBattleStart))
@@ -874,6 +929,7 @@ namespace Tether.Boss
         public void GM_JumpToForm(BossFormType targetForm, int? targetPhase)
         {
             if (!IsAlive) return;
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             SetAttackableByPlayerAndPartner(true);
 
@@ -1037,6 +1093,7 @@ namespace Tether.Boss
         public void GM_SetPoise(float poiseValue)
         {
             if (!IsAlive || maxPoise <= 0f) return;
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
             float clamped = Mathf.Clamp(poiseValue, 0f, maxPoise);
@@ -1052,6 +1109,7 @@ namespace Tether.Boss
         public void GM_SetHealth(float hpValue)
         {
             if (isDead) return;
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
             float clamped = Mathf.Clamp(hpValue, 0f, maxHealth);
@@ -1119,7 +1177,7 @@ namespace Tether.Boss
                 angryLoopInfo = $" | AngryLoopPos={safeIndex + 1}/{seq.Count} (Idx={safeIndex},Curr={currentSkill}) | Seq=[{loopList}]";
             }
 
-            return $"Started={battleStartedLogged} | TimelineTime={elapsed:F2}s (BerserkTime={berserkElapsed:F2}s) | Form={currentForm} | Phase2={isPhase2} | Attackable={isAttackableByPlayerAndPartner} | NextSkill={nextSkill} | {thresholds} | {calmStatus} | {m6Status}{angryLoopInfo}";
+            return $"ArenaEntered={HasPlayerEnteredArena} | Started={battleStartedLogged} | TimelineTime={elapsed:F2}s (BerserkTime={berserkElapsed:F2}s) | Form={currentForm} | Phase2={isPhase2} | Attackable={isAttackableByPlayerAndPartner} | NextSkill={nextSkill} | {thresholds} | {calmStatus} | {m6Status}{angryLoopInfo}";
         }
 
         private static object GetMemberFloatOrNull(object target, string[] names)
@@ -1166,6 +1224,7 @@ namespace Tether.Boss
         {
             if (!IsAlive || isBreakdownActive || IsStunned || string.IsNullOrWhiteSpace(skillName)) return false;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             string trimmed = skillName.Trim();
 
@@ -1337,6 +1396,7 @@ namespace Tether.Boss
         public void NotifyM6Ended()
         {
             if (!IsAlive) return;
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             SetAttackableByPlayerAndPartner(true);
 
@@ -1499,9 +1559,10 @@ namespace Tether.Boss
             }
         }
 
-        private BossFormType EvaluateTimelineForm()
+        // 27：爆條結束後一律進入憤怒型態，不再因處於平靜中而回到平靜
+        private BossFormType EvaluateTimelineForm(bool forceAngryAfterBreakdown = false)
         {
-            if (isPhase2 || m6EndedTriggered)
+            if (forceAngryAfterBreakdown || isPhase2 || m6EndedTriggered)
             {
                 return BossFormType.Angry;
             }
@@ -1706,15 +1767,23 @@ namespace Tether.Boss
             isBreakdownActive = false;
         }
 
+        // 27：爆條結束後一律進入憤怒型態
         public void CompleteBreakdownAndResumeNextSkill(float radius, float pushDistance)
         {
             if (!isBreakdownActive || isCompletingBreakdown) return;
             isCompletingBreakdown = true;
 
+            if (berserkTimeline != null && berserkTimeline.IsBerserkActive)
+            {
+                berserkTimeline.StopBerserkTimeline(snapBossToArenaEnd: false);
+            }
+
             SetAttackableByPlayerAndPartner(true);
             SnapBossToGroundIfNeeded();
             isBreakdownActive = false;
             isFacingLocked = false;
+            pendingBerserkAfterAttack = false;
+            m6EndedTriggered = true;
             currentSequenceIndex = interruptedNextSequenceIndex;
             activeSequenceAttackState = null;
             waitingAngryNextSkill = false;
@@ -1728,10 +1797,10 @@ namespace Tether.Boss
 
             ApplyShockwavePushOnly(radius, pushDistance);
 
-            BossFormType nextForm = EvaluateTimelineForm();
-            SetForm(nextForm, forceNotify: true, reason: "BreakdownEnded");
+            BossFormType nextForm = EvaluateTimelineForm(forceAngryAfterBreakdown: true);
+            SetForm(nextForm, forceNotify: true, reason: "BreakdownEnded_ToAngry");
 
-            Debug.Log($"<color=yellow>[Boss 爆條結束] 起身震退（半徑 {radius:F1}、推 {pushDistance:F1}、不傷害），韌性補滿，回到行動狀態！</color>");
+            Debug.Log($"<color=yellow>[Boss 爆條結束] 起身震退（半徑 {radius:F1}、推 {pushDistance:F1}、不傷害），韌性補滿並進入憤怒型態！</color>");
 
             try
             {
@@ -1812,6 +1881,7 @@ namespace Tether.Boss
         {
             if (!IsAlive || isTransitionInvulnerable || !isAttackableByPlayerAndPartner) return;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             TakeDamage(hitInfo.Damage);
             if (!IsAlive) return;
@@ -1841,6 +1911,7 @@ namespace Tether.Boss
         {
             if (isDead || isTransitionInvulnerable || !isAttackableByPlayerAndPartner || amount <= 0f) return;
 
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
             float nextHealth = currentHealth - amount;
@@ -1922,6 +1993,7 @@ namespace Tether.Boss
         [ContextMenu("測試：直接擊敗 Boss（觸發解鎖與 BossBattleEnd）")]
         private void TestKillBoss()
         {
+            hasPlayerEnteredArena = true;
             LogBossBattleStart();
             TakeDamage(currentHealth);
         }

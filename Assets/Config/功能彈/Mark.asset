@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: AB_Mark
   displayName: "\u6A19\u8A18\u5F48"
   slotType: 1
-  acquireMethodType: 2
+  acquireMethodType: 1
   description: 
   acquisitionMethod: "\u5546\u5E97\u6216\u4E3B\u7DDA"
   functionalBulletType: 2

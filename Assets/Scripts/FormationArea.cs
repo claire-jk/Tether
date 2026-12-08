@@ -228,9 +228,11 @@ public class FormationArea : MonoBehaviour
         {
             if (col == null) continue;
 
-            // 1. 敵人／Boss 分支：FB_Normal 造成每秒 15 傷與 8 削韌
+            // 1. 敵人／Boss／小怪分支：FB_Normal 造成每秒 15 傷與削韌
             if (effectType == FormationEffectType.FB_Normal &&
-                (col.CompareTag("Enemy") || col.CompareTag("Boss") || col.GetComponentInParent<BossController>() != null))
+                (col.CompareTag("Enemy") || col.CompareTag("Boss")
+                || col.GetComponentInParent<BossController>() != null
+                || col.GetComponentInParent<MinionController>() != null))
             {
                 Vector2 hitDir = ((Vector2)col.transform.position - evalCenter).normalized;
                 CombatHitInfo hitInfo = new CombatHitInfo(

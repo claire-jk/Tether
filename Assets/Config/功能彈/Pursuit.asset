@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: AB_Combo
   displayName: "\u8FFD\u64CA\u5F48"
   slotType: 1
-  acquireMethodType: 2
+  acquireMethodType: 1
   description: 
   acquisitionMethod: "\u5546\u5E97\u6216\u4E3B\u7DDA"
   functionalBulletType: 3

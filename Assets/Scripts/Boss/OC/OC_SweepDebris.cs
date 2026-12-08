@@ -7,14 +7,20 @@ namespace Tether.Boss
     [RequireComponent(typeof(DestructibleProp))]
     public class OC_SweepDebris : MonoBehaviour, IDamageable, ISweepDebrisInitializable
     {
-        [Header("障礙物掃場設定（21 規格）")]
+        [Header("障礙物掃場設定（24 規格：1s 預警 + 掃過共 4s）")]
         [SerializeField] private float obstacleHeight = 10.0f;
+        [SerializeField] private float warningDuration = 1.0f;
+        [SerializeField] private float totalSequenceDuration = 4.0f;
         [SerializeField] private float sweepSpeed = 6.0f;
         [SerializeField] private float contactDamage = 20.0f;
         [SerializeField] private float poiseDamage = 0f;
-        [SerializeField] private float hitStunDuration = 0.25f;
+        [SerializeField] private float hitStunDuration = 0.2f;
         [SerializeField] private Vector2 defaultMoveDirection = Vector2.left;
         [SerializeField] private float lifeTime = 12.0f;
+
+        [Header("預警視覺表現（可選）")]
+        [SerializeField] private GameObject warningIndicator;
+        [SerializeField] private SpriteRenderer debrisRenderer;
 
         [Header("破壞與勾爪阻擋")]
         [SerializeField] private DestructionSourceFlags requiredBreakSource = DestructionSourceFlags.DefenseChargeDash;
@@ -28,18 +34,39 @@ namespace Tether.Boss
         private GameObject ownerBoss;
         private bool isConsumed = false;
         private bool wallInvulnGranted = false;
+        private float sequenceElapsed = 0f;
+        private bool hasEnteredSweepPhase = false;
+        private Color baseRendererColor = Color.white;
         private readonly HashSet<GameObject> damagedPlayers = new HashSet<GameObject>();
 
         public bool IsAlive => !isConsumed && (destructibleProp == null || !destructibleProp.IsBroken);
+        public bool IsInWarning => sequenceElapsed < Mathf.Max(0f, warningDuration);
         public float Damage => contactDamage;
 
         private void Awake()
         {
             destructibleProp = GetComponent<DestructibleProp>();
+            if (debrisRenderer == null)
+            {
+                debrisRenderer = GetComponent<SpriteRenderer>() ?? GetComponentInChildren<SpriteRenderer>();
+            }
+            if (debrisRenderer != null)
+            {
+                baseRendererColor = debrisRenderer.color;
+            }
+            if (warningIndicator != null)
+            {
+                warningIndicator.SetActive(true);
+            }
+
             moveDirection = defaultMoveDirection.sqrMagnitude > 0.0001f ? defaultMoveDirection.normalized : Vector2.left;
+            sequenceElapsed = 0f;
+            hasEnteredSweepPhase = false;
+
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();
             IgnoreExistingMinionCollisions();
+            ApplyWarningVisualState(true);
         }
 
         private void OnEnable()
@@ -62,9 +89,13 @@ namespace Tether.Boss
         private void Start()
         {
             IgnoreExistingMinionCollisions();
-            if (lifeTime > 0f)
+            float effectiveLife = totalSequenceDuration > 0f
+                ? Mathf.Min(lifeTime > 0f ? lifeTime : totalSequenceDuration, totalSequenceDuration + 0.25f)
+                : lifeTime;
+
+            if (effectiveLife > 0f)
             {
-                Destroy(gameObject, lifeTime);
+                Destroy(gameObject, effectiveLife);
             }
         }
 
@@ -112,9 +143,12 @@ namespace Tether.Boss
         {
             moveDirection = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.left;
             ownerBoss = bossOwner;
+            sequenceElapsed = 0f;
+            hasEnteredSweepPhase = false;
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();
             IgnoreExistingMinionCollisions();
+            ApplyWarningVisualState(true);
         }
 
         private void HandleDebrisBroken(DestructibleProp prop, DestructionSourceFlags source, GameObject instigator)
@@ -124,9 +158,56 @@ namespace Tether.Boss
             Debug.Log($"<color=cyan>[OC_SweepDebris] 障礙物已被破壞！來源：{source}，觸發者：{instigator?.name ?? "Unknown"}</color>");
         }
 
+        private void ApplyWarningVisualState(bool warningActive)
+        {
+            if (warningIndicator != null && warningIndicator.activeSelf != warningActive)
+            {
+                warningIndicator.SetActive(warningActive);
+            }
+
+            if (debrisRenderer != null)
+            {
+                if (warningActive)
+                {
+                    float pulse = 0.45f + 0.35f * Mathf.Sin(Time.time * 24f);
+                    debrisRenderer.color = new Color(1f, 0.55f, 0.15f, Mathf.Clamp01(pulse));
+                }
+                else
+                {
+                    debrisRenderer.color = baseRendererColor;
+                }
+            }
+        }
+
         private void Update()
         {
             if (isConsumed || (destructibleProp != null && destructibleProp.IsBroken)) return;
+
+            sequenceElapsed += Time.deltaTime;
+            float warnSec = Mathf.Max(0f, warningDuration);
+            float totalSec = Mathf.Max(warnSec, totalSequenceDuration);
+
+            // 1. 前 1.0 秒預警階段：顯示預警，不移動、不推擠、不造成傷害
+            if (sequenceElapsed < warnSec)
+            {
+                ApplyWarningVisualState(true);
+                return;
+            }
+
+            // 2. 預警結束進入掃過階段（預警 + 掃過共 4.0 秒）
+            if (!hasEnteredSweepPhase)
+            {
+                hasEnteredSweepPhase = true;
+                ApplyWarningVisualState(false);
+                Debug.Log($"<color=cyan>[OC_SweepDebris][M5] 預警 {warnSec:F1}s 結束，開始掃過（總時長 {totalSec:F1}s）</color>");
+            }
+
+            if (sequenceElapsed >= totalSec)
+            {
+                isConsumed = true;
+                Destroy(gameObject);
+                return;
+            }
 
             Vector2 step = moveDirection * sweepSpeed * Time.deltaTime;
             transform.position += (Vector3)step;

@@ -337,14 +337,10 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
 
-                // B1-29：屍袋爆炸不傷害老卡爾（BossController）
-                if (col.GetComponentInParent<BossController>() != null) continue;
+                // 1.1 規格：屍袋爆炸只對操控角色生效，排除 Boss 與小怪
+                if (!BossEnemyTargetFilter.TryGetValidControllableTarget(col, out GameObject root, out _))
+                    continue;
 
-                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
-                if (damageable == null || !damageable.IsAlive) continue;
-
-                GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
-                if (root.GetComponentInParent<BossController>() != null || root.CompareTag("Boss")) continue;
                 if (damagedTargets.Contains(root)) continue;
                 damagedTargets.Add(root);
 
@@ -355,7 +351,7 @@ namespace Tether.Boss
                 CombatHitInfo hitInfo = new CombatHitInfo(
                     damage: damage,
                     poiseDamage: 0f,
-                    hitStunDuration: 0.25f,
+                    hitStunDuration: 0.2f,
                     sourceType: DamageSourceType.Environment,
                     attacker: gameObject,
                     hitDirection: dir,

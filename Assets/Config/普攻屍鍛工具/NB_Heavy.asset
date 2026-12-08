@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: NB_Heavy
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
   weaponId: NB_Heavy
-  displayName: "\u91CD\u64CA\u5C4D\u935B\u5F48"
+  displayName: "\u7368\u982D\u5F48"
   slotType: 0
   acquireMethodType: 1
   description: 

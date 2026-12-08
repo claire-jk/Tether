@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 
 namespace Tether.Boss
@@ -55,7 +54,7 @@ namespace Tether.Boss
         [SerializeField] private float bossAscendSpeed = 10.0f;
         [SerializeField] private Transform arenaLeftEndPoint;         // 場地左盡頭（M6 出場點）
         [SerializeField] private Transform arenaRightEndPoint;        // 場地右盡頭（M6 出場點）
-        [SerializeField] private bool m6SpawnFromRightEnd = true;
+        [SerializeField] private float m6ReentryDuration = 1.0f;      // M6 遠離玩家盡頭進場耗時 1 秒
 
         [Header("M3 可被攻擊延遲設定（M3 開始後 1.0 秒，即時間軸 7.5 秒可被佩妮洛普攻擊）")]
         [SerializeField] private float m3AttackableDelaySec = 1.0f;
@@ -66,11 +65,11 @@ namespace Tether.Boss
         [SerializeField] private int bagsPerWave = 3;
         [SerializeField] private float bagDropDuration = 1.0f;
 
-        [Header("屍袋閃爍爆炸設定（M4 / 引爆閃爍 0.5 秒）")]
+        [Header("屍袋閃爍爆炸設定（M4 / 開始預警同時引爆、閃爍 0.5 秒）")]
         [SerializeField] private float bagFlashDuration = 0.5f;
         [SerializeField] private float bagFlashInterval = 0.08f;
 
-        [Header("M2：小怪 2 隻（狂暴結束後留場）")]
+        [Header("M2：小怪 2 隻（狂暴結束後留場、遠離玩家側生成）")]
         [SerializeField] private GameObject minionPrefab;             // 掛有 MinionController 的 Prefab
         [SerializeField] private Transform[] minionSpawnPoints;
         [SerializeField] private int minionSpawnCount = 2;
@@ -83,7 +82,7 @@ namespace Tether.Boss
         [SerializeField] private int sawComboCount = 3;
         [SerializeField] private float sawTotalDuration = 8.7f;       // 圓鋸三連 8.7 秒
 
-        [Header("M5：平台上升 + 老卡爾離場（1s）+ 障礙物預警掃過（4s，基礎時間 21.7s）")]
+        [Header("M5：平台上升 + 老卡爾離場（1s）+ 障礙物預警掃過（共 4s，基礎時間 21.7s）")]
         [SerializeField] private GameObject sweepDebrisPrefab;        // 掛有 OC_SweepDebris 的 Prefab
         [SerializeField] private Transform debrisSpawnPointLeft;
         [SerializeField] private Transform debrisSpawnPointRight;
@@ -122,6 +121,7 @@ namespace Tether.Boss
         private readonly List<Vector3> platformInitialPositions = new List<Vector3>();
         private readonly List<Coroutine> platformCoroutines = new List<Coroutine>();
         private readonly List<GameObject> spawnedBags = new List<GameObject>();
+        private readonly List<GameObject> activeSpawnedSaws = new List<GameObject>();
         private readonly HashSet<int> triggeredThresholdIndices = new HashSet<int>();
         private readonly HashSet<BerserkMilestone> executedMilestones = new HashSet<BerserkMilestone>();
 
@@ -163,6 +163,7 @@ namespace Tether.Boss
             if (!isBerserkActive) return;
 
             timelineElapsed += Time.deltaTime;
+            CleanupDestroyedSaws();
 
             if (!TryGetCurrentPosture(out float currentPosture))
             {
@@ -205,6 +206,31 @@ namespace Tether.Boss
                 BerserkMilestone target = postureThresholds[selectedIndex].targetMilestone;
                 Debug.Log($"<color=orange>[BossBerserkTimeline] 韌性 {currentPosture:F0} 觸發門檻（取最低 {lowestThreshold:F0}）-> 推進至 {target}（同步基礎時間 {GetMilestoneBaseTime(target):F1}s）</color>");
                 JumpToMilestone(target);
+            }
+        }
+
+        private void CleanupDestroyedSaws()
+        {
+            for (int i = activeSpawnedSaws.Count - 1; i >= 0; i--)
+            {
+                if (activeSpawnedSaws[i] == null)
+                {
+                    activeSpawnedSaws.RemoveAt(i);
+                }
+            }
+        }
+
+        private bool HasActiveSawsInFlight()
+        {
+            CleanupDestroyedSaws();
+            return activeSpawnedSaws.Count > 0;
+        }
+
+        private IEnumerator WaitForActiveSawsToFinishRoutine()
+        {
+            while (HasActiveSawsInFlight())
+            {
+                yield return null;
             }
         }
 
@@ -338,6 +364,7 @@ namespace Tether.Boss
             currentMilestone = BerserkMilestone.None;
             triggeredThresholdIndices.Clear();
             executedMilestones.Clear();
+            activeSpawnedSaws.Clear();
 
             OnBerserkStarted?.Invoke();
             Debug.Log("<color=magenta>[BossBerserkTimeline] 進入狂暴階段，啟動基礎時間軸（0 / 1.5 / 6.5 / 13.0 / 21.7 / 26.7s）× 韌性門檻（900 / 750 / 600）！</color>");
@@ -377,6 +404,18 @@ namespace Tether.Boss
                 mainAxisCoroutine = null;
             }
 
+            mainAxisCoroutine = StartCoroutine(JumpAfterActiveSawsRoutine(targetMilestone));
+        }
+
+        private IEnumerator JumpAfterActiveSawsRoutine(BerserkMilestone targetMilestone)
+        {
+            if (HasActiveSawsInFlight())
+            {
+                Debug.Log("<color=yellow>[BossBerserkTimeline] 狂暴推進等待已放出的圓鋸跑完再發動下一招...</color>");
+                yield return StartCoroutine(WaitForActiveSawsToFinishRoutine());
+            }
+
+            if (!isBerserkActive) yield break;
             mainAxisCoroutine = StartCoroutine(RunTimelineFrom(targetMilestone));
         }
 
@@ -537,7 +576,7 @@ namespace Tether.Boss
             MovePlatforms(raise: true);
             MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, exitSec);
 
-            Debug.Log($"<color=cyan>[BossBerserkTimeline][M5] 平台上升中，老卡爾離開畫面（{exitSec:F1}s），之後再放障礙物（{obstacleSec:F1}s）。</color>");
+            Debug.Log($"<color=cyan>[BossBerserkTimeline][M5] 平台上升中，老卡爾離開畫面（{exitSec:F1}s），之後再放障礙物（預警＋掃過共 {obstacleSec:F1}s）。</color>");
 
             if (exitSec > 0f)
             {
@@ -575,7 +614,7 @@ namespace Tether.Boss
                 executedMilestones.Add(BerserkMilestone.M2_MinionsAndBagsDrop);
                 EnterMilestone(BerserkMilestone.M2_MinionsAndBagsDrop);
                 bossController?.SetAttackableByPlayerAndPartner(false);
-                SpawnMinions(minionSpawnCount);
+                SpawnMinionsAwayFromPlayer(minionSpawnCount);
                 SpawnUniqueRandomBags(bagsPerWave);
             }
 
@@ -627,7 +666,12 @@ namespace Tether.Boss
                 SyncTimelineToBaseTime(BerserkMilestone.M6_ArenaEndReentry);
                 executedMilestones.Add(BerserkMilestone.M6_ArenaEndReentry);
                 EnterMilestone(BerserkMilestone.M6_ArenaEndReentry);
-                ExecuteM6ArenaEndReentry();
+                yield return StartCoroutine(ExecuteM6ArenaEndReentryRoutine());
+            }
+
+            if (HasActiveSawsInFlight())
+            {
+                yield return StartCoroutine(WaitForActiveSawsToFinishRoutine());
             }
 
             bossController?.SetAttackableByPlayerAndPartner(true);
@@ -635,7 +679,7 @@ namespace Tether.Boss
             timelineElapsed = 0f;
             mainAxisCoroutine = null;
             OnBerserkEnded?.Invoke();
-            Debug.Log("<color=magenta>[BossBerserkTimeline] 狂暴時間軸完成，老卡爾已自場地盡頭出場，小怪留場。</color>");
+            Debug.Log("<color=magenta>[BossBerserkTimeline] 狂暴時間軸完成，老卡爾已自遠離玩家的場地盡頭出場，小怪留場。</color>");
         }
 
         private void EnterMilestone(BerserkMilestone milestone)
@@ -721,12 +765,21 @@ namespace Tether.Boss
                 yield break;
             }
 
-            Debug.Log($"<color=red>[BossBerserkTimeline] {activeBags.Count} 個屍袋開始閃爍並引爆！</color>");
+            float flashSec = Mathf.Max(0.05f, bagFlashDuration);
+            Debug.Log($"<color=red>[BossBerserkTimeline][M4] {activeBags.Count} 個屍袋開始預警（{flashSec:F2}s）並同時引爆！</color>");
+
+            for (int i = 0; i < activeBags.Count; i++)
+            {
+                GameObject bag = activeBags[i];
+                if (bag == null) continue;
+                TryTriggerBagExplosion(bag);
+            }
 
             float elapsed = 0f;
             bool toggle = false;
+            float interval = Mathf.Max(0.02f, bagFlashInterval);
 
-            while (elapsed < bagFlashDuration)
+            while (elapsed < flashSec)
             {
                 toggle = !toggle;
                 for (int i = 0; i < activeBags.Count; i++)
@@ -742,16 +795,14 @@ namespace Tether.Boss
                     bag.transform.localScale = toggle ? Vector3.one * 1.18f : Vector3.one;
                 }
 
-                yield return new WaitForSeconds(bagFlashInterval);
-                elapsed += bagFlashInterval;
+                yield return new WaitForSeconds(interval);
+                elapsed += interval;
             }
 
             for (int i = 0; i < activeBags.Count; i++)
             {
                 GameObject bag = activeBags[i];
                 if (bag == null) continue;
-
-                TryTriggerBagExplosion(bag);
                 Destroy(bag);
             }
 
@@ -895,7 +946,7 @@ namespace Tether.Boss
             Debug.Log($"<color=yellow>[BossBerserkTimeline] 已於 {spawnCount} 個不重複隨機候選點降下屍袋（降下 {bagDropDuration:F1}s、不傷害）。</color>");
         }
 
-        private void SpawnMinions(int count)
+        private void SpawnMinionsAwayFromPlayer(int count)
         {
             if (minionPrefab == null)
             {
@@ -903,23 +954,52 @@ namespace Tether.Boss
                 return;
             }
 
+            ResolveAwayFromPlayerSide(null, out bool awayFromLeft);
+            float centerX = ResolveArenaCenterXFallback();
+            List<Transform> preferredPoints = new List<Transform>();
+            List<Transform> fallbackPoints = new List<Transform>();
+
+            if (minionSpawnPoints != null)
+            {
+                for (int i = 0; i < minionSpawnPoints.Length; i++)
+                {
+                    Transform pt = minionSpawnPoints[i];
+                    if (pt == null) continue;
+                    bool isLeftPoint = pt.position.x < centerX;
+                    if (isLeftPoint == awayFromLeft)
+                    {
+                        preferredPoints.Add(pt);
+                    }
+                    else
+                    {
+                        fallbackPoints.Add(pt);
+                    }
+                }
+            }
+
             for (int i = 0; i < count; i++)
             {
                 Vector3 spawnPos;
-                if (minionSpawnPoints != null && minionSpawnPoints.Length > 0)
+                if (preferredPoints.Count > 0)
                 {
-                    Transform pt = minionSpawnPoints[i % minionSpawnPoints.Length];
-                    spawnPos = pt != null ? pt.position : transform.position + Vector3.right * (i == 0 ? -3f : 3f);
+                    Transform pt = preferredPoints[i % preferredPoints.Count];
+                    spawnPos = new Vector3(pt.position.x + i * 0.6f * (awayFromLeft ? 1f : -1f), pt.position.y, pt.position.z);
+                }
+                else if (fallbackPoints.Count > 0)
+                {
+                    Transform pt = fallbackPoints[i % fallbackPoints.Count];
+                    spawnPos = new Vector3(pt.position.x + i * 0.6f * (awayFromLeft ? 1f : -1f), pt.position.y, pt.position.z);
                 }
                 else
                 {
-                    spawnPos = new Vector3(transform.position.x + (i == 0 ? -3f : 3f), groundReferenceY, 0f);
+                    float baseX = awayFromLeft ? -7f : 7f;
+                    spawnPos = new Vector3(baseX + i * 0.8f * (awayFromLeft ? 1f : -1f), groundReferenceY, 0f);
                 }
 
                 Instantiate(minionPrefab, spawnPos, Quaternion.identity);
             }
 
-            Debug.Log($"<color=yellow>[BossBerserkTimeline] 已生成 {count} 隻小怪（狂暴結束後留場）。</color>");
+            Debug.Log($"<color=yellow>[BossBerserkTimeline][M2] 已於遠離玩家側（{(awayFromLeft ? "左" : "右")}）生成 {count} 隻小怪。</color>");
         }
 
         private OC_Saw.SawLaneBand GetTripleSawBandForIndex(int slashIndex)
@@ -948,6 +1028,11 @@ namespace Tether.Boss
                 SpawnSingleSaw(fromLeft, band);
                 yield return new WaitForSeconds(interval);
             }
+
+            if (HasActiveSawsInFlight())
+            {
+                yield return StartCoroutine(WaitForActiveSawsToFinishRoutine());
+            }
         }
 
         private void SpawnSingleSaw(bool fromLeft, OC_Saw.SawLaneBand band)
@@ -967,6 +1052,7 @@ namespace Tether.Boss
             GameObject ownerObj = bossController != null ? bossController.gameObject : gameObject;
 
             GameObject sawObj = Instantiate(sawPrefab, pos, Quaternion.identity);
+            activeSpawnedSaws.Add(sawObj);
             InitializeSawSafe(sawObj, dir, band, ownerObj);
         }
 
@@ -1031,15 +1117,16 @@ namespace Tether.Boss
 
         private Vector3 GetArenaEndPosition()
         {
-            Transform endPoint = m6SpawnFromRightEnd ? arenaRightEndPoint : arenaLeftEndPoint;
+            ResolveAwayFromPlayerSide(null, out bool awayFromLeft);
+            Transform endPoint = awayFromLeft ? arenaLeftEndPoint : arenaRightEndPoint;
             if (endPoint != null)
             {
                 return endPoint.position;
             }
-            return new Vector3(m6SpawnFromRightEnd ? 10f : -10f, groundReferenceY, 0f);
+            return new Vector3(awayFromLeft ? -10f : 10f, groundReferenceY, 0f);
         }
 
-        private void ExecuteM6ArenaEndReentry()
+        private IEnumerator ExecuteM6ArenaEndReentryRoutine()
         {
             if (bossHeightCoroutine != null)
             {
@@ -1054,12 +1141,29 @@ namespace Tether.Boss
             if (bossTransform != null)
             {
                 Vector3 endPos = GetArenaEndPosition();
-                bossTransform.position = new Vector3(endPos.x, groundReferenceY, bossTransform.position.z);
+                Vector3 targetPos = new Vector3(endPos.x, groundReferenceY, bossTransform.position.z);
+                float faceDir = targetPos.x >= ResolveArenaCenterXFallback() ? -1f : 1f;
 
-                float faceDir = endPos.x >= 0f ? -1f : 1f;
                 Vector3 scale = bossTransform.localScale;
                 scale.x = Mathf.Abs(scale.x) * faceDir;
                 bossTransform.localScale = scale;
+
+                float duration = Mathf.Max(0.05f, m6ReentryDuration);
+                Vector3 startPos = bossTransform.position;
+                float elapsed = 0f;
+
+                while (bossTransform != null && elapsed < duration)
+                {
+                    elapsed += Time.deltaTime;
+                    float t = Mathf.Clamp01(elapsed / duration);
+                    bossTransform.position = Vector3.Lerp(startPos, targetPos, t);
+                    yield return null;
+                }
+
+                if (bossTransform != null)
+                {
+                    bossTransform.position = targetPos;
+                }
             }
         }
     }

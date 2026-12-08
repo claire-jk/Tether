@@ -1,8 +1,11 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using Tether.Boss;
 using Tether.Core;
+using Tether.Player;
+using UnityEditor.Search;
 using UnityEngine;
 
 public enum PartnerAIState
@@ -38,6 +41,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     [Header("核心引用")]
     [SerializeField] private Transform playerTransform; // 主角位置
     [SerializeField] private PlayerController playerController;
+    [SerializeField] private PlayerShooting playerShooting;
     [SerializeField] private SwitchManager switchManager;
     [SerializeField] private Transform bossTransform;    // 指定 Boss 位置
 
@@ -217,6 +221,36 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private GameControlState lastControlState;
     private readonly List<Transform> expiredExcludeKeys = new List<Transform>();
+
+    private PlayerShooting ResolvePlayerShooting()
+    {
+        if (playerShooting != null) return playerShooting;
+
+        if (playerController != null)
+        {
+            playerShooting = playerController.GetComponent<PlayerShooting>();
+            if (playerShooting != null) return playerShooting;
+        }
+
+        if (playerTransform != null)
+        {
+            playerShooting = playerTransform.GetComponent<PlayerShooting>();
+            if (playerShooting != null) return playerShooting;
+        }
+
+        playerShooting = FindAnyObjectByType<PlayerShooting>();
+        return playerShooting;
+    }
+
+    private float ApplyMarkBonusToDamage(GameObject target, float baseDamage)
+    {
+        if (target == null) return baseDamage;
+        PlayerShooting shooting = ResolvePlayerShooting();
+        if (shooting == null) return baseDamage;
+
+        float bonus = shooting.GetMarkDamageBonus(target, DamageSourceType.PartnerAttack, isContinuousDamage: false);
+        return baseDamage + bonus;
+    }
 
     public void SetOvercharged(bool overcharged)
     {
@@ -420,11 +454,18 @@ public class PartnerController : MonoBehaviour, IDamageable
             {
                 playerTransform = p.transform;
                 if (playerController == null) playerController = p.GetComponent<PlayerController>();
+                if (playerShooting == null) playerShooting = p.GetComponent<PlayerShooting>();
             }
         }
-        else if (playerController == null)
+        else
         {
-            playerController = playerTransform.GetComponent<PlayerController>();
+            if (playerController == null) playerController = playerTransform.GetComponent<PlayerController>();
+            if (playerShooting == null) playerShooting = playerTransform.GetComponent<PlayerShooting>();
+        }
+
+        if (playerShooting == null)
+        {
+            playerShooting = FindAnyObjectByType<PlayerShooting>();
         }
 
         if (activeRemembrance == null && playerController?.ActiveLoadout != null)
@@ -1102,7 +1143,8 @@ public class PartnerController : MonoBehaviour, IDamageable
             hitDir = isFacingRight ? Vector2.right : Vector2.left;
         }
 
-        float counterDamage = useRemembranceDamageRange ? RollPursuitDamage() : rebelCounterDamage;
+        float baseCounterDamage = useRemembranceDamageRange ? RollPursuitDamage() : rebelCounterDamage;
+        float counterDamage = ApplyMarkBonusToDamage(target.gameObject, baseCounterDamage);
         CombatHitInfo counterHit = new CombatHitInfo(
             damage: counterDamage,
             poiseDamage: CalculatePoiseFromDamage(counterDamage),
@@ -1626,6 +1668,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (isAttacking || currentTarget == null) return;
 
         float currentDist = Vector2.Distance(transform.position, currentTarget.position);
+        float verticalDelta = Mathf.Abs(currentTarget.position.y - transform.position.y);
         bool hasLineOfSight = !Physics2D.Linecast(transform.position, currentTarget.position, obstacleLayer);
 
         float directionX = Mathf.Sign(currentTarget.position.x - transform.position.x);
@@ -1635,19 +1678,23 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
         else
         {
-            transform.position = Vector3.MoveTowards(transform.position, new Vector3(currentTarget.position.x, transform.position.y, transform.position.z), aiMoveSpeed * Time.deltaTime);
+            transform.position = Vector3.MoveTowards(
+                transform.position,
+                new Vector3(currentTarget.position.x, transform.position.y, transform.position.z),
+                aiMoveSpeed * Time.deltaTime
+            );
         }
 
         if (currentDist < bestDistanceToCurrentTarget - 0.1f)
         {
             bestDistanceToCurrentTarget = currentDist;
-            targetUnreachableTimer = 0f;
-        }
-        else if (hasLineOfSight)
-        {
             targetUnreachableTimer = Mathf.Max(0f, targetUnreachableTimer - Time.deltaTime * 2f);
+            return;
         }
-        else
+
+        // 04-01：沒有視線，或目標在較高平台／高台且距離未明顯縮短時，持續累計無法到達時間
+        bool isUnreachableCandidate = !hasLineOfSight || verticalDelta > Mathf.Max(0.75f, attackRange * 0.6f);
+        if (isUnreachableCandidate)
         {
             targetUnreachableTimer += Time.deltaTime;
             if (targetUnreachableTimer >= maxUnreachableTime)
@@ -1693,7 +1740,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
         StartPunchAnimation(attackDir * 0.6f, 0.15f);
 
-        float finalDamage = RollNoraAttackDamage();
+        float rawDamage = RollNoraAttackDamage();
+        float finalDamage = ApplyMarkBonusToDamage(currentTarget.gameObject, rawDamage);
         float finalPoise = CalculatePoiseFromDamage(finalDamage);
         CombatHitInfo hitInfo = new CombatHitInfo(
             damage: finalDamage,
@@ -1883,7 +1931,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         Vector2 hitDir = ((Vector2)target.position - (Vector2)transform.position).normalized;
         if (hitDir.sqrMagnitude < 0.0001f) hitDir = pursuitDashDir;
 
-        float pursuitDamage = RollPursuitDamage();
+        float basePursuitDamage = RollPursuitDamage();
+        float pursuitDamage = ApplyMarkBonusToDamage(target.gameObject, basePursuitDamage);
         CombatHitInfo hitInfo = new CombatHitInfo(
             damage: pursuitDamage,
             poiseDamage: CalculatePoiseFromDamage(pursuitDamage),

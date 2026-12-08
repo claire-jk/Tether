@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 using Tether.Boss;
+using Tether.Player;
+using Unity.VisualScripting;
+using UnityEngine;
 
 namespace Tether.Player
 {
@@ -46,6 +48,10 @@ namespace Tether.Player
         [SerializeField] private PartnerController partnerController;
         [SerializeField] private PlayerController playerController;
 
+        [Header("切換硬直與放出期間限制 (17 規格對齊)")]
+        [SerializeField] private float deploySwitchStiffDuration = 0.1f; // 模式切換硬直 0.1s
+        [SerializeField] private bool useLegacyFullDeployLock = false;   // 保留相容開關：若企劃確認需全程鎖定可勾選
+
         [Header("06 屍鍛工具三欄與追憶配置（僅休息點更換）")]
         [SerializeField] private LoadoutConfig currentLoadout;
         [SerializeField] private WeaponConfig nbToolConfig;            // NB_ 屍鍛工具
@@ -72,6 +78,7 @@ namespace Tether.Player
         [SerializeField] private FunctionalBulletType activeFunctionalBullet = FunctionalBulletType.Suppression;
         [SerializeField] private GameObject projectileBulletPrefab; // 普攻實體 Bullet 物件 Prefab
         [SerializeField] private GameObject functionalBulletPrefab; // 功能彈實體 Bullet 物件 Prefab（未指定時 fallback 用 projectileBulletPrefab）
+        [SerializeField] private float functionalBulletHomingDetectRadius = 15f; // 功能彈追蹤索敵半徑（<=0 時用 fireRange）
         [SerializeField] private float markDuration = 10f;          // 標記持續時間 10s
         [SerializeField] private float markDamageBonus = 5f;        // 標記固定加傷 +5
         [SerializeField] private float homingFollowDuration = 5f;   // 追蹤彈命中後普攻追蹤持續 5s
@@ -111,6 +118,8 @@ namespace Tether.Player
         private float nextShotAllowedTime = 0f;
         private float lastComboHitTime = -999f;
         private float lastBlockedLogTime = -999f;
+        private float deployLockUntilTime = -999f;
+        private bool wasInDeployedModeLastFrame = true;
 
         // 標記彈：目標 -> 標記到期時間
         private readonly Dictionary<GameObject, float> markedTargetExpireTimes = new Dictionary<GameObject, float>();
@@ -168,6 +177,7 @@ namespace Tether.Player
             {
                 partnerController = FindAnyObjectByType<PartnerController>();
             }
+            wasInDeployedModeLastFrame = IsInDeployedMode();
         }
 
         private void OnEnable()
@@ -453,6 +463,16 @@ namespace Tether.Player
 
         private bool IsPartnerDeployingOrExpanding()
         {
+            if (Time.time < deployLockUntilTime)
+            {
+                return true;
+            }
+
+            if (!useLegacyFullDeployLock)
+            {
+                return false;
+            }
+
             return partnerController != null && (partnerController.IsBallFlying || partnerController.IsExpandingDeploy);
         }
 
@@ -485,12 +505,16 @@ namespace Tether.Player
                 ResetCombo("RetentionExpired");
             }
 
-            if (!IsInDeployedMode())
+            bool inDeployedMode = IsInDeployedMode();
+            if (inDeployedMode && !wasInDeployedModeLastFrame)
             {
-                if (formationState == FormationState.Ready)
-                {
-                    formationState = FormationState.Normal;
-                }
+                deployLockUntilTime = Time.time + Mathf.Max(0f, deploySwitchStiffDuration);
+            }
+            wasInDeployedModeLastFrame = inDeployedMode;
+
+            if (!inDeployedMode)
+            {
+                // 依 2.2 規格：切到防禦模式時保留陣勢彈取出（Ready）狀態
                 return;
             }
 
@@ -527,12 +551,7 @@ namespace Tether.Player
             CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.RightClick);
             ResetCombo("RightClick");
 
-            if (formationState == FormationState.Ready)
-            {
-                formationState = FormationState.Normal;
-                return;
-            }
-
+            // 依規格：陣勢彈取出狀態只影響左鍵，右鍵仍射擊功能彈且不退出取出狀態
             if (mainCamera == null) mainCamera = Camera.main;
             if (muzzlePoint == null) muzzlePoint = transform;
             if (mainCamera == null) return;
@@ -606,6 +625,15 @@ namespace Tether.Player
                     customParam: param,
                     homingAcquiredCallback: (targetTr, dur) => SetHomingTargetForDuration(targetTr, dur)
                 );
+
+                // 依 3.4 規格：目標是敵人的功能彈以追蹤子彈飛行；炸藥彈維持直線飛行
+                if (activeFunctionalBullet != FunctionalBulletType.Explosive)
+                {
+                    float detectRadius = functionalBulletHomingDetectRadius > 0f
+                        ? functionalBulletHomingDetectRadius
+                        : fireRange;
+                    bullet.EnableHoming(homingTurnSpeedDegPerSec, hitLayers, detectRadius);
+                }
             }
         }
 
@@ -768,7 +796,7 @@ namespace Tether.Player
 
             if (IsPartnerDeployingOrExpanding())
             {
-                LogBlockedReasonOncePerSecond("夥伴正在放出或展開中");
+                LogBlockedReasonOncePerSecond("切換硬直或放出限制中，暫時無法射擊");
                 return;
             }
 
@@ -1004,7 +1032,8 @@ namespace Tether.Player
         {
             if (obj == null) return false;
             if (obj.CompareTag("Enemy") || obj.CompareTag("Boss")) return true;
-            return obj.GetComponentInParent<BossController>() != null;
+            return obj.GetComponentInParent<BossController>() != null
+                || obj.GetComponentInParent<MinionController>() != null;
         }
 
         public void RecallFormation()

@@ -1411,6 +1411,12 @@ MonoBehaviour:
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   berserkTimeline: {fileID: 235213635}
+  requirePlayerEnterArena: 1
+  arenaTriggerZone: {fileID: 0}
+  useArenaBoundsFallback: 0
+  arenaBounds:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 12, y: 6, z: 5}
   encounterType: 0
   bossId: OldCarl
   bossDisplayName: OldCarl
@@ -1430,7 +1436,7 @@ MonoBehaviour:
   breakdownDurationSec: 5
   breakdownShockwaveRadius: 3
   breakdownShockwavePush: 4
-  projectilePrefab: {fileID: 4762432832564653636, guid: 43eb5a953a0f92b4292fc88c26c1eb5b, type: 3}
+  projectilePrefab: {fileID: 2524607797877940261, guid: 5108a998a6bf38c46bd256e7019e7fc6, type: 3}
 --- !u!114 &235213633
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1493,7 +1499,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.BossBerserkTimeline
   bossController: {fileID: 235213632}
-  directionResolver: {fileID: 0}
+  directionResolver: {fileID: 235213636}
   bossTransform: {fileID: 235213630}
   berserkPlatforms: []
   platformRaiseOffsetY: 3.5
@@ -1506,7 +1512,7 @@ MonoBehaviour:
   bossAscendSpeed: 10
   arenaLeftEndPoint: {fileID: 656551031}
   arenaRightEndPoint: {fileID: 1673416616}
-  m6SpawnFromRightEnd: 1
+  m6ReentryDuration: 1
   m3AttackableDelaySec: 1
   bagPrefab: {fileID: 627293371017821010, guid: 4bb9a5f9db0b52548ad73ade107e9346, type: 3}
   bagDropPoints:
@@ -1515,7 +1521,7 @@ MonoBehaviour:
   - {fileID: 1837491447}
   bagsPerWave: 3
   bagDropDuration: 1
-  bagFlashDuration: 0.65
+  bagFlashDuration: 0.5
   bagFlashInterval: 0.08
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
   minionSpawnPoints:
@@ -3207,6 +3213,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PartnerController
   playerTransform: {fileID: 1763313303}
   playerController: {fileID: 1763313299}
+  playerShooting: {fileID: 0}
   switchManager: {fileID: 277038069}
   bossTransform: {fileID: 235213630}
   activeRemembrance: {fileID: 11400000, guid: 3e461f0c7bc906a48bb6c067aa98a821, type: 2}
@@ -3245,7 +3252,6 @@ MonoBehaviour:
   defaultBallFlyDuration: 0.5
   defaultExpandDelay: 0.5
   terrainCheckRadiusMultiplier: 0.5
-  butcherTriggerKey: 103
   butcherChunkCount: 5
   butcherChunkDamage: 60
   butcherChunkPoiseDamage: 15
@@ -7522,19 +7528,10 @@ MonoBehaviour:
     m_Bits: 4294967295
   comboStepDistance: 0.5
   comboStepDuration: 0.08
-  attackPoint: {fileID: 1318795996}
-  attackRange: 0.8
-  baseMeleeDamage: 20
-  baseMeleePoiseDamage: 12
   enemyLayer:
     serializedVersion: 2
     m_Bits: 0
-  comboForwardImpulse: 2.5
   defaultHitStunDuration: 0.2
-  trajectoryLine: {fileID: 1787491977}
-  throwForce: 18
-  partnerGravityScale: 1
-  parryKey: 102
   tintSpriteOnRecallInvincible: 1
   recallInvincibleTintColor: {r: 0.65, g: 0.92, b: 1, a: 1}
   recallInvincibleVfxRoot: {fileID: 0}
@@ -7709,27 +7706,30 @@ MonoBehaviour:
   switchManager: {fileID: 277038069}
   partnerController: {fileID: 570418478}
   playerController: {fileID: 1763313299}
+  deploySwitchStiffDuration: 0.1
+  useLegacyFullDeployLock: 0
   currentLoadout: {fileID: 0}
   nbToolConfig: {fileID: 0}
   abToolConfig: {fileID: 0}
   fbToolConfig: {fileID: 0}
   equippedRemembrance: {fileID: 0}
   maxComboHits: 3
-  shotInterval: 0.16
+  shotInterval: 0.3
   comboRetentionDuration: 0.5
-  comboCooldownDuration: 0.6
+  comboCooldownDuration: 0.7
   fireRange: 50
   normalDamage: 15
   normalPoiseDamage: 8
   useIntegerDamageRange: 1
-  damageRangeMin: 12
-  damageRangeMax: 18
+  damageRangeMin: 25
+  damageRangeMax: 35
   hitLayers:
     serializedVersion: 2
     m_Bits: 256
-  activeFunctionalBullet: 0
+  activeFunctionalBullet: 1
   projectileBulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
   functionalBulletPrefab: {fileID: 0}
+  functionalBulletHomingDetectRadius: 15
   markDuration: 10
   markDamageBonus: 5
   homingFollowDuration: 5
@@ -7750,7 +7750,7 @@ MonoBehaviour:
   formationPrefab: {fileID: 5116040381919507593, guid: c28cdab0e347c8742a55c38eb92348a6, type: 3}
   formationBulletPrefab: {fileID: 7815667462769890646, guid: 0ed785f2b7f896646ac2c7ca879efdbb, type: 3}
   selectedFormationEffect: 0
-  formationCooldown: 5
+  formationCooldown: 10
   currentBulletType: 0
   formationState: 0
 --- !u!114 &1763313305
@@ -9369,7 +9369,7 @@ MonoBehaviour:
   minionSpawnY: 0
   bossController: {fileID: 235213632}
   deathHookTriggerTime: 3
-  hookPullSpeed: 16
+  hookPullSpeed: 15
   hookStopDistance: 1.5
   hookSlashDamage: 20
   hookStunDuration: 0.8
@@ -9434,7 +9434,7 @@ MonoBehaviour:
   bossController: {fileID: 235213632}
   directionResolver: {fileID: 235213636}
   bossTransform: {fileID: 235213630}
-  hookAimDuration: 0.6
+  hookAimDuration: 0.8
   lockRemainingDuration: 0.2
   hookSpeed: 20
   hookWidth: 0.5

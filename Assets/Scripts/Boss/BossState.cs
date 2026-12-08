@@ -39,6 +39,67 @@ namespace Tether.Boss
         public virtual void Exit() { }
     }
 
+    /// <summary>
+    /// 1.1 規格：敵方攻擊（Boss 招式、勾爪、屍袋爆炸）只對操控角色生效，不影響小怪等非操控單位
+    /// </summary>
+    internal static class BossEnemyTargetFilter
+    {
+        public static bool TryGetValidControllableTarget(Collider2D col, out GameObject targetRoot, out IDamageable damageable)
+        {
+            targetRoot = null;
+            damageable = null;
+            if (col == null) return false;
+
+            // 排除小怪與 Boss 本體
+            if (col.GetComponentInParent<MinionController>() != null) return false;
+            if (col.GetComponentInParent<BossController>() != null) return false;
+
+            PlayerController player = col.GetComponent<PlayerController>() ?? col.GetComponentInParent<PlayerController>();
+            PartnerController partner = col.GetComponent<PartnerController>() ?? col.GetComponentInParent<PartnerController>();
+
+            if (player == null && partner == null)
+            {
+                return false;
+            }
+
+            if (player != null && player.GetComponent<MinionController>() != null) return false;
+            if (partner != null && partner.GetComponent<MinionController>() != null) return false;
+
+            damageable = col.GetComponent<IDamageable>()
+                ?? col.GetComponentInParent<IDamageable>()
+                ?? (player != null ? player.GetComponent<IDamageable>() : null)
+                ?? (partner != null ? partner.GetComponent<IDamageable>() : null);
+
+            if (damageable == null || !damageable.IsAlive) return false;
+
+            if (player != null)
+            {
+                targetRoot = player.gameObject;
+            }
+            else if (partner != null)
+            {
+                targetRoot = partner.gameObject;
+            }
+            else if (damageable is Component comp)
+            {
+                targetRoot = comp.gameObject;
+            }
+            else
+            {
+                targetRoot = col.gameObject;
+            }
+
+            if (targetRoot.GetComponentInParent<MinionController>() != null)
+            {
+                targetRoot = null;
+                damageable = null;
+                return false;
+            }
+
+            return true;
+        }
+    }
+
     internal static class BossArenaCleanupUtility
     {
         public static int ClearArenaMinions(string reason = "PhaseTransitionCleanup")
@@ -277,9 +338,6 @@ namespace Tether.Boss
         }
     }
 
-    /// <summary>
-    /// 爆條／破防狀態：清除危險物件、跪下 5 秒、韌性為 0 不累積、結束時起身震退並從下一招繼續
-    /// </summary>
     public class BossBreakdownState : BossState
     {
         private readonly float duration;
@@ -332,9 +390,6 @@ namespace Tether.Boss
         }
     }
 
-    /// <summary>
-    /// 一階段轉二階段轉場狀態：2.5 秒無敵、怒吼、清場（含清除小怪）
-    /// </summary>
     public class BossPhaseTransitionState : BossState
     {
         private readonly float duration;

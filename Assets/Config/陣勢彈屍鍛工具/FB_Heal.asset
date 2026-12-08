@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: FB_Heal
   displayName: "\u91AB\u7642\u9663"
   slotType: 2
-  acquireMethodType: 2
+  acquireMethodType: 4
   description: 
   acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
   functionalBulletType: 0

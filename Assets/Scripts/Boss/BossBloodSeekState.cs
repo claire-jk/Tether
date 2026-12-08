@@ -316,10 +316,8 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
 
-                IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
-                if (damageable == null || !damageable.IsAlive) continue;
-
-                GameObject targetRoot = damageable is Component comp ? comp.gameObject : col.gameObject;
+                if (!BossEnemyTargetFilter.TryGetValidControllableTarget(col, out GameObject targetRoot, out IDamageable damageable))
+                    continue;
                 if (hitTargetsThisSlash.Contains(targetRoot)) continue;
 
                 hitTargetsThisSlash.Add(targetRoot);

@@ -154,12 +154,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.OC_Debris
   obstacleHeight: 10
+  warningDuration: 1
+  totalSequenceDuration: 4
   sweepSpeed: 6
   contactDamage: 20
   poiseDamage: 0
-  hitStunDuration: 0.25
+  hitStunDuration: 0.2
   defaultMoveDirection: {x: -1, y: 0}
   lifeTime: 10
+  warningIndicator: {fileID: 0}
+  debrisRenderer: {fileID: 0}
   requiredBreakSource: 16
   wallHitInvulnerableDuration: 1
   wallInvulnSearchRadius: 4

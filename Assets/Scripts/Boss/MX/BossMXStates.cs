@@ -428,6 +428,17 @@ namespace Tether.Boss
 
     internal static class MXSkillCleanupHelper
     {
+        private static bool IsPreservedMinion(GameObject go)
+        {
+            if (go == null) return false;
+            if (go.GetComponent<MinionController>() != null || go.GetComponentInParent<MinionController>() != null)
+            {
+                return true;
+            }
+            string lowerName = go.name.ToLowerInvariant();
+            return lowerName.Contains("minion") || go.name.Contains("小怪");
+        }
+
         public static void CleanupSpawnedObjects(Component source, string tagPrefix)
         {
             if (source == null) return;
@@ -442,11 +453,11 @@ namespace Tether.Boss
                 {
                     foreach (object item in enumerable)
                     {
-                        if (item is GameObject go && go != null)
+                        if (item is GameObject go && go != null && !IsPreservedMinion(go))
                         {
                             Object.Destroy(go);
                         }
-                        else if (item is Component comp && comp != null && comp.gameObject != source.gameObject)
+                        else if (item is Component comp && comp != null && comp.gameObject != source.gameObject && !IsPreservedMinion(comp.gameObject))
                         {
                             Object.Destroy(comp.gameObject);
                         }
@@ -458,7 +469,7 @@ namespace Tether.Boss
             for (int i = 0; i < allObjects.Length; i++)
             {
                 GameObject go = allObjects[i];
-                if (go == null || go == source.gameObject) continue;
+                if (go == null || go == source.gameObject || IsPreservedMinion(go)) continue;
                 if (go.name.Contains(tagPrefix) && (go.name.Contains("(Clone)") || go.name.Contains("Spawn") || go.name.Contains("Prop") || go.name.Contains("Corpse") || go.name.Contains("Debris") || go.name.Contains("Bag")))
                 {
                     Object.Destroy(go);

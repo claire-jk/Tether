@@ -13,10 +13,22 @@ MonoBehaviour:
   m_Name: NB_Normal
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
   weaponId: NB_Normal
-  displayName: "\u5E38\u898F\u5C4D\u935B\u5F48"
+  displayName: "\u666E\u901A\u5F48"
   slotType: 0
+  acquireMethodType: 0
   description: 
   acquisitionMethod: "\u521D\u59CB\u6301\u6709"
+  functionalBulletType: 0
+  functionalCooldown: 15
+  functionalParam: 0
+  functionalTarget: Enemy / Boss
+  formationEffectType: 0
+  formationCooldown: 10
+  formationRadius: 5
+  formationDuration: 10
+  formationDamagePerSec: 15
+  formationHealPercentPerSec: 0.02
+  formationHasteMultiplier: 1.2
   bulletPrefab: {fileID: 7815667462769890646, guid: 22dbbbd6c4e0fd64aa2c4f37c26e355a, type: 3}
   fireRate: 0.2
   damageMultiplier: 1

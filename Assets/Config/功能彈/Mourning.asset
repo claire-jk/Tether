@@ -15,7 +15,7 @@ MonoBehaviour:
   weaponId: AB_Wither
   displayName: "\u5831\u55AA\u5F48"
   slotType: 1
-  acquireMethodType: 2
+  acquireMethodType: 3
   description: 
   acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
   functionalBulletType: 5

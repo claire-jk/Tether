@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: NB_Light
   m_EditorClassIdentifier: Assembly-CSharp::WeaponConfig
   weaponId: NB_Light
-  displayName: "\u9023\u5C04\u5C4D\u935B\u5F48"
+  displayName: "\u5361\u8CD3\u5F48"
   slotType: 0
   acquireMethodType: 1
   description: 

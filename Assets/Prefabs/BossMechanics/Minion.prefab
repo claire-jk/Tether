@@ -189,7 +189,7 @@ MonoBehaviour:
   attackDamage: 10
   attackBoxSize: {x: 1.5, y: 1.5}
   attackBoxOffset: {x: 0.8, y: 0}
-  spriteRenderer: {fileID: 0}
+  spriteRenderer: {fileID: 6562466388325002040}
   telegraphIndicator: {fileID: 0}
   attackHitboxVisual: {fileID: 0}
   deathVfxPrefab: {fileID: 0}
