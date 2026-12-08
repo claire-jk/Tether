@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Tether.Boss
 {
-    public class OC_Bag : MonoBehaviour, IDamageable, IExplodable
+    public class OC_Bag : MonoBehaviour, IDamageable, IExplodable, IDestructible
     {
         public enum ExplosionShape
         {
@@ -15,6 +15,7 @@ namespace Tether.Boss
 
         [Header("自爆與引信設定")]
         [SerializeField] private float fuseDuration = 10.0f;
+        [SerializeField] private float breakFlashDelay = 0.5f;
         [SerializeField] private float preExplosionFlashDelay = 0.5f;
         [SerializeField] private float flashInterval = 0.08f;
         [SerializeField] private bool disableSelfFuse = false;
@@ -24,7 +25,15 @@ namespace Tether.Boss
         [SerializeField] private float dropStartHeightOffset = 2.5f;
         [SerializeField] private bool damageDuringDrop = false;
 
-        [Header("地面屍袋可破壞來源關鍵字（衝刺／二段跳／上挑／下壓）")]
+        [Header("地面屍袋可破壞來源（B1.10：衝刺／二段跳／夥伴／攻擊關鍵字）")]
+        [SerializeField]
+        private DestructionSourceFlags allowedBreakSources =
+            DestructionSourceFlags.DefenseDash |
+            DestructionSourceFlags.DefenseChargeDash |
+            DestructionSourceFlags.DoubleJump;
+
+        [SerializeField] private bool blockNonDestructiveContact = true;
+
         [SerializeField]
         private string[] breakableAttackKeywords =
         {
@@ -47,7 +56,7 @@ namespace Tether.Boss
         [SerializeField] private float beamDamage = 30f;
         [SerializeField] private Vector2 beamDirection = Vector2.right;
 
-        [Header("碰撞與視覺")]
+        [Header("碰撞與視覺（阻擋子彈與勾爪）")]
         [SerializeField] private Collider2D blockProjectileCollider;
         [SerializeField] private SpriteRenderer bagRenderer;
         [SerializeField] private GameObject warningIndicator;
@@ -57,11 +66,15 @@ namespace Tether.Boss
         private bool isExploded = false;
         private bool isDescending = false;
         private float lifeTimer = 0f;
+        private float activeFlashDelay = 0.5f;
         private Coroutine preExplosionCoroutine;
         private Coroutine dropCoroutine;
 
         public bool IsAlive => !isExploded;
         public bool IsDescending => isDescending;
+        public bool IsBroken => isExploded || isDetonating;
+        public DestructionSourceFlags AllowedSources => allowedBreakSources;
+        public bool BlockNonDestructiveContact => blockNonDestructiveContact;
 
         public void SetDisableSelfFuse(bool disabled)
         {
@@ -71,6 +84,12 @@ namespace Tether.Boss
         public void Explode()
         {
             Detonate();
+        }
+
+        public void TriggerDelayedExplosion(float delaySec = 0.5f, string reason = "DelayedExplosion")
+        {
+            if (isExploded || isDetonating) return;
+            StartFlashThenDetonate(Mathf.Max(0.05f, delaySec), reason);
         }
 
         private void Awake()
@@ -83,6 +102,61 @@ namespace Tether.Boss
             {
                 warningIndicator.SetActive(false);
             }
+            EnsureBlockingColliderEnabled();
+        }
+
+        private void EnsureBlockingColliderEnabled()
+        {
+            if (blockProjectileCollider == null)
+            {
+                blockProjectileCollider = GetComponent<Collider2D>();
+            }
+            if (blockProjectileCollider != null)
+            {
+                blockProjectileCollider.enabled = true;
+                if (blockNonDestructiveContact)
+                {
+                    blockProjectileCollider.isTrigger = false;
+                }
+            }
+        }
+
+        public bool TryBreak(DestructionSourceFlags source, GameObject instigator = null, Vector2 hitPoint = default)
+        {
+            if (isExploded || isDetonating) return false;
+            if (isDescending)
+            {
+                Debug.Log("<color=yellow>[OC_Bag] 屍袋降下中，暫不接受破壞</color>");
+                return false;
+            }
+
+            if ((allowedBreakSources & source) == 0)
+            {
+                return false;
+            }
+
+            StartFlashThenDetonate(Mathf.Max(0.05f, breakFlashDelay), $"BreakSource:{source}");
+            Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被來源（{source}）打破，閃爍 {breakFlashDelay:F2}s 後引爆！</color>");
+            return true;
+        }
+
+        private void StartFlashThenDetonate(float flashDuration, string reason)
+        {
+            if (isExploded || isDetonating) return;
+
+            if (preExplosionCoroutine != null)
+            {
+                StopCoroutine(preExplosionCoroutine);
+                preExplosionCoroutine = null;
+            }
+
+            activeFlashDelay = Mathf.Max(0.05f, flashDuration);
+            DevToolsGMAndCsvLogger.Instance?.LogEvent(
+                "06_Boss",
+                "CorpseBagFlashStarted",
+                $"BagId={gameObject.name},Reason={reason},FlashSec={activeFlashDelay:F2}"
+            );
+            preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate(activeFlashDelay));
         }
 
         public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false)
@@ -173,11 +247,11 @@ namespace Tether.Boss
             lifeTimer += Time.deltaTime;
             if (lifeTimer >= fuseDuration)
             {
-                preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate());
+                StartFlashThenDetonate(Mathf.Max(0.05f, preExplosionFlashDelay), "FuseExpired");
             }
         }
 
-        private IEnumerator PreExplosionFlashAndDetonate()
+        private IEnumerator PreExplosionFlashAndDetonate(float flashDuration)
         {
             isDetonating = true;
             if (warningIndicator != null)
@@ -187,20 +261,24 @@ namespace Tether.Boss
 
             float elapsed = 0f;
             bool dimmed = false;
-            while (elapsed < preExplosionFlashDelay)
+            Color originalColor = bagRenderer != null ? bagRenderer.color : Color.white;
+            float interval = Mathf.Max(0.02f, flashInterval);
+
+            while (elapsed < flashDuration)
             {
-                elapsed += Time.deltaTime;
+                elapsed += interval;
                 if (bagRenderer != null)
                 {
                     dimmed = !dimmed;
-                    Color c = bagRenderer.color;
-                    c.a = dimmed ? 0.25f : 1f;
-                    c.r = dimmed ? 1f : 1f;
-                    c.g = dimmed ? 0.35f : 1f;
-                    c.b = dimmed ? 0.35f : 1f;
+                    Color c = dimmed ? new Color(1f, 0.35f, 0.35f, 0.25f) : originalColor;
                     bagRenderer.color = c;
                 }
-                yield return new WaitForSeconds(Mathf.Max(0.02f, flashInterval));
+                yield return new WaitForSeconds(interval);
+            }
+
+            if (bagRenderer != null)
+            {
+                bagRenderer.color = originalColor;
             }
 
             preExplosionCoroutine = null;
@@ -259,10 +337,14 @@ namespace Tether.Boss
                 if (col == null) continue;
                 if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
 
+                // B1-29：屍袋爆炸不傷害老卡爾（BossController）
+                if (col.GetComponentInParent<BossController>() != null) continue;
+
                 IDamageable damageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
                 if (damageable == null || !damageable.IsAlive) continue;
 
                 GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
+                if (root.GetComponentInParent<BossController>() != null || root.CompareTag("Boss")) continue;
                 if (damagedTargets.Contains(root)) continue;
                 damagedTargets.Add(root);
 
@@ -313,8 +395,8 @@ namespace Tether.Boss
 
             if (IsBreakableByGroundMove(hitInfo))
             {
-                Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被招式（{hitInfo.AttackId}）破壞並引爆！</color>");
-                Explode();
+                StartFlashThenDetonate(Mathf.Max(0.05f, breakFlashDelay), $"GroundMove:{hitInfo.AttackId}");
+                Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被招式（{hitInfo.AttackId}）打破，閃爍 {breakFlashDelay:F2}s 後引爆！</color>");
                 return;
             }
 

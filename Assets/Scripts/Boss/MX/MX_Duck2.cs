@@ -33,6 +33,20 @@ namespace Tether.Boss
             }
         }
 
+        private void OnDestroy()
+        {
+            if (duck2HookCoroutine != null)
+            {
+                StopCoroutine(duck2HookCoroutine);
+                duck2HookCoroutine = null;
+            }
+            if (harpoonRunner != null)
+            {
+                harpoonRunner.Exit();
+                harpoonRunner = null;
+            }
+        }
+
         [ContextMenu("測試：啟動 Duck2（繼承 MX_Duck + 3.0s 完整死亡之勾）")]
         public void StartDuck2()
         {
@@ -79,12 +93,20 @@ namespace Tether.Boss
             float elapsed = 0f;
             while (elapsed < deathHookTriggerTime)
             {
-                if (!IsRunning) yield break;
+                if (!IsRunning)
+                {
+                    duck2HookCoroutine = null;
+                    yield break;
+                }
                 elapsed += Time.deltaTime;
                 yield return null;
             }
 
-            if (!IsRunning) yield break;
+            if (!IsRunning)
+            {
+                duck2HookCoroutine = null;
+                yield break;
+            }
 
             hookTriggered = true;
             Vector3 launchOrigin = bossController != null ? bossController.transform.position : transform.position;
@@ -107,6 +129,7 @@ namespace Tether.Boss
                     {
                         harpoonRunner.Exit();
                         harpoonRunner = null;
+                        duck2HookCoroutine = null;
                         yield break;
                     }
                     harpoonRunner.LogicUpdate();

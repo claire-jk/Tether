@@ -12,8 +12,6 @@ public enum FormationEffectType
 
 public class FormationArea : MonoBehaviour
 {
-    private const float PoiseDamageRatio = 1.875f;
-
     [Header("陣地效果類型 (3.5 三種陣地效果)")]
     [SerializeField] private FormationEffectType effectType = FormationEffectType.FB_Normal;
 
@@ -171,8 +169,7 @@ public class FormationArea : MonoBehaviour
 
     public Vector2 GetEvaluationCenter()
     {
-        Transform centerTr = ResolveControlledPlayerTransform();
-        return centerTr != null ? (Vector2)centerTr.position : (Vector2)transform.position;
+        return (Vector2)transform.position;
     }
 
     public bool IsPlayerInRange(Transform playerTr)
@@ -276,38 +273,54 @@ public class FormationArea : MonoBehaviour
     {
         if (playerRoot == null || percent <= 0f) return false;
 
-        MonoBehaviour[] behaviours = playerRoot.GetComponentsInChildren<MonoBehaviour>(true);
-        foreach (var mb in behaviours)
+        IHealReceiver healReceiver = playerRoot.GetComponentInChildren<IHealReceiver>(true);
+        if (healReceiver != null)
         {
-            if (mb == null) continue;
-            var type = mb.GetType();
-            PropertyInfo maxHpProp = type.GetProperty("MaxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                ?? type.GetProperty("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            FieldInfo maxHpField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (!healReceiver.CanReceiveHeal) return false;
 
-            float maxHp = 0f;
-            if (maxHpProp != null && maxHpProp.PropertyType == typeof(float)) maxHp = (float)maxHpProp.GetValue(mb);
-            else if (maxHpProp != null && maxHpProp.PropertyType == typeof(int)) maxHp = (int)maxHpProp.GetValue(mb);
-            else if (maxHpField != null && maxHpField.FieldType == typeof(float)) maxHp = (float)maxHpField.GetValue(mb);
-            else if (maxHpField != null && maxHpField.FieldType == typeof(int)) maxHp = (int)maxHpField.GetValue(mb);
-
-            if (maxHp > 0f)
+            float maxHp = TryGetMaxHealth(playerRoot);
+            float healAmount = maxHp > 0f ? maxHp * percent : 0f;
+            HealRequest request = new HealRequest(
+                amount: healAmount,
+                source: "Formation_FB_Heal",
+                requestedBy: gameObject
+            );
+            HealResult result = healReceiver.RequestHeal(request);
+            if (result.Accepted)
             {
-                float healVal = maxHp * percent;
-                MethodInfo healMethod = type.GetMethod("Heal", new[] { typeof(float) })
-                    ?? type.GetMethod("RestoreHealth", new[] { typeof(float) })
-                    ?? type.GetMethod("AddHealth", new[] { typeof(float) });
-
-                if (healMethod != null)
-                {
-                    healMethod.Invoke(mb, new object[] { healVal });
-                    Debug.Log($"<color=green>[Formation] 醫療陣回復玩家 {healVal:F1} HP（{percent * 100f:F1}% 最大血量）</color>");
-                    return true;
-                }
+                Debug.Log($"<color=green>[Formation] 醫療陣透過 IHealReceiver.RequestHeal 回復 {result.ActualHealed:F1} HP（{percent * 100f:F1}% 最大血量）</color>");
+                return true;
             }
         }
 
         return false;
+    }
+
+    private float TryGetMaxHealth(GameObject targetRoot)
+    {
+        if (targetRoot == null) return 0f;
+        MonoBehaviour[] behaviours = targetRoot.GetComponentsInChildren<MonoBehaviour>(true);
+        foreach (var mb in behaviours)
+        {
+            if (mb == null) continue;
+            float hp = ExtractMaxHealthFromComponent(mb);
+            if (hp > 0f) return hp;
+        }
+        return 0f;
+    }
+
+    private float ExtractMaxHealthFromComponent(MonoBehaviour mb)
+    {
+        var type = mb.GetType();
+        PropertyInfo maxHpProp = type.GetProperty("MaxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? type.GetProperty("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        FieldInfo maxHpField = type.GetField("maxHealth", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        if (maxHpProp != null && maxHpProp.PropertyType == typeof(float)) return (float)maxHpProp.GetValue(mb);
+        if (maxHpProp != null && maxHpProp.PropertyType == typeof(int)) return (int)maxHpProp.GetValue(mb);
+        if (maxHpField != null && maxHpField.FieldType == typeof(float)) return (float)maxHpField.GetValue(mb);
+        if (maxHpField != null && maxHpField.FieldType == typeof(int)) return (int)maxHpField.GetValue(mb);
+        return 0f;
     }
 
     public void RecallFormation()

@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 6251712598747409255}
   - component: {fileID: 112740816492535482}
   - component: {fileID: 7682907512469297034}
+  - component: {fileID: 5778820191364581183}
   m_Layer: 0
   m_Name: OC_SweepDebris
   m_TagString: Untagged
@@ -152,10 +153,53 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: eaa9d83ec4f96c94abc99f6841c5a5d3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.OC_Debris
-  moveSpeed: 6
+  obstacleHeight: 10
+  sweepSpeed: 6
   contactDamage: 20
-  fullScreenHeight: 12
-  moveDirection: {x: -1, y: 0}
+  poiseDamage: 0
+  hitStunDuration: 0.25
+  defaultMoveDirection: {x: -1, y: 0}
   lifeTime: 10
-  requiredSource: 16
+  requiredBreakSource: 16
+  wallHitInvulnerableDuration: 1
+  wallInvulnSearchRadius: 4
+--- !u!114 &5778820191364581183
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6778520977657885775}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d294cdf8c64be9344b803c4c6e3f77dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DestructibleProp
+  allowedSources: 16
+  blockNonDestructiveContact: 1
+  placementMode: 0
+  highAirAltitudeOffset: 3.5
+  blocksHookShot: 1
+  enableSelfDestructTimer: 0
+  selfDestructDelay: 10
+  enableExplosionOnBreak: 0
+  preExplosionFlashDuration: 0.5
+  flashInterval: 0.08
+  explosionShape: 0
+  explosionRadius: 2
+  explosionDamage: 15
+  beamLength: 8
+  beamWidth: 1.2
+  beamDirection: {x: 1, y: 0}
+  explosionVfxPrefab: {fileID: 0}
+  explosionVfxDestroyTime: 2
+  destroyOnBreak: 1
+  destroyDelay: 0
   breakVfxPrefab: {fileID: 0}
+  vfxDestroyTime: 1.5
+  nonDestructiveHitVfxPrefab: {fileID: 0}
+  nonDestructiveHitVfxDestroyTime: 1
+  targetSpriteRenderer: {fileID: 0}
+  onBrokenEvent:
+    m_PersistentCalls:
+      m_Calls: []

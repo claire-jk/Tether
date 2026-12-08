@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Tether.Boss;
+using Tether.Core;
+using UnityEditor.Search;
 using UnityEngine;
 
 public class PlayerController : MonoBehaviour, IDamageable
@@ -116,11 +119,10 @@ public class PlayerController : MonoBehaviour, IDamageable
     [Header("機體資源與血量（已由 HealthSystem 統籌）")]
     [SerializeField] private float defaultHitStunDuration = 0.2f; // 01 預設受擊硬直 0.2s
 
-    [Header("Parry & 投擲拋物線參數")]
+    [Header("投擲拋物線參數")]
     [SerializeField] private TrajectoryLine trajectoryLine;
     [SerializeField] private float throwForce = 18f;
     [SerializeField] private float partnerGravityScale = 1f;
-    [SerializeField] private KeyCode parryKey = KeyCode.F;
 
     [Header("6.2 收回無敵可辨識表現（程式與美術對接）")]
     [SerializeField] private bool tintSpriteOnRecallInvincible = true;
@@ -871,9 +873,6 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     #region 24 玩家端擴充：強制拉扯、暈眩、起身震退、障礙物推動與貼牆無敵
 
-    /// <summary>
-    /// 強制拉扯（物理方式、不可穿牆）：以指定速度向量朝錨點或方向拉扯
-    /// </summary>
     public void ApplyForcedPull(Vector2 pullVelocity, float duration = 0.8f, float stopDistance = 1.5f, Transform anchor = null)
     {
         if (IsDead || rb == null) return;
@@ -959,14 +958,10 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (allowedDist <= 0.005f)
         {
-            // 碰到牆壁不可穿牆，立即停止拉扯
             StopForcedPull();
         }
     }
 
-    /// <summary>
-    /// 暈眩狀態：暈眩期間禁止行動與 E 切換
-    /// </summary>
     public void ApplyStun(float duration)
     {
         if (IsDead || duration <= 0f) return;
@@ -988,9 +983,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         Debug.Log($"<color=red>[Player] 進入暈眩狀態 {duration:F2}s，禁止行動與 E 切換！</color>");
     }
 
-    /// <summary>
-    /// 起身震退（只做位移、不造成傷害）
-    /// </summary>
     public void ApplyWakeupShockwavePush(float radius, float pushDistance)
     {
         if (radius <= 0f || pushDistance <= 0f) return;
@@ -1024,9 +1016,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 障礙物推動：推動前方可推的物理物件或障礙物（不造成傷害）
-    /// </summary>
     private void PushObstaclesAlongHorizontal(float dirX, float moveAmount)
     {
         if (Mathf.Abs(dirX) <= 0.01f || moveAmount <= 0f) return;
@@ -1068,9 +1057,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 檢查指定方向是否緊鄰牆壁／障礙物；若被推到牆邊則啟動受擊無敵
-    /// </summary>
     private bool IsPinnedAgainstWall(Vector2 pushDirection)
     {
         Vector2 dir = pushDirection.sqrMagnitude > 0.0001f ? pushDirection.normalized : new Vector2(-lastMoveDirection, 0f);
@@ -1555,26 +1541,6 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             trajectoryLine.HideLine();
         }
-
-        if (Input.GetKeyDown(parryKey))
-        {
-            PerformParry();
-        }
-    }
-
-    private void PerformParry()
-    {
-        if (partnerController != null && !partnerController.IsDisabled)
-        {
-            partnerController.TriggerParry();
-
-            if (Tether.Core.CameraShakeAndTilt.Instance != null)
-            {
-                Tether.Core.CameraShakeAndTilt.Instance.TriggerParryTilt(5f, 0.15f);
-            }
-
-            Debug.Log("<color=cyan>[Player] 發動招架 (Parry)！</color>");
-        }
     }
 
     #endregion
@@ -1586,6 +1552,11 @@ public class PlayerController : MonoBehaviour, IDamageable
     public void ApplyHit(CombatHitInfo hitInfo)
     {
         if (IsDead) return;
+
+        if (TryHandleRecallParry(hitInfo))
+        {
+            return;
+        }
 
         if (IsInvincible)
         {
@@ -1599,11 +1570,6 @@ public class PlayerController : MonoBehaviour, IDamageable
                 Debug.Log($"<color=cyan>[Invincible] 受擊無敵生效（剩餘 {damageInvincibleTimer:F2}s），免疫本次傷害與硬直！</color>");
                 DevToolsGMAndCsvLogger.Instance?.LogEvent("01_Log", "TakeDamageBlocked", $"Reason=DamageInvincible,Damage={hitInfo.Damage:F1}");
             }
-            return;
-        }
-
-        if (TryHandleRecallParry(hitInfo))
-        {
             return;
         }
 

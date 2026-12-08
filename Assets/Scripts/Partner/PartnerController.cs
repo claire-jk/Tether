@@ -85,7 +85,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float terrainCheckRadiusMultiplier = 0.5f;
 
     [Header("06 屠夫：5 顆追蹤屍塊（各 60 傷 / 冷卻 10s）")]
-    [SerializeField] private KeyCode butcherTriggerKey = KeyCode.None; // 改由收回事件驅動；需要手動測試時可改回 KeyCode.G
     [SerializeField] private int butcherChunkCount = 5;           // 5 顆追蹤屍塊
     [SerializeField] private float butcherChunkDamage = 60f;      // 每顆 60 傷
     [SerializeField] private float butcherChunkPoiseDamage = 15f;
@@ -190,9 +189,6 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsOvercharged => isOvercharged;
     public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
 
-    /// <summary>
-    /// 諾拉是否處於攻擊模式（放出／部署在場且正在攻擊、追擊衝刺或索敵追擊中）
-    /// </summary>
     public bool IsAttackMode => !IsRecalledOrRecalling &&
         (isAttacking || isPursuitDashing || currentState == PartnerAIState.AttackTarget || currentState == PartnerAIState.ChaseTarget);
 
@@ -239,9 +235,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
-    /// <summary>
-    /// 供死亡之勾（HookShot）呼叫：若諾拉處於攻擊模式，不會被死亡之勾勾中
-    /// </summary>
     public bool IsHookBlockedByPartner(GameObject hookTarget = null)
     {
         if (hookTarget != null && hookTarget != gameObject && !hookTarget.transform.IsChildOf(transform))
@@ -959,6 +952,15 @@ public class PartnerController : MonoBehaviour, IDamageable
             ApplyPursuitGuaranteedHit(pursuitDashTarget);
         }
 
+        while (queuedPursuits.Count > 0)
+        {
+            QueuedPursuitRequest queued = queuedPursuits.Dequeue();
+            if (IsValidPursuitTargetTransform(queued.target))
+            {
+                ApplyPursuitGuaranteedHit(queued.target);
+            }
+        }
+
         isPursuitDashing = false;
         pursuitDashTimer = 0f;
         pursuitDashTarget = null;
@@ -1121,11 +1123,6 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
             return;
-        }
-
-        if (butcherTriggerKey != KeyCode.None && Input.GetKeyDown(butcherTriggerKey))
-        {
-            TryTriggerButcherChunks();
         }
 
         if (isParrying)
@@ -1548,7 +1545,6 @@ public class PartnerController : MonoBehaviour, IDamageable
             return false;
         }
 
-        // 追擊略過不可攻擊／半空老卡爾與高空屍袋
         if (IsUntargetableCandidate(target.gameObject, highAirBagHeightThreshold))
         {
             return false;
@@ -2126,6 +2122,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     [ContextMenu("測試：用 CombatHitUtility 命中夥伴 (20傷/10削韌)")]
     private void TestSendHitToPartner()
     {
@@ -2149,6 +2146,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         bool ok = TryTriggerButcherChunks();
         Debug.Log($"<color=yellow>[Test] 觸發屠夫追蹤屍塊結果：{ok}，冷卻中：{IsButcherOnCooldown}</color>");
     }
+#endif
 }
 
 public class HomingCorpseChunk : MonoBehaviour

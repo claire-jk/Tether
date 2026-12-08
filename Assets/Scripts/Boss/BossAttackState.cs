@@ -16,6 +16,7 @@ namespace Tether.Boss
         private readonly float activeDuration = 0.2f;    // 判定 0.2 秒
         private readonly float recoveryDuration = 0.8f;  // 後搖 0.8 秒
         private readonly float swingDamage = 15f;        // 傷害 15
+        private readonly float swingHitStun = 0.2f;      // 受擊硬直 0.2 秒
         private readonly Vector2 hitBoxSize = new Vector2(2f, 2f); // 前方 2x2
 
         private SwingPhase currentPhase;
@@ -111,7 +112,18 @@ namespace Tether.Boss
                 if (damagedTargets.Contains(targetRoot)) continue;
 
                 damagedTargets.Add(targetRoot);
-                damageable.ApplyHit(new CombatHitInfo { Damage = swingDamage, PoiseDamage = 0f });
+                CombatHitInfo hitInfo = new CombatHitInfo(
+                    damage: swingDamage,
+                    poiseDamage: 0f,
+                    hitStunDuration: swingHitStun,
+                    sourceType: DamageSourceType.EnemyAttack,
+                    attacker: boss.gameObject,
+                    hitDirection: new Vector2(facingDirX, 0f),
+                    canBeParried: true,
+                    attackId: "OC_SWING",
+                    hitPosition: targetRoot.transform.position
+                );
+                CombatHitUtility.SendHit(targetRoot, hitInfo);
                 Debug.Log($"<color=red>[Boss][OC_Swing] 命中 {targetRoot.name}，造成 {swingDamage} 點傷害</color>");
             }
         }

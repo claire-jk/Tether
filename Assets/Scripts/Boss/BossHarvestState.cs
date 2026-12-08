@@ -24,6 +24,7 @@ namespace Tether.Boss
         private readonly float boltHitDuration = 0.5f;
         private readonly float recoveryDuration = 1.5f;
         private readonly float shotDamage = 25f;
+        private readonly float bagExplosionDelay = 0.5f;
         private readonly Vector2 boltBoxSize = new Vector2(3.0f, 2.0f);
         private readonly Vector2 bagBreakBoxSize = new Vector2(1.8f, 1.8f);
 
@@ -233,18 +234,11 @@ namespace Tether.Boss
                 if (col == null) continue;
 
                 OC_Bag bag = col.GetComponent<OC_Bag>() ?? col.GetComponentInParent<OC_Bag>();
-                if (bag == null || !bag.IsAlive || brokenBags.Contains(bag.gameObject)) continue;
+                if (bag == null || !bag.IsAlive || bag.IsBroken || brokenBags.Contains(bag.gameObject)) continue;
 
                 brokenBags.Add(bag.gameObject);
-                if (bag is IExplodable explodable)
-                {
-                    explodable.Explode();
-                }
-                else
-                {
-                    bag.gameObject.SetActive(false);
-                }
-                Debug.Log($"<color=cyan>[Boss][Harvest] 衝刺撞破屍袋 {bag.gameObject.name}</color>");
+                bag.TriggerDelayedExplosion(bagExplosionDelay, "BossHarvestDash");
+                Debug.Log($"<color=cyan>[Boss][Harvest] 衝刺撞破屍袋 {bag.gameObject.name}，將於 {bagExplosionDelay:F1}s 後爆炸</color>");
             }
         }
 

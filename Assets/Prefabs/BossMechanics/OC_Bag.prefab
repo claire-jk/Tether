@@ -152,11 +152,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a55b36ad41dab274396c3c61d9e59de9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.OC_Bag
-  placementMode: 0
-  highAirAltitudeOffset: 3.5
   fuseDuration: 10
+  breakFlashDelay: 0.5
   preExplosionFlashDelay: 0.5
   flashInterval: 0.08
+  disableSelfFuse: 0
+  dropDuration: 1
+  dropStartHeightOffset: 2.5
+  damageDuringDrop: 0
+  allowedBreakSources: 60
+  blockNonDestructiveContact: 1
+  breakableAttackKeywords:
+  - DASH
+  - CHARGE
+  - DOUBLE_JUMP
+  - UP_SLASH
+  - UPPER
+  - PLUNGE
+  - DOWN_SLASH
+  - SLAM
   explosionShape: 0
   radialRadius: 2
   radialDamage: 15

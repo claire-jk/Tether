@@ -16,6 +16,7 @@ namespace Tether.Boss
         private readonly float activeDuration = 0.5f;      // 判定 0.5 秒
         private readonly float recoveryDuration = 0.25f;    // 後搖 0.25 秒
         private readonly float boltDamage = 25f;           // 傷害 25
+        private readonly float boltHitStun = 0.2f;         // 受擊硬直 0.2 秒
         private readonly Vector2 hitBoxSize = new Vector2(3f, 2f); // 前方 3x2
 
         private BoltPhase currentPhase;
@@ -135,7 +136,18 @@ namespace Tether.Boss
                 if (damagedTargets.Contains(targetRoot)) continue;
 
                 damagedTargets.Add(targetRoot);
-                damageable.ApplyHit(new CombatHitInfo { Damage = boltDamage, PoiseDamage = 0f });
+                CombatHitInfo hitInfo = new CombatHitInfo(
+                    damage: boltDamage,
+                    poiseDamage: 0f,
+                    hitStunDuration: boltHitStun,
+                    sourceType: DamageSourceType.EnemyAttack,
+                    attacker: boss.gameObject,
+                    hitDirection: new Vector2(facingDirX, 0f),
+                    canBeParried: true,
+                    attackId: "OC_BOLT",
+                    hitPosition: targetRoot.transform.position
+                );
+                CombatHitUtility.SendHit(targetRoot, hitInfo);
                 Debug.Log($"<color=red>[Boss][OC_Bolt] 命中 {targetRoot.name}，造成 {boltDamage} 點傷害</color>");
             }
         }
