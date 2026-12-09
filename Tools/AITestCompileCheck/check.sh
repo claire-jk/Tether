@@ -15,6 +15,9 @@ fetch() { # name version dir
 }
 fetch unityengine.modules 2021.3.33 ue
 fetch nunit 3.5.0 nunit
+# 參考組件是 2021.3，抓不到 Unity 6 中已過時（CS0619，視為錯誤）的 API，這裡另外掃描原始碼。
+OBSOLETE=$(grep -rnE "\.GetInstanceID\(|[^.]GetInstanceID\(|FindObjectsSortMode|FindObjectsOfType<|FindObjectOfType<|\.velocity\b|\.drag\b|\.angularDrag\b" "$REPO/Assets/Scripts" --include=*.cs | sed "s|$REPO/||")
+if [ -n "$OBSOLETE" ]; then echo "[Unity 6 已過時 API]"; echo "$OBSOLETE"; OBS_FAIL=1; else OBS_FAIL=0; fi
 rm -rf "$WORK/src" && mkdir -p "$WORK/src"
 cp "$HERE"/stubs/*.cs "$WORK/" 2>/dev/null; mkdir -p "$WORK/stubs" && cp "$HERE"/stubs/*.cs "$WORK/stubs/"
 cd "$REPO/Assets"
@@ -46,4 +49,4 @@ cd "$WORK"
 OUT=$(dotnet build -nologo -v q 2>&1)
 ERR=$(echo "$OUT" | grep -E "error" | sed -E 's/.*\/src\///; s/\[\/.*//' | sort -u)
 if [ -n "$ERR" ]; then echo "$ERR"; exit 1; fi
-exit 0
+exit $OBS_FAIL

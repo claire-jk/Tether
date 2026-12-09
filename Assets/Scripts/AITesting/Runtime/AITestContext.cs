@@ -681,7 +681,7 @@ namespace Tether.AITesting
             }
         }
 
-        private readonly HashSet<int> seen = new HashSet<int>();
+        private readonly HashSet<Bullet> seen = new HashSet<Bullet>();
         private readonly List<SpawnRecord> records = new List<SpawnRecord>();
 
         public IReadOnlyList<SpawnRecord> Records => records;
@@ -702,12 +702,12 @@ namespace Tether.AITesting
 
         private void Scan()
         {
-            Bullet[] all = FindObjectsByType<Bullet>(FindObjectsSortMode.None);
+            Bullet[] all = FindObjectsByType<Bullet>();
             for (int i = 0; i < all.Length; i++)
             {
                 Bullet b = all[i];
                 if (b == null) continue;
-                if (!seen.Add(b.GetInstanceID())) continue;
+                if (!seen.Add(b)) continue;
                 records.Add(new SpawnRecord
                 {
                     Time = UnityEngine.Time.time,
