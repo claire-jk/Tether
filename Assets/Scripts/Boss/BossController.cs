@@ -121,6 +121,7 @@ namespace Tether.Boss
         };
 
         private int currentSequenceIndex = 0;
+        private int activeSequenceIndex = -1;
         private int interruptedNextSequenceIndex = 0;
         private BossState activeSequenceAttackState = null;
         private float angrySkillCooldownTimer = 0f;
@@ -193,6 +194,8 @@ namespace Tether.Boss
         public bool IsStunned => bossStunTimer > 0f;
         public bool HasPendingPhaseTransition => pendingPhaseTransition;
         public bool IsInBreakdown => isBreakdownActive || currentForm == BossFormType.Breakdown;
+        public bool IsHalfAir => berserkTimeline != null && berserkTimeline.IsHalfAir;
+        public Bounds ArenaBounds => arenaBounds;
         public bool HasCalmEnded => calmEndedTriggered;
         public bool HasM6Ended => m6EndedTriggered;
         public bool HasCompletedOpeningCombo => openingComboCompleted;
@@ -285,6 +288,7 @@ namespace Tether.Boss
             isRunningOpeningCombo = false;
             openingComboCompleted = false;
             currentSequenceIndex = 0;
+            activeSequenceIndex = -1;
             interruptedNextSequenceIndex = 0;
             activeSequenceAttackState = null;
             angrySkillCooldownTimer = 0f;
@@ -544,11 +548,12 @@ namespace Tether.Boss
             List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
             if (seq == null || seq.Count == 0) return;
 
-            currentSequenceIndex = ((currentSequenceIndex % seq.Count) + seq.Count) % seq.Count;
-            BossSequenceSkill skillToCast = seq[currentSequenceIndex];
+            int castIndex = ((currentSequenceIndex % seq.Count) + seq.Count) % seq.Count;
+            BossSequenceSkill skillToCast = seq[castIndex];
             BossState targetState = ResolveSkillState(skillToCast);
 
-            currentSequenceIndex = (currentSequenceIndex + 1) % seq.Count;
+            activeSequenceIndex = castIndex;
+            currentSequenceIndex = (castIndex + 1) % seq.Count;
             interruptedNextSequenceIndex = currentSequenceIndex;
 
             isRunningOpeningCombo = false;
@@ -565,6 +570,7 @@ namespace Tether.Boss
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
             isRunningOpeningCombo = true;
+            activeSequenceIndex = -1;
             BoltState.SetChainToBackhand(true);
             activeSequenceAttackState = DashAttackState;
             TrackSkillStart(DashAttackState, GetSkillLabel(DashAttackState));
@@ -575,6 +581,7 @@ namespace Tether.Boss
         public void ChainIntoBackhandFromOpeningCombo()
         {
             isRunningOpeningCombo = false;
+            activeSequenceIndex = -1;
             BoltState.SetChainToBackhand(false);
             activeSequenceAttackState = BackhandState;
             TrackSkillStart(BackhandState, GetSkillLabel(BackhandState));
@@ -590,6 +597,7 @@ namespace Tether.Boss
 
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
+            activeSequenceIndex = -1;
             activeSequenceAttackState = AttackState;
             TrackSkillStart(AttackState, GetSkillLabel(AttackState));
             StateMachine.ChangeState(AttackState);
@@ -678,7 +686,12 @@ namespace Tether.Boss
             int idx = FindSequenceIndexForState(skillState, seq);
             if (idx >= 0)
             {
+                activeSequenceIndex = idx;
                 currentSequenceIndex = idx;
+            }
+            else
+            {
+                activeSequenceIndex = -1;
             }
 
             activeSequenceAttackState = skillState;
@@ -702,6 +715,7 @@ namespace Tether.Boss
 
             if (completedState == DashAttackState && isRunningOpeningCombo && IsAlive && !isBreakdownActive && !pendingPhaseTransition)
             {
+                activeSequenceIndex = -1;
                 activeSequenceAttackState = BoltState;
                 TrackSkillStart(BoltState, GetSkillLabel(BoltState));
                 Debug.Log("<color=yellow>[Boss 開場連招] Charge 完成，接續 Bolt</color>");
@@ -720,6 +734,7 @@ namespace Tether.Boss
             if (activeSequenceAttackState == completedState)
             {
                 activeSequenceAttackState = null;
+                activeSequenceIndex = -1;
             }
 
             if (currentForm == BossFormType.Angry && !isBreakdownActive && !pendingPhaseTransition)
@@ -998,6 +1013,7 @@ namespace Tether.Boss
                 isCompletingBreakdown = false;
                 isFacingLocked = false;
                 activeSequenceAttackState = null;
+                activeSequenceIndex = -1;
                 waitingAngryNextSkill = false;
                 angrySkillCooldownTimer = 0f;
                 if (maxPoise > 0f && currentPoise <= 0f)
@@ -1242,6 +1258,7 @@ namespace Tether.Boss
 
             if (trimmed.Equals("Bolt", StringComparison.OrdinalIgnoreCase))
             {
+                activeSequenceIndex = -1;
                 activeSequenceAttackState = BoltState;
                 TrackSkillStart(BoltState, "Bolt");
                 StateMachine.ChangeState(BoltState);
@@ -1254,6 +1271,7 @@ namespace Tether.Boss
                 {
                     isPhase2 = true;
                 }
+                activeSequenceIndex = FindSequenceIndexForState(BloodSeekState, GetCurrentPhaseSequence());
                 activeSequenceAttackState = BloodSeekState;
                 TrackSkillStart(BloodSeekState, BossSequenceSkill.BloodSeek.ToString());
                 StateMachine.ChangeState(BloodSeekState);
@@ -1262,6 +1280,7 @@ namespace Tether.Boss
 
             if (TryResolveMxAliasState(trimmed, out BossState mxState, out string mxLabel))
             {
+                activeSequenceIndex = FindSequenceIndexForState(mxState, GetCurrentPhaseSequence());
                 activeSequenceAttackState = mxState;
                 TrackSkillStart(mxState, mxLabel);
                 StateMachine.ChangeState(mxState);
@@ -1276,6 +1295,7 @@ namespace Tether.Boss
             if (Enum.TryParse<BossSequenceSkill>(trimmed, true, out BossSequenceSkill parsedSkill))
             {
                 BossState targetState = ResolveSkillState(parsedSkill);
+                activeSequenceIndex = FindSequenceIndexForState(targetState, GetCurrentPhaseSequence());
                 activeSequenceAttackState = targetState;
                 TrackSkillStart(targetState, parsedSkill.ToString());
                 StateMachine.ChangeState(targetState);
@@ -1433,6 +1453,7 @@ namespace Tether.Boss
             BoltState.SetChainToBackhand(false);
             isPhase2 = true;
             currentSequenceIndex = 0;
+            activeSequenceIndex = -1;
             interruptedNextSequenceIndex = 0;
             activeSequenceAttackState = null;
             waitingAngryNextSkill = false;
@@ -1535,6 +1556,7 @@ namespace Tether.Boss
             SetAttackableByPlayerAndPartner(true);
             pendingBerserkAfterAttack = false;
             currentSequenceIndex = 0;
+            activeSequenceIndex = -1;
             interruptedNextSequenceIndex = 0;
             waitingAngryNextSkill = false;
             angrySkillCooldownTimer = 0f;
@@ -1720,6 +1742,23 @@ namespace Tether.Boss
                 StateMachine.CurrentState.Exit();
             }
 
+            List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
+            int seqCount = seq != null ? seq.Count : 0;
+            bool wasExecutingSequenceSkill = activeSequenceAttackState != null && activeSequenceIndex >= 0 && seqCount > 0;
+
+            if (wasExecutingSequenceSkill)
+            {
+                interruptedNextSequenceIndex = (activeSequenceIndex + 1) % seqCount;
+            }
+            else if (seqCount > 0)
+            {
+                interruptedNextSequenceIndex = ((currentSequenceIndex % seqCount) + seqCount) % seqCount;
+            }
+            else
+            {
+                interruptedNextSequenceIndex = 0;
+            }
+
             if (activeSkillIsAngry && !string.IsNullOrEmpty(activeAngrySkillName))
             {
                 DevToolsGMAndCsvLogger.Instance?.LogBossAngrySkill(
@@ -1736,20 +1775,8 @@ namespace Tether.Boss
             BoltState.SetChainToBackhand(false);
             waitingAngryNextSkill = false;
             angrySkillCooldownTimer = 0f;
-
-            List<BossSequenceSkill> seq = GetCurrentPhaseSequence();
-            int interruptedIdx = currentSequenceIndex;
-            if (activeSequenceAttackState != null)
-            {
-                int foundIdx = FindSequenceIndexForState(activeSequenceAttackState, seq);
-                if (foundIdx >= 0)
-                {
-                    interruptedIdx = foundIdx;
-                }
-            }
-
-            interruptedNextSequenceIndex = (interruptedIdx + 1) % seq.Count;
             activeSequenceAttackState = null;
+            activeSequenceIndex = -1;
             isFacingLocked = false;
             isBreakdownActive = true;
 
@@ -1785,6 +1812,7 @@ namespace Tether.Boss
             pendingBerserkAfterAttack = false;
             m6EndedTriggered = true;
             currentSequenceIndex = interruptedNextSequenceIndex;
+            activeSequenceIndex = -1;
             activeSequenceAttackState = null;
             waitingAngryNextSkill = false;
             angrySkillCooldownTimer = 0f;

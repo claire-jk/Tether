@@ -20,7 +20,9 @@ MonoBehaviour:
   acquisitionMethod: "\u5546\u5E97"
   functionalBulletType: 2
   functionalCooldown: 15
-  functionalParam: 10
+  functionalParam: 0
+  markDuration: 10
+  markDamageBonus: 5
   functionalTarget: Enemy / Boss
   formationEffectType: 0
   formationCooldown: 10

@@ -40,8 +40,12 @@ public class WeaponConfig : ScriptableObject
     public FunctionalBulletType functionalBulletType = FunctionalBulletType.None;
     [Tooltip("功能彈冷卻時間（秒，從右鍵射出時開始計算）")]
     public float functionalCooldown = 15f;
-    [Tooltip("功能彈效果參數（例如：抑制削韌 170、標記加傷 5、追蹤持續 5s 等；設 <= 0 時使用預設值）")]
+    [Tooltip("功能彈效果參數（例如：抑制削韌 170、追蹤持續 5s 等；設 <= 0 時使用預設值；Mark 改用下方 Mark Duration 與 Mark Damage Bonus）")]
     public float functionalParam = 0f;
+    [Tooltip("標記彈持續時間（秒，預設 10s；設 <= 0 時使用預設值）")]
+    public float markDuration = 10f;
+    [Tooltip("標記彈固定加傷值（預設 +5；設 <= 0 時使用預設值）")]
+    public float markDamageBonus = 5f;
     [Tooltip("功能彈作用目標說明或標籤（例如：Enemy / Boss / DestructibleProp）")]
     public string functionalTarget = "Enemy / Boss";
 

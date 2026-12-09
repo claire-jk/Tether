@@ -296,6 +296,15 @@ namespace Tether.Player
 
         private float GetActiveFunctionalParam(FunctionalBulletType type)
         {
+            if (type == FunctionalBulletType.Mark)
+            {
+                if (abToolConfig != null && abToolConfig.functionalBulletType == FunctionalBulletType.Mark && abToolConfig.markDuration > 0f)
+                {
+                    return abToolConfig.markDuration;
+                }
+                return markDuration;
+            }
+
             if (abToolConfig != null && abToolConfig.functionalBulletType == type && abToolConfig.functionalParam > 0f)
             {
                 return abToolConfig.functionalParam;
@@ -304,7 +313,6 @@ namespace Tether.Player
             switch (type)
             {
                 case FunctionalBulletType.Suppression: return 170f;
-                case FunctionalBulletType.Mark: return markDuration;
                 case FunctionalBulletType.Homing: return homingFollowDuration;
                 default: return 0f;
             }
@@ -319,10 +327,11 @@ namespace Tether.Player
             CleanupExpiredMarks();
             if (markedTargetExpireTimes.TryGetValue(target, out float expireTime) && Time.time <= expireTime)
             {
-                float bonus = (abToolConfig != null && abToolConfig.functionalBulletType == FunctionalBulletType.Mark && abToolConfig.functionalParam > 0f)
-                    ? abToolConfig.functionalParam
-                    : markDamageBonus;
-                return bonus;
+                if (abToolConfig != null && abToolConfig.functionalBulletType == FunctionalBulletType.Mark && abToolConfig.markDamageBonus > 0f)
+                {
+                    return abToolConfig.markDamageBonus;
+                }
+                return markDamageBonus;
             }
 
             return 0f;

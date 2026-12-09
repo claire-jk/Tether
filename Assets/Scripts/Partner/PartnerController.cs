@@ -83,7 +83,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     [Header("放出夥伴球與地形判定設定 (2.1 模式切換 / 05 機制破壞)")]
     [SerializeField] private float defaultBallFlySpeed = 25f;
     [SerializeField] private float defaultBallFlyDuration = 0.5f;
-    [SerializeField] private float defaultExpandDelay = 0.5f;
+    [SerializeField] private float defaultExpandDelay = 0f;       // 展開延遲已移除（改由 deployAttackStartDelay 0.5s 控管）
     [Tooltip("地形判定半徑相對於本體的倍率（2.1 / 3.2 規格：0.5 倍）")]
     [SerializeField] private float terrainCheckRadiusMultiplier = 0.5f;
 
@@ -281,23 +281,9 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (boss == null) return false;
 
-        string[] boolNames = { "IsHalfAir", "IsMidAir", "IsInAir", "IsAirborne", "isHalfAir", "isMidAir", "isInAir", "isAirborne" };
-        System.Type type = boss.GetType();
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-
-        for (int i = 0; i < boolNames.Length; i++)
+        if (boss.IsHalfAir)
         {
-            PropertyInfo prop = type.GetProperty(boolNames[i], flags);
-            if (prop != null && prop.PropertyType == typeof(bool))
-            {
-                if ((bool)prop.GetValue(boss)) return true;
-            }
-
-            FieldInfo field = type.GetField(boolNames[i], flags);
-            if (field != null && field.FieldType == typeof(bool))
-            {
-                if ((bool)field.GetValue(boss)) return true;
-            }
+            return true;
         }
 
         DestructibleProp propComp = boss.GetComponent<DestructibleProp>() ?? boss.GetComponentInChildren<DestructibleProp>();
@@ -319,26 +305,12 @@ public class PartnerController : MonoBehaviour, IDamageable
             return true;
         }
 
-        string[] boolNames = { "IsHighAir", "isHighAir", "isAirborne", "IsAirborne" };
-        System.Type type = bag.GetType();
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        for (int i = 0; i < boolNames.Length; i++)
-        {
-            PropertyInfo prop = type.GetProperty(boolNames[i], flags);
-            if (prop != null && prop.PropertyType == typeof(bool) && (bool)prop.GetValue(bag))
-            {
-                return true;
-            }
-            FieldInfo field = type.GetField(boolNames[i], flags);
-            if (field != null && field.FieldType == typeof(bool) && (bool)field.GetValue(bag))
-            {
-                return true;
-            }
-        }
-
         return bag.transform.position.y >= heightThreshold;
     }
 
+    /// <summary>
+    /// 諾拉索敵、追擊與鎖定用：半空中的 Boss 或高空屍袋不可被諾拉鎖定／追擊
+    /// </summary>
     public static bool IsUntargetableCandidate(GameObject obj, float highAirThreshold = 2.5f)
     {
         if (obj == null) return true;
@@ -356,6 +328,22 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 佩妮洛普子彈等投射物命中判定：半空老卡爾仍可被子彈擊中（除非 Boss 已死亡、無敵或不可被攻擊）
+    /// </summary>
+    public static bool CanProjectileHitTarget(GameObject obj)
+    {
+        if (obj == null) return false;
+
+        BossController boss = obj.GetComponent<BossController>() ?? obj.GetComponentInParent<BossController>();
+        if (boss != null)
+        {
+            return boss.IsAlive && !boss.IsInvulnerable && boss.IsAttackableByPlayerAndPartner;
+        }
+
+        return true;
     }
 
     private Transform FindNearestEnemyForOvercharge()

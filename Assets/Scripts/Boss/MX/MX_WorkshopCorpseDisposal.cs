@@ -139,6 +139,10 @@ namespace Tether.Boss
                 if (!s0Done && elapsed >= lowerSaw1Time)
                 {
                     s0Done = true;
+                    if (directionResolver != null)
+                    {
+                        directionResolver.CaptureWarningContext();
+                    }
                     SpawnSawAtSide(RelativeSide.Far, OC_Saw.SawLaneBand.LowerLane_0_to_3, lowerSawY, lowerSaw1Speed, owner, "LowerSaw_0.0s");
                 }
 

@@ -15,7 +15,8 @@ namespace Tether.Boss
     {
         public Vector3 warningOrigin;
         public Vector3 playerPosAtWarning;
-        public float sideSign; // -1 為左，+1 為右
+        public float sideSign;          // -1 為左，+1 為右
+        public float referenceSign;     // 最近一次基準側別：-1 為左牆，+1 為右牆
         public RelativeSide primarySide;
         public RelativeSide secondarySide;
     }
@@ -32,9 +33,11 @@ namespace Tether.Boss
 
         private WarningDirectionContext cachedWarningContext;
         private bool hasCachedWarning;
+        private float lastReferenceSign = 1f; // -1 左牆，+1 右牆
 
         public WarningDirectionContext CachedWarningContext => cachedWarningContext;
         public bool HasCachedWarning => hasCachedWarning;
+        public float LastReferenceSign => lastReferenceSign;
         public float ArenaCenterX => ResolveArenaCenterX();
         public float LeftWallX => ResolveLeftWallX();
         public float RightWallX => ResolveRightWallX();
@@ -85,8 +88,28 @@ namespace Tether.Boss
             return 0f;
         }
 
+        public void SetReferenceSign(float sign)
+        {
+            if (Mathf.Abs(sign) > 0.001f)
+            {
+                lastReferenceSign = Mathf.Sign(sign);
+                cachedWarningContext.referenceSign = lastReferenceSign;
+            }
+        }
+
+        public float GetWallXBySign(float sign)
+        {
+            return sign >= 0f ? ResolveRightWallX() : ResolveLeftWallX();
+        }
+
         public void OverrideContext(WarningDirectionContext context)
         {
+            float resolvedRefSign = Mathf.Abs(context.referenceSign) > 0.001f
+                ? Mathf.Sign(context.referenceSign)
+                : (Mathf.Abs(context.sideSign) > 0.001f ? Mathf.Sign(context.sideSign) : lastReferenceSign);
+
+            lastReferenceSign = resolvedRefSign;
+            context.referenceSign = resolvedRefSign;
             cachedWarningContext = context;
             hasCachedWarning = true;
         }
@@ -112,12 +135,14 @@ namespace Tether.Boss
 
             float dxFromCenter = playerPos.x - centerX;
             float sideSign = Mathf.Abs(dxFromCenter) > 0.001f ? Mathf.Sign(dxFromCenter) : 1f;
+            lastReferenceSign = sideSign;
 
             cachedWarningContext = new WarningDirectionContext
             {
                 warningOrigin = origin,
                 playerPosAtWarning = playerPos,
                 sideSign = sideSign,
+                referenceSign = lastReferenceSign,
                 primarySide = RelativeSide.Near,
                 secondarySide = RelativeSide.SameSide
             };
@@ -157,17 +182,21 @@ namespace Tether.Boss
         public Vector3 GetPositionForSide(RelativeSide side, float nearOffset = 2.5f, float farOffset = 7.0f, float sideOffset = 4.0f, float yPos = 0f, WarningDirectionContext? contextOverride = null)
         {
             WarningDirectionContext ctx = contextOverride ?? (hasCachedWarning ? cachedWarningContext : CaptureWarningContext());
-            float sign = ctx.sideSign; // +1 代表操控角色偏右，-1 代表操控角色偏左
+            float playerSign = Mathf.Abs(ctx.sideSign) > 0.001f ? Mathf.Sign(ctx.sideSign) : 1f;
+            float refSign = Mathf.Abs(ctx.referenceSign) > 0.001f ? Mathf.Sign(ctx.referenceSign) : lastReferenceSign;
+
             float centerX = ResolveArenaCenterX();
-            float nearWallX = sign > 0f ? ResolveRightWallX() : ResolveLeftWallX();
-            float farWallX = sign > 0f ? ResolveLeftWallX() : ResolveRightWallX();
+            float nearWallX = GetWallXBySign(playerSign);
+            float farWallX = GetWallXBySign(-playerSign);
+            float sameRefWallX = GetWallXBySign(refSign);
+            float oppositeRefWallX = GetWallXBySign(-refSign);
 
             float x = side switch
             {
-                RelativeSide.Near => Mathf.Clamp(ctx.playerPosAtWarning.x + sign * nearOffset, ResolveLeftWallX(), ResolveRightWallX()),
+                RelativeSide.Near => nearWallX,
                 RelativeSide.Far => farWallX,
-                RelativeSide.SameSide => nearWallX,
-                RelativeSide.Opposite => farWallX,
+                RelativeSide.SameSide => sameRefWallX,
+                RelativeSide.Opposite => oppositeRefWallX,
                 _ => centerX
             };
 

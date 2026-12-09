@@ -183,8 +183,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     private float currentActiveDashSpeed;
     private float shiftHoldTimer;
     private bool isChargingDash;
+    private bool releaseDashOnCurrentFrame;
     private bool releaseChargedDashOnCurrentFrame;
-    private float releaseChargedDashDirX;
+    private float releaseDashDirX;
     private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
 
     // 攻擊小位移內部狀態
@@ -498,8 +499,9 @@ public class PlayerController : MonoBehaviour, IDamageable
     private void CancelChargeDashState()
     {
         shiftHoldTimer = 0f;
+        releaseDashOnCurrentFrame = false;
         releaseChargedDashOnCurrentFrame = false;
-        releaseChargedDashDirX = 0f;
+        releaseDashDirX = 0f;
         if (isChargingDash)
         {
             SetChargeDashReady(false);
@@ -599,8 +601,9 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void UpdateChargeDashInput()
     {
+        releaseDashOnCurrentFrame = false;
         releaseChargedDashOnCurrentFrame = false;
-        releaseChargedDashDirX = 0f;
+        releaseDashDirX = 0f;
 
         if (!IsInDefenseRecalledMode())
         {
@@ -630,12 +633,14 @@ public class PlayerController : MonoBehaviour, IDamageable
             bool stillHoldingAnyShift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             if (!stillHoldingAnyShift)
             {
-                if (isChargingDash && hasHorizontalInput)
+                bool isChargedRelease = isChargingDash || shiftHoldTimer >= chargeThreshold;
+                if (hasHorizontalInput)
                 {
-                    releaseChargedDashOnCurrentFrame = true;
-                    releaseChargedDashDirX = Mathf.Sign(moveX);
+                    releaseDashOnCurrentFrame = true;
+                    releaseChargedDashOnCurrentFrame = isChargedRelease;
+                    releaseDashDirX = Mathf.Sign(moveX);
                 }
-                else if (isChargingDash)
+                else if (isChargedRelease)
                 {
                     Debug.Log("<color=yellow>[5.1 ChargeDash] 蓄力完成後放開 Shift 但未按方向，已取消蓄力且不衝刺。</color>");
                     DevToolsGMAndCsvLogger.Instance?.LogInput("ChargeDash Cancelled (NoDirection)");
@@ -1101,16 +1106,17 @@ public class PlayerController : MonoBehaviour, IDamageable
                               || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow);
         bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
 
-        if (releaseChargedDashOnCurrentFrame && hasHorizontalInput)
+        if (IsInDefenseRecalledMode())
         {
-            float dirX = Mathf.Sign(moveX);
-            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), true));
+            if (releaseDashOnCurrentFrame && hasHorizontalInput)
+            {
+                frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(releaseDashDirX, 0f), releaseChargedDashOnCurrentFrame));
+            }
         }
         else if (hasHorizontalInput && (shiftJustPressed || (shiftHeld && dirJustPressed)))
         {
             float dirX = Mathf.Sign(moveX);
-            bool chargedDash = IsInDefenseRecalledMode() && isChargingDash;
-            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedDash));
+            frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), false));
         }
 
         if (Input.GetKeyDown(KeyCode.E))

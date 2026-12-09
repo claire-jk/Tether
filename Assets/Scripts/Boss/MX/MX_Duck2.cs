@@ -7,7 +7,6 @@ namespace Tether.Boss
     public class MX_Duck2 : MX_Duck
     {
         [Header("MX_Duck2 死亡之勾設定（3.0s 施放）")]
-        [SerializeField] private BossController bossController;
         [SerializeField] private float deathHookTriggerTime = 3.0f;
         [SerializeField] private float hookPullSpeed = 15f;
         [SerializeField] private float hookStopDistance = 1.5f;
@@ -25,12 +24,9 @@ namespace Tether.Boss
         public event Action<Vector3> OnDeathHookLaunched;
         public event Action OnDuck2Ended;
 
-        private void Awake()
+        protected override void Awake()
         {
-            if (bossController == null)
-            {
-                bossController = GetComponent<BossController>() ?? GetComponentInParent<BossController>();
-            }
+            base.Awake();
         }
 
         private void OnDestroy()
@@ -51,6 +47,13 @@ namespace Tether.Boss
         public void StartDuck2()
         {
             StopDuck2();
+
+            if (bossController == null)
+            {
+                bossController = GetComponent<BossController>()
+                    ?? GetComponentInParent<BossController>()
+                    ?? FindAnyObjectByType<BossController>();
+            }
 
             isDuck2Active = true;
             hasLoggedDuck2Result = false;

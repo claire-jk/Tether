@@ -594,10 +594,12 @@ namespace Tether.Boss
                 warningOrigin = new Vector3(centerX, transform.position.y, transform.position.z),
                 playerPosAtWarning = referencePos,
                 sideSign = sideSign,
+                referenceSign = sideSign,
                 primarySide = RelativeSide.Near,
                 secondarySide = RelativeSide.SameSide
             };
             directionResolver.CaptureWarningContext(ctx.warningOrigin, activePlayer);
+            directionResolver.SetReferenceSign(sideSign);
             directionResolver.OverrideContext(ctx);
         }
 
@@ -613,7 +615,20 @@ namespace Tether.Boss
             }
             else
             {
-                startX = side == RelativeSide.Near ? GetResolvedRightArenaEdgeX() : GetResolvedLeftArenaEdgeX();
+                float refSign = 1f;
+                Transform activePlayer = FindActivePlayerTransform();
+                if (activePlayer != null && Mathf.Abs(activePlayer.position.x - centerX) > 0.001f)
+                {
+                    refSign = Mathf.Sign(activePlayer.position.x - centerX);
+                }
+
+                float targetSign = side switch
+                {
+                    RelativeSide.Near or RelativeSide.SameSide => refSign,
+                    RelativeSide.Far or RelativeSide.Opposite => -refSign,
+                    _ => refSign
+                };
+                startX = targetSign >= 0f ? GetResolvedRightArenaEdgeX() : GetResolvedLeftArenaEdgeX();
             }
 
             bool spawnFromLeft = startX <= centerX;

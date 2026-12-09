@@ -27,7 +27,7 @@ public class SwitchManager : MonoBehaviour
     [Header("放出（夥伴球）時間參數")]
     [SerializeField] private float deployFlySpeed = 25f;         // 夥伴球飛行速度（25 unit/s）
     [SerializeField] private float deployFlyDuration = 0.5f;     // 夥伴球飛行時間（0.5s）
-    [SerializeField] private float deployExpandDelay = 0.5f;     // 展開延遲時間（0.5s）
+    [SerializeField] private float deployExpandDelay = 0f;       // 展開延遲已移除（改由 PartnerController 攻擊啟動延遲 0.5s 控管）
 
     private const string SwitchCooldownKey = "Switch_E";
 
@@ -255,7 +255,7 @@ public class SwitchManager : MonoBehaviour
             );
 
             switchSequenceCoroutine = StartCoroutine(DeploySequenceRoutine(partnerCtrl));
-            Debug.Log("<color=green>[Switch] 執行放出！夥伴球以 25 unit/s 飛出 0.5s，隨後展開延遲 0.5s</color>");
+            Debug.Log($"<color=green>[Switch] 執行放出！夥伴球以 {deployFlySpeed:F1} unit/s 飛出 {deployFlyDuration:F1}s 後展開</color>");
         }
     }
 
@@ -283,17 +283,6 @@ public class SwitchManager : MonoBehaviour
             if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
             {
                 flyTimer += Time.deltaTime;
-            }
-            yield return null;
-        }
-
-        float expandTimer = 0f;
-        while (expandTimer < deployExpandDelay)
-        {
-            if (currentState != GameControlState.Deployed) yield break;
-            if (CombatInputBuffer.Instance == null || !CombatInputBuffer.Instance.IsGamePaused())
-            {
-                expandTimer += Time.deltaTime;
             }
             yield return null;
         }

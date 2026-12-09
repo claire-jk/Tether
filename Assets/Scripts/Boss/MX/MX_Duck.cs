@@ -19,7 +19,7 @@ namespace Tether.Boss
         }
 
         [Header("場地寬度統一設定（B1.1 寬 17.8）")]
-        [SerializeField] private BossController bossController;
+        protected BossController bossController;
         [SerializeField] private bool useArenaWidth = true;
         [SerializeField] private float arenaWidth = 17.8f;
         [SerializeField] private float arenaCenterX = 0f;
@@ -72,11 +72,13 @@ namespace Tether.Boss
         public event Action OnFuseExpired;
         public event Action OnDuckCompleted;
 
-        private void Awake()
+        protected virtual void Awake()
         {
             if (bossController == null)
             {
-                bossController = FindAnyObjectByType<BossController>();
+                bossController = GetComponent<BossController>()
+                    ?? GetComponentInParent<BossController>()
+                    ?? FindAnyObjectByType<BossController>();
             }
         }
 
