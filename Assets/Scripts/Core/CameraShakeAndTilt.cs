@@ -137,8 +137,8 @@ namespace Tether.Core
             }
 
             float inputY = 0f;
-            if (Input.GetKey(KeyCode.W)) inputY += 1f;
-            if (Input.GetKey(KeyCode.S)) inputY -= 1f;
+            if (TetherInput.GetKey(KeyCode.W)) inputY += 1f;
+            if (TetherInput.GetKey(KeyCode.S)) inputY -= 1f;
 
             if (Mathf.Abs(inputY) > 0.01f)
             {

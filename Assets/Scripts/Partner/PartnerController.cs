@@ -2101,7 +2101,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         if (Camera.main == null) return;
-        Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        Vector3 mousePosition = Camera.main.ScreenToWorldPoint(TetherInput.mousePosition);
 
         if (mousePosition.x > transform.position.x && !isFacingRight) SetFacingRight(true);
         else if (mousePosition.x < transform.position.x && isFacingRight) SetFacingRight(false);

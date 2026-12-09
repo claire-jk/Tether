@@ -22,12 +22,12 @@ public class RestPointZone : MonoBehaviour, IRestPointProvider
     {
         if (!isPlayerInside || currentPlayer == null) return;
 
-        if (restInteractKey != KeyCode.None && Input.GetKeyDown(restInteractKey))
+        if (restInteractKey != KeyCode.None && TetherInput.GetKeyDown(restInteractKey))
         {
             TriggerRest(currentPlayer, forceRepeat: true);
         }
 
-        if (testEquipKey != KeyCode.None && Input.GetKeyDown(testEquipKey))
+        if (testEquipKey != KeyCode.None && TetherInput.GetKeyDown(testEquipKey))
         {
             if (currentPlayer.ActiveLoadout != null)
             {
@@ -40,7 +40,7 @@ public class RestPointZone : MonoBehaviour, IRestPointProvider
     {
         if (!isPlayerInside || currentPlayer == null) return;
 
-        if (restInteractKey != KeyCode.None && Input.GetKeyDown(restInteractKey))
+        if (restInteractKey != KeyCode.None && TetherInput.GetKeyDown(restInteractKey))
         {
             TriggerRest(currentPlayer, forceRepeat: true);
         }

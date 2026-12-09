@@ -27,3 +27,6 @@
 # OS 自動產生的系統檔
 .DS_Store
 Thumbs.db
+
+# AI 測試報告輸出
+/AITestReports/

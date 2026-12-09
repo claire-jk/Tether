@@ -206,7 +206,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             healthSystem.RequestHeal(new HealRequest(healthSystem.MaxHealth - healthSystem.CurrentHealth, "GM_GodMode", gameObject));
         }
 
-        if (Input.GetKeyDown(toggleGmPanelKey))
+        if (TetherInput.GetKeyDown(toggleGmPanelKey))
         {
             showGmPanel = !showGmPanel;
             if (showGmPanel)
@@ -217,7 +217,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             LogInput($"GM Panel -> {(showGmPanel ? "OPEN" : "CLOSE")}");
         }
 
-        if (Input.GetKeyDown(toggleRestPointKey) && playerController != null)
+        if (TetherInput.GetKeyDown(toggleRestPointKey) && playerController != null)
         {
             bool nextRest = !playerController.IsAtRestPoint;
             playerController.SetRestPointState(nextRest);
@@ -226,14 +226,14 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             Debug.Log($"<color=cyan>[GM] 切換休息點狀態：{nextRest}</color>");
         }
 
-        if (Input.GetKeyDown(triggerButcherKey) && partnerController != null)
+        if (TetherInput.GetKeyDown(triggerButcherKey) && partnerController != null)
         {
             bool ok = partnerController.TryTriggerButcherChunks();
             LogEvent("GM", "TriggerButcher", $"Triggered={ok}");
             LogInput($"Trigger Butcher -> {ok}");
         }
 
-        if (Input.GetKeyDown(triggerParryAndCounterKey) && partnerController != null)
+        if (TetherInput.GetKeyDown(triggerParryAndCounterKey) && partnerController != null)
         {
             partnerController.TriggerParry();
             partnerController.TriggerRebelCounterPursuit();
@@ -241,17 +241,17 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
             LogInput("Trigger Parry + Counter");
         }
 
-        if (Input.GetKeyDown(exportCsvKey))
+        if (TetherInput.GetKeyDown(exportCsvKey))
         {
             ExportCsvLog();
         }
 
-        if (Input.GetKeyDown(resetCooldownsKey))
+        if (TetherInput.GetKeyDown(resetCooldownsKey))
         {
             GM_ResetAllCooldowns();
         }
 
-        if (Input.GetKeyDown(forcePursuitOnCursorKey))
+        if (TetherInput.GetKeyDown(forcePursuitOnCursorKey))
         {
             GM_ForcePursuitOnCursorEnemy();
         }
@@ -894,7 +894,7 @@ public class DevToolsGMAndCsvLogger : MonoBehaviour
         Camera cam = Camera.main;
         if (cam == null) return null;
 
-        Vector3 mouseScreen = Input.mousePosition;
+        Vector3 mouseScreen = TetherInput.mousePosition;
         Vector3 worldPos3 = cam.ScreenToWorldPoint(mouseScreen);
         return new Vector2(worldPos3.x, worldPos3.y);
     }

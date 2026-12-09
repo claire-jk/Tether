@@ -21,8 +21,8 @@ public class CameraVerticalLook : MonoBehaviour
         }
 
         float verticalInput = 0f;
-        if (Input.GetKey(KeyCode.W)) verticalInput += 1f;
-        if (Input.GetKey(KeyCode.S)) verticalInput -= 1f;
+        if (TetherInput.GetKey(KeyCode.W)) verticalInput += 1f;
+        if (TetherInput.GetKey(KeyCode.S)) verticalInput -= 1f;
 
         if (!Mathf.Approximately(verticalInput, 0f))
         {

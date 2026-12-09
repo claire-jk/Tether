@@ -611,9 +611,9 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-        bool shiftReleased = Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift);
-        float moveX = Input.GetAxisRaw("Horizontal");
+        bool shiftHeld = TetherInput.GetKey(KeyCode.LeftShift) || TetherInput.GetKey(KeyCode.RightShift);
+        bool shiftReleased = TetherInput.GetKeyUp(KeyCode.LeftShift) || TetherInput.GetKeyUp(KeyCode.RightShift);
+        float moveX = TetherInput.GetAxisRaw("Horizontal");
         bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
 
         if (shiftHeld)
@@ -627,7 +627,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (shiftReleased)
         {
-            bool stillHoldingAnyShift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            bool stillHoldingAnyShift = TetherInput.GetKey(KeyCode.LeftShift) || TetherInput.GetKey(KeyCode.RightShift);
             if (!stillHoldingAnyShift)
             {
                 if (isChargingDash && hasHorizontalInput)
@@ -670,7 +670,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             stunTimer = Mathf.Max(0f, stunTimer - Time.deltaTime);
             EndDoubleJumpWindow();
             CancelChargeDashState();
-            if (Input.GetKeyDown(KeyCode.E))
+            if (TetherInput.GetKeyDown(KeyCode.E))
             {
                 Debug.Log("<color=yellow>[Player] 暈眩中，禁止行動與 E 切換！</color>");
                 DevToolsGMAndCsvLogger.Instance?.LogInput("Blocked SwitchE (Stunned)");
@@ -684,7 +684,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             EndDoubleJumpWindow();
             hitStunTimer -= Time.deltaTime;
-            if (Input.GetKeyDown(KeyCode.E))
+            if (TetherInput.GetKeyDown(KeyCode.E))
             {
                 Debug.Log("<color=yellow>[Player] 受擊硬直中，無法執行 E 切換！</color>");
                 DevToolsGMAndCsvLogger.Instance?.LogInput("Blocked SwitchE (HitStunned)");
@@ -751,7 +751,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         EvaluateDoubleJumpDestructibles();
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (Input.GetKeyDown(KeyCode.K))
+        if (TetherInput.GetKeyDown(KeyCode.K))
         {
             CombatHitInfo testHit = new CombatHitInfo(
                 damage: 20f,
@@ -829,7 +829,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         HandleMovement();
-        float moveDirX = Input.GetAxisRaw("Horizontal");
+        float moveDirX = TetherInput.GetAxisRaw("Horizontal");
         if (Mathf.Abs(moveDirX) > 0.01f)
         {
             PushObstaclesAlongHorizontal(Mathf.Sign(moveDirX), Mathf.Abs(rb.linearVelocity.x) * Time.fixedDeltaTime);
@@ -1087,18 +1087,18 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         frameCommandList.Clear();
         float now = Time.time;
-        float moveX = Input.GetAxisRaw("Horizontal");
+        float moveX = TetherInput.GetAxisRaw("Horizontal");
         GameControlState currentState = switchManager != null ? switchManager.currentState : GameControlState.Recalled;
 
-        if (Input.GetButtonDown("Jump"))
+        if (TetherInput.GetButtonDown("Jump"))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Jump, now, new Vector2(moveX, 0f)));
         }
 
-        bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-        bool shiftJustPressed = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
-        bool dirJustPressed = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)
-                              || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.RightArrow);
+        bool shiftHeld = TetherInput.GetKey(KeyCode.LeftShift) || TetherInput.GetKey(KeyCode.RightShift);
+        bool shiftJustPressed = TetherInput.GetKeyDown(KeyCode.LeftShift) || TetherInput.GetKeyDown(KeyCode.RightShift);
+        bool dirJustPressed = TetherInput.GetKeyDown(KeyCode.A) || TetherInput.GetKeyDown(KeyCode.D)
+                              || TetherInput.GetKeyDown(KeyCode.LeftArrow) || TetherInput.GetKeyDown(KeyCode.RightArrow);
         bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
 
         if (releaseChargedDashOnCurrentFrame && hasHorizontalInput)
@@ -1113,27 +1113,27 @@ public class PlayerController : MonoBehaviour, IDamageable
             frameCommandList.Add(new BufferedCommand(CombatCommandType.Dash, now, new Vector2(dirX, 0f), chargedDash));
         }
 
-        if (Input.GetKeyDown(KeyCode.E))
+        if (TetherInput.GetKeyDown(KeyCode.E))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.SwitchE, now));
         }
 
-        if (Input.GetKeyDown(KeyCode.R))
+        if (TetherInput.GetKeyDown(KeyCode.R))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.FormationR, now));
         }
 
-        if (Input.GetMouseButtonDown(1))
+        if (TetherInput.GetMouseButtonDown(1))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.RightClick, now));
         }
 
-        if (Input.GetMouseButtonDown(0))
+        if (TetherInput.GetMouseButtonDown(0))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.LeftClick, now));
         }
 
-        if (Input.GetKeyDown(KeyCode.Q))
+        if (TetherInput.GetKeyDown(KeyCode.Q))
         {
             frameCommandList.Add(new BufferedCommand(CombatCommandType.HealQ, now));
         }
@@ -1274,7 +1274,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void UpdateLastMoveDirection()
     {
-        float inputX = Input.GetAxisRaw("Horizontal");
+        float inputX = TetherInput.GetAxisRaw("Horizontal");
         if (Mathf.Abs(inputX) > 0.01f)
         {
             lastMoveDirection = inputX > 0f ? 1 : -1;
@@ -1297,7 +1297,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsStunned || isForcedPullActive) return;
 
-        float targetInput = Input.GetAxisRaw("Horizontal");
+        float targetInput = TetherInput.GetAxisRaw("Horizontal");
 
         if (isHealing && Mathf.Abs(targetInput) > 0.01f)
         {
@@ -1464,8 +1464,8 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (attackMoveTimer > 0f) return;
         if (playerShooting == null || !playerShooting.IsComboActiveOrInRetention) return;
 
-        bool pressLeft = Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow);
-        bool pressRight = Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow);
+        bool pressLeft = TetherInput.GetKeyDown(KeyCode.A) || TetherInput.GetKeyDown(KeyCode.LeftArrow);
+        bool pressRight = TetherInput.GetKeyDown(KeyCode.D) || TetherInput.GetKeyDown(KeyCode.RightArrow);
         if (!pressLeft && !pressRight) return;
 
         float dirX = pressRight ? 1f : -1f;
@@ -1706,7 +1706,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
 
         if (Camera.main == null) return;
-        Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+        Vector3 mousePosition = Camera.main.ScreenToWorldPoint(TetherInput.mousePosition);
         if (mousePosition.x > transform.position.x && !isFacingRight) SetFacingRight(true);
         else if (mousePosition.x < transform.position.x && isFacingRight) SetFacingRight(false);
     }

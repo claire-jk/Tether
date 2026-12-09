@@ -93,7 +93,7 @@ public class PauseMenuController : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (TetherInput.GetKeyDown(KeyCode.Escape))
         {
             // 若配置子面板開啟中，先退回主暫停面板；否則切換暫停/繼續
             if (isPaused && loadoutSubPanel != null && loadoutSubPanel.activeSelf)

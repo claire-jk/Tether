@@ -530,12 +530,12 @@ namespace Tether.Player
 
         private void HandleDeployedShootingInputs()
         {
-            if (Input.GetMouseButton(0))
+            if (TetherInput.GetMouseButton(0))
             {
                 Shoot(isFromBuffer: false);
             }
 
-            if (Input.GetMouseButtonDown(1))
+            if (TetherInput.GetMouseButtonDown(1))
             {
                 HandleDeployedRightClick();
             }
@@ -556,7 +556,7 @@ namespace Tether.Player
             if (muzzlePoint == null) muzzlePoint = transform;
             if (mainCamera == null) return;
 
-            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(TetherInput.mousePosition);
             mouseWorldPos.z = 0f;
             Vector2 shootDirection = ((Vector2)mouseWorldPos - (Vector2)muzzlePoint.position).normalized;
             if (shootDirection.sqrMagnitude < 0.0001f)
@@ -739,7 +739,7 @@ namespace Tether.Player
 
         private void HandleFormationToggleInput()
         {
-            if (!Input.GetKeyDown(KeyCode.R)) return;
+            if (!TetherInput.GetKeyDown(KeyCode.R)) return;
 
             if (!IsInDeployedMode() || IsPartnerDeployingOrExpanding())
             {
@@ -806,7 +806,7 @@ namespace Tether.Player
                 return;
             }
 
-            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(Input.mousePosition);
+            Vector3 mouseWorldPos = mainCamera.ScreenToWorldPoint(TetherInput.mousePosition);
             mouseWorldPos.z = 0f;
             Vector2 shootDirection = ((Vector2)mouseWorldPos - (Vector2)muzzlePoint.position).normalized;
             if (shootDirection.sqrMagnitude < 0.0001f)
@@ -816,7 +816,7 @@ namespace Tether.Player
 
             if (formationState == FormationState.Ready)
             {
-                if (isFromBuffer || Input.GetMouseButtonDown(0))
+                if (isFromBuffer || TetherInput.GetMouseButtonDown(0))
                 {
                     CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.LeftClick);
                     ShootFormationBullet(shootDirection);
@@ -831,7 +831,7 @@ namespace Tether.Player
 
             if (!CanShootNow)
             {
-                if (!isFromBuffer && Input.GetMouseButtonDown(0))
+                if (!isFromBuffer && TetherInput.GetMouseButtonDown(0))
                 {
                     CombatInputBuffer.Instance?.StoreBuffer(
                         new BufferedCommand(CombatCommandType.LeftClick, Time.time),

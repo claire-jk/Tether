@@ -437,13 +437,13 @@ namespace Tether.Boss
             HandleFacing();
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (Input.GetKeyDown(KeyCode.Alpha1)) StartSequenceSkill(ButcherState);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) StartSequenceSkill(HarvestState);
-            if (Input.GetKeyDown(KeyCode.Alpha3) && isPhase2) StartSequenceSkill(BloodSeekState);
-            if (Input.GetKeyDown(KeyCode.Alpha4)) StartSequenceSkill(DashAttackState);
-            if (Input.GetKeyDown(KeyCode.Alpha5)) StartSequenceSkill(BackhandState);
-            if (Input.GetKeyDown(KeyCode.Alpha6)) StartSequenceSkill(HarpoonPullState);
-            if (Input.GetKeyDown(KeyCode.Alpha7)) StartOpeningCombo();
+            if (TetherInput.GetKeyDown(KeyCode.Alpha1)) StartSequenceSkill(ButcherState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha2)) StartSequenceSkill(HarvestState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha3) && isPhase2) StartSequenceSkill(BloodSeekState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha4)) StartSequenceSkill(DashAttackState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha5)) StartSequenceSkill(BackhandState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha6)) StartSequenceSkill(HarpoonPullState);
+            if (TetherInput.GetKeyDown(KeyCode.Alpha7)) StartOpeningCombo();
 #endif
         }
 
