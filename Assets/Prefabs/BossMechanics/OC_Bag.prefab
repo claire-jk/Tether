@@ -160,7 +160,7 @@ MonoBehaviour:
   dropDuration: 1
   dropStartHeightOffset: 2.5
   damageDuringDrop: 0
-  allowedBreakSources: 60
+  allowedBreakSources: 251
   blockNonDestructiveContact: 1
   breakableAttackKeywords:
   - DASH

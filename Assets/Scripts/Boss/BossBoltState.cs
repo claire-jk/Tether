@@ -7,17 +7,28 @@ namespace Tether.Boss
     {
         private enum BoltPhase
         {
-            Charging,   // 蓄力 0.3 秒
-            Active,     // 判定 0.5 秒
-            Recovery    // 後搖 0.25 秒
+            Charging,   // 蓄力
+            Active,     // 判定
+            Recovery    // 後搖
         }
 
-        private readonly float chargeDuration = 0.3f;      // 蓄力 0.3 秒
-        private readonly float activeDuration = 0.5f;      // 判定 0.5 秒
-        private readonly float recoveryDuration = 0.25f;    // 後搖 0.25 秒
-        private readonly float boltDamage = 25f;           // 傷害 25
-        private readonly float boltHitStun = 0.2f;         // 受擊硬直 0.2 秒
-        private readonly Vector2 hitBoxSize = new Vector2(3f, 2f); // 前方 3x2
+        [System.Serializable]
+        public class BoltSettings
+        {
+            [Header("節奏時間（秒）")]
+            public float chargeDuration = 0.3f;
+            public float activeDuration = 0.5f;
+            public float recoveryDuration = 0.25f;
+
+            [Header("傷害與判定")]
+            public float boltDamage = 25f;
+            public float poiseDamage = 0f;
+            public float boltHitStun = 0.2f;
+            public Vector2 hitBoxSize = new Vector2(3f, 2f);
+        }
+
+        [Header("扣栓槍可調參數")]
+        [SerializeField] private BoltSettings settings = new BoltSettings();
 
         private BoltPhase currentPhase;
         private float phaseTimer;
@@ -25,7 +36,16 @@ namespace Tether.Boss
         private bool chainToBackhandOnComplete;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
-        public BossBoltState(BossController boss) : base(boss, BossStateType.Attack) { }
+        public BoltSettings Settings => settings;
+
+        public BossBoltState(BossController boss, BoltSettings customSettings = null)
+            : base(boss, BossStateType.Attack)
+        {
+            if (customSettings != null)
+            {
+                settings = customSettings;
+            }
+        }
 
         public void SetChainToBackhand(bool chain)
         {
@@ -42,7 +62,7 @@ namespace Tether.Boss
             boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
 
-            Debug.Log($"<color=cyan>[Boss][OC_Bolt] 蓄力開始 ({chargeDuration:F1}s)，判定 {activeDuration:F1}s，後搖 {recoveryDuration:F2}s，前方 3x2，傷害 {boltDamage}</color>");
+            Debug.Log($"<color=cyan>[Boss][OC_Bolt] 蓄力開始 ({settings.chargeDuration:F1}s)，判定 {settings.activeDuration:F1}s，後搖 {settings.recoveryDuration:F2}s，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}，傷害 {settings.boltDamage}</color>");
         }
 
         public override void LogicUpdate()
@@ -50,23 +70,23 @@ namespace Tether.Boss
             base.LogicUpdate();
             phaseTimer += Time.deltaTime;
 
-            if (currentPhase == BoltPhase.Charging && phaseTimer >= chargeDuration)
+            if (currentPhase == BoltPhase.Charging && phaseTimer >= settings.chargeDuration)
             {
                 currentPhase = BoltPhase.Active;
                 phaseTimer = 0f;
-                Debug.Log($"<color=cyan>[Boss][OC_Bolt] 進入判定階段 ({activeDuration:F1}s)，中心 {GetBoltBoxCenter()}，範圍 3x2</color>");
+                Debug.Log($"<color=cyan>[Boss][OC_Bolt] 進入判定階段 ({settings.activeDuration:F1}s)，中心 {GetBoltBoxCenter()}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}</color>");
                 PerformBoltHitCheck();
             }
             else if (currentPhase == BoltPhase.Active)
             {
                 PerformBoltHitCheck();
-                if (phaseTimer >= activeDuration)
+                if (phaseTimer >= settings.activeDuration)
                 {
                     currentPhase = BoltPhase.Recovery;
                     phaseTimer = 0f;
                 }
             }
-            else if (currentPhase == BoltPhase.Recovery && phaseTimer >= recoveryDuration)
+            else if (currentPhase == BoltPhase.Recovery && phaseTimer >= settings.recoveryDuration)
             {
                 bool shouldChainBackhand = chainToBackhandOnComplete;
                 chainToBackhandOnComplete = false;
@@ -114,13 +134,13 @@ namespace Tether.Boss
 
         private Vector2 GetBoltBoxCenter()
         {
-            return (Vector2)boss.transform.position + new Vector2(facingDirX * (hitBoxSize.x * 0.5f), 0f);
+            return (Vector2)boss.transform.position + new Vector2(facingDirX * (settings.hitBoxSize.x * 0.5f), 0f);
         }
 
         private void PerformBoltHitCheck()
         {
             Vector2 center = GetBoltBoxCenter();
-            Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, settings.hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -134,9 +154,9 @@ namespace Tether.Boss
 
                 damagedTargets.Add(targetRoot);
                 CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: boltDamage,
-                    poiseDamage: 0f,
-                    hitStunDuration: boltHitStun,
+                    damage: settings.boltDamage,
+                    poiseDamage: settings.poiseDamage,
+                    hitStunDuration: settings.boltHitStun,
                     sourceType: DamageSourceType.EnemyAttack,
                     attacker: boss.gameObject,
                     hitDirection: new Vector2(facingDirX, 0f),
@@ -145,7 +165,7 @@ namespace Tether.Boss
                     hitPosition: targetRoot.transform.position
                 );
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>[Boss][OC_Bolt] 命中 {targetRoot.name}，造成 {boltDamage} 點傷害</color>");
+                Debug.Log($"<color=red>[Boss][OC_Bolt] 命中 {targetRoot.name}，造成 {settings.boltDamage} 點傷害</color>");
             }
         }
     }

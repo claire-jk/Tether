@@ -25,12 +25,16 @@ namespace Tether.Boss
         [SerializeField] private float dropStartHeightOffset = 2.5f;
         [SerializeField] private bool damageDuringDrop = false;
 
-        [Header("地面屍袋可破壞來源（B1.10：衝刺／二段跳／夥伴／攻擊關鍵字）")]
+        [Header("地面屍袋可破壞來源（B1.10：普攻彈／炸藥彈／衝刺／蓄力衝刺／二段跳／上挑／下壓）")]
         [SerializeField]
         private DestructionSourceFlags allowedBreakSources =
+            DestructionSourceFlags.NormalBullet |
+            DestructionSourceFlags.ExplosiveBullet |
             DestructionSourceFlags.DefenseDash |
             DestructionSourceFlags.DefenseChargeDash |
-            DestructionSourceFlags.DoubleJump;
+            DestructionSourceFlags.DoubleJump |
+            DestructionSourceFlags.UpwardSlash |
+            DestructionSourceFlags.DownwardDive;
 
         [SerializeField] private bool blockNonDestructiveContact = true;
 
@@ -44,7 +48,8 @@ namespace Tether.Boss
             "UPPER",
             "PLUNGE",
             "DOWN_SLASH",
-            "SLAM"
+            "SLAM",
+            "EXPLOSIVE"
         };
 
         [Header("爆炸型態與傷害")]
@@ -363,9 +368,40 @@ namespace Tether.Boss
             }
         }
 
-        private bool IsBreakableByGroundMove(CombatHitInfo hitInfo)
+        private DestructionSourceFlags ResolveBreakSourceFromHit(CombatHitInfo hitInfo)
         {
             string attackIdUpper = (hitInfo.AttackId ?? string.Empty).ToUpperInvariant();
+
+            if (attackIdUpper.Contains("EXPLOSIVE"))
+            {
+                return DestructionSourceFlags.ExplosiveBullet;
+            }
+            if (attackIdUpper.Contains("CHARGE"))
+            {
+                return DestructionSourceFlags.DefenseChargeDash;
+            }
+            if (attackIdUpper.Contains("DASH"))
+            {
+                return DestructionSourceFlags.DefenseDash;
+            }
+            if (attackIdUpper.Contains("DOUBLE_JUMP"))
+            {
+                return DestructionSourceFlags.DoubleJump;
+            }
+            if (attackIdUpper.Contains("UP_SLASH") || attackIdUpper.Contains("UPPER"))
+            {
+                return DestructionSourceFlags.UpwardSlash;
+            }
+            if (attackIdUpper.Contains("DOWN_SLASH") || attackIdUpper.Contains("PLUNGE") || attackIdUpper.Contains("SLAM"))
+            {
+                return DestructionSourceFlags.DownwardDive;
+            }
+
+            if (hitInfo.SourceType == DamageSourceType.PlayerBullet)
+            {
+                return DestructionSourceFlags.NormalBullet;
+            }
+
             if (breakableAttackKeywords != null)
             {
                 for (int i = 0; i < breakableAttackKeywords.Length; i++)
@@ -374,11 +410,12 @@ namespace Tether.Boss
                     if (string.IsNullOrWhiteSpace(kw)) continue;
                     if (attackIdUpper.Contains(kw.ToUpperInvariant()))
                     {
-                        return true;
+                        return DestructionSourceFlags.NormalBullet;
                     }
                 }
             }
-            return false;
+
+            return 0;
         }
 
         public void ApplyHit(CombatHitInfo hitInfo)
@@ -389,10 +426,9 @@ namespace Tether.Boss
                 return;
             }
 
-            if (IsBreakableByGroundMove(hitInfo))
+            DestructionSourceFlags mappedSource = ResolveBreakSourceFromHit(hitInfo);
+            if (mappedSource != 0 && TryBreak(mappedSource, hitInfo.Attacker, hitInfo.HitPosition))
             {
-                StartFlashThenDetonate(Mathf.Max(0.05f, breakFlashDelay), $"GroundMove:{hitInfo.AttackId}");
-                Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被招式（{hitInfo.AttackId}）打破，閃爍 {breakFlashDelay:F2}s 後引爆！</color>");
                 return;
             }
 

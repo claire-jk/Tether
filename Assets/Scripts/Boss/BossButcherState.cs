@@ -12,15 +12,29 @@ namespace Tether.Boss
             Recovery
         }
 
-        private readonly int totalSlashes = 3;
-        private readonly float slashDashDistance = 2f;
-        private readonly float slashDashSpeed = 14f;
-        private readonly float firstSlashWindup = 0.6f;
-        private readonly float followUpSlashWindup = 0.3f;
-        private readonly float hitDuration = 0.2f;
-        private readonly float recoveryDuration = 1.0f;
-        private readonly float slashDamage = 15f;
-        private readonly Vector2 hitBoxSize = new Vector2(2.5f, 2.0f);
+        [System.Serializable]
+        public class ButcherSettings
+        {
+            [Header("連斬與位移")]
+            public int totalSlashes = 3;
+            public float slashDashDistance = 2f;
+            public float slashDashSpeed = 14f;
+
+            [Header("節奏時間（秒）")]
+            public float firstSlashWindup = 0.6f;
+            public float followUpSlashWindup = 0.3f;
+            public float hitDuration = 0.2f;
+            public float recoveryDuration = 1.0f;
+
+            [Header("傷害與判定")]
+            public float slashDamage = 15f;
+            public float poiseDamage = 0f;
+            public float hitStunDuration = 0.2f;
+            public Vector2 hitBoxSize = new Vector2(2.5f, 2.0f);
+        }
+
+        [Header("屠夫擊可調參數")]
+        [SerializeField] private ButcherSettings settings = new ButcherSettings();
 
         private int currentSlashIndex;
         private SlashPhase phase;
@@ -29,7 +43,16 @@ namespace Tether.Boss
         private float slashDirX;
         private readonly HashSet<GameObject> hitTargetsThisSlash = new HashSet<GameObject>();
 
-        public BossButcherState(BossController boss) : base(boss, BossStateType.Attack) { }
+        public ButcherSettings Settings => settings;
+
+        public BossButcherState(BossController boss, ButcherSettings customSettings = null)
+            : base(boss, BossStateType.Attack)
+        {
+            if (customSettings != null)
+            {
+                settings = customSettings;
+            }
+        }
 
         public override void Enter()
         {
@@ -37,7 +60,7 @@ namespace Tether.Boss
             currentSlashIndex = 0;
             boss.SetFacingLocked(true);
             BeginSlash(0);
-            Debug.Log($"<color=orange>[Boss][Butcher] 屠夫擊啟動（共 {totalSlashes} 斬，單斬傷害 {slashDamage}，範圍 {hitBoxSize.x}x{hitBoxSize.y}）</color>");
+            Debug.Log($"<color=orange>[Boss][Butcher] 屠夫擊啟動（共 {settings.totalSlashes} 斬，單斬傷害 {settings.slashDamage}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}）</color>");
         }
 
         private void BeginSlash(int index)
@@ -57,7 +80,7 @@ namespace Tether.Boss
 
         private float GetCurrentWindupDuration()
         {
-            return currentSlashIndex == 0 ? firstSlashWindup : followUpSlashWindup;
+            return currentSlashIndex == 0 ? settings.firstSlashWindup : settings.followUpSlashWindup;
         }
 
         public override void LogicUpdate()
@@ -76,10 +99,10 @@ namespace Tether.Boss
             else if (phase == SlashPhase.ActiveHit)
             {
                 ExecuteSlashHit();
-                if (timer >= hitDuration)
+                if (timer >= settings.hitDuration)
                 {
                     timer = 0f;
-                    if (currentSlashIndex + 1 < totalSlashes)
+                    if (currentSlashIndex + 1 < Mathf.Max(1, settings.totalSlashes))
                     {
                         BeginSlash(currentSlashIndex + 1);
                     }
@@ -89,7 +112,7 @@ namespace Tether.Boss
                     }
                 }
             }
-            else if (phase == SlashPhase.Recovery && timer >= recoveryDuration)
+            else if (phase == SlashPhase.Recovery && timer >= settings.recoveryDuration)
             {
                 CompleteState();
             }
@@ -101,10 +124,10 @@ namespace Tether.Boss
 
             if (phase != SlashPhase.ActiveHit) return;
 
-            float remaining = Mathf.Max(0f, slashDashDistance - movedInCurrentSlash);
+            float remaining = Mathf.Max(0f, settings.slashDashDistance - movedInCurrentSlash);
             if (remaining <= 0.0001f) return;
 
-            float step = Mathf.Min(slashDashSpeed * Time.fixedDeltaTime, remaining);
+            float step = Mathf.Min(settings.slashDashSpeed * Time.fixedDeltaTime, remaining);
             Vector3 nextPos = boss.transform.position + new Vector3(slashDirX * step, 0f, 0f);
             if (!IsSafePosition(nextPos)) return;
 
@@ -155,8 +178,8 @@ namespace Tether.Boss
 
         private void ExecuteSlashHit()
         {
-            Vector2 center = (Vector2)boss.transform.position + new Vector2(slashDirX * (hitBoxSize.x * 0.45f), 0f);
-            Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
+            Vector2 center = (Vector2)boss.transform.position + new Vector2(slashDirX * (settings.hitBoxSize.x * 0.45f), 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, settings.hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -170,9 +193,9 @@ namespace Tether.Boss
 
                 hitTargetsThisSlash.Add(targetRoot);
                 CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: slashDamage,
-                    poiseDamage: 0f,
-                    hitStunDuration: 0.2f,
+                    damage: settings.slashDamage,
+                    poiseDamage: settings.poiseDamage,
+                    hitStunDuration: settings.hitStunDuration,
                     sourceType: DamageSourceType.EnemyAttack,
                     attacker: boss.gameObject,
                     hitDirection: new Vector2(slashDirX, 0f),
@@ -182,7 +205,7 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>[Boss][Butcher 第 {currentSlashIndex + 1} 斬] 命中 {targetRoot.name}，造成 {slashDamage} 傷害</color>");
+                Debug.Log($"<color=red>[Boss][Butcher 第 {currentSlashIndex + 1} 斬] 命中 {targetRoot.name}，造成 {settings.slashDamage} 傷害</color>");
             }
         }
     }

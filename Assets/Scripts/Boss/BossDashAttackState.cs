@@ -7,16 +7,29 @@ namespace Tether.Boss
     {
         private enum ChargePhase
         {
-            Telegraph,  // 預警 0.6 秒紅光
-            Dashing     // 衝刺判定 0.5 秒（無後搖，上限 6 unit）
+            Telegraph,  // 預警紅光
+            Dashing     // 衝刺判定（無後搖）
         }
 
-        private readonly float telegraphDuration = 0.6f; // 預警 0.6 秒紅光
-        private readonly float activeDuration = 0.5f;    // 衝刺判定上限 0.5 秒
-        private readonly float dashDistance = 6f;        // 貼地衝刺上限 6 unit
-        private readonly float dashSpeed = 15f;          // 衝刺速度 15 unit/s
-        private readonly float dashDamage = 15f;         // 傷害 15
-        private readonly Vector2 hitBoxSize = new Vector2(2.2f, 1.8f);
+        [System.Serializable]
+        public class DashAttackSettings
+        {
+            [Header("預警與衝刺節奏")]
+            public float telegraphDuration = 0.6f;
+            public float activeDuration = 0.5f;
+            public float dashDistance = 6f;
+            public float dashSpeed = 15f;
+            public Color telegraphColor = new Color(1f, 0.2f, 0.2f, 1f);
+
+            [Header("傷害與判定")]
+            public float dashDamage = 15f;
+            public float poiseDamage = 0f;
+            public float hitStunDuration = 0.2f;
+            public Vector2 hitBoxSize = new Vector2(2.2f, 1.8f);
+        }
+
+        [Header("衝刺攻擊可調參數")]
+        [SerializeField] private DashAttackSettings settings = new DashAttackSettings();
 
         private ChargePhase currentPhase;
         private float phaseTimer;
@@ -26,7 +39,16 @@ namespace Tether.Boss
         private bool hasSavedColor;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
-        public BossDashAttackState(BossController boss) : base(boss, BossStateType.Attack) { }
+        public DashAttackSettings Settings => settings;
+
+        public BossDashAttackState(BossController boss, DashAttackSettings customSettings = null)
+            : base(boss, BossStateType.Attack)
+        {
+            if (customSettings != null)
+            {
+                settings = customSettings;
+            }
+        }
 
         public override void Enter()
         {
@@ -47,10 +69,10 @@ namespace Tether.Boss
             {
                 originalSpriteColor = boss.SpriteRenderer.color;
                 hasSavedColor = true;
-                boss.SpriteRenderer.color = new Color(1f, 0.2f, 0.2f, 1f);
+                boss.SpriteRenderer.color = settings.telegraphColor;
             }
 
-            Debug.Log($"<color=red>[Boss][OC_Charge] 紅光預警開始 ({telegraphDuration:F1}s)，貼地衝刺上限 {dashDistance:F1} unit（判定最長 {activeDuration:F1}s），無後搖，傷害 {dashDamage}</color>");
+            Debug.Log($"<color=red>[Boss][OC_Charge] 紅光預警開始 ({settings.telegraphDuration:F1}s)，貼地衝刺上限 {settings.dashDistance:F1} unit（判定最長 {settings.activeDuration:F1}s），無後搖，傷害 {settings.dashDamage}</color>");
         }
 
         public override void LogicUpdate()
@@ -58,13 +80,13 @@ namespace Tether.Boss
             base.LogicUpdate();
             phaseTimer += Time.deltaTime;
 
-            if (currentPhase == ChargePhase.Telegraph && phaseTimer >= telegraphDuration)
+            if (currentPhase == ChargePhase.Telegraph && phaseTimer >= settings.telegraphDuration)
             {
                 currentPhase = ChargePhase.Dashing;
                 phaseTimer = 0f;
                 movedDistance = 0f;
                 RestoreSpriteColor();
-                Debug.Log($"<color=red>[Boss][OC_Charge] 開始衝刺判定（上限 {dashDistance:F1} unit / {activeDuration:F1}s）！</color>");
+                Debug.Log($"<color=red>[Boss][OC_Charge] 開始衝刺判定（上限 {settings.dashDistance:F1} unit / {settings.activeDuration:F1}s）！</color>");
             }
         }
 
@@ -74,15 +96,15 @@ namespace Tether.Boss
 
             if (currentPhase != ChargePhase.Dashing) return;
 
-            float remainingDistance = Mathf.Max(0f, dashDistance - movedDistance);
-            float stepDist = Mathf.Min(dashSpeed * Time.fixedDeltaTime, remainingDistance);
+            float remainingDistance = Mathf.Max(0f, settings.dashDistance - movedDistance);
+            float stepDist = Mathf.Min(settings.dashSpeed * Time.fixedDeltaTime, remainingDistance);
 
             boss.transform.position += new Vector3(dashDirection.x * stepDist, 0f, 0f);
             movedDistance += stepDist;
 
             PerformDashHitCheck();
 
-            if (movedDistance >= dashDistance - 0.0001f || phaseTimer >= activeDuration)
+            if (movedDistance >= settings.dashDistance - 0.0001f || phaseTimer >= settings.activeDuration)
             {
                 FinishChargeWithoutRecovery();
             }
@@ -137,8 +159,8 @@ namespace Tether.Boss
 
         private void PerformDashHitCheck()
         {
-            Vector2 center = (Vector2)boss.transform.position + new Vector2(dashDirection.x * (hitBoxSize.x * 0.4f), 0f);
-            Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
+            Vector2 center = (Vector2)boss.transform.position + new Vector2(dashDirection.x * (settings.hitBoxSize.x * 0.4f), 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, settings.hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -152,9 +174,9 @@ namespace Tether.Boss
 
                 damagedTargets.Add(targetRoot);
                 CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: dashDamage,
-                    poiseDamage: 0f,
-                    hitStunDuration: 0.2f,
+                    damage: settings.dashDamage,
+                    poiseDamage: settings.poiseDamage,
+                    hitStunDuration: settings.hitStunDuration,
                     sourceType: DamageSourceType.EnemyAttack,
                     attacker: boss.gameObject,
                     hitDirection: dashDirection,
@@ -164,7 +186,7 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>[Boss][OC_Charge] 透過 CombatHitUtility 命中 {targetRoot.name}，造成 {dashDamage} 點傷害</color>");
+                Debug.Log($"<color=red>[Boss][OC_Charge] 透過 CombatHitUtility 命中 {targetRoot.name}，造成 {settings.dashDamage} 點傷害</color>");
             }
         }
     }

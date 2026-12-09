@@ -152,6 +152,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d9376874ca54458419e449513309e211, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.OC_BagHigh
+  bossController: {fileID: 0}
+  useArenaWidth: 1
+  arenaCenterX: 0
+  arenaEdgeInset: 0
   highAirAltitudeOffset: 3.5
   fuseDuration: 8
   preExplosionFlashDelay: 0.5
@@ -159,7 +163,7 @@ MonoBehaviour:
   disableSelfFuse: 0
   dropDuration: 1
   dropStartHeightOffset: 2.5
-  arenaWidth: 17.7
+  arenaWidth: 17.8
   arenaHeight: 10
   laneCenterY: 4
   laneDamage: 30

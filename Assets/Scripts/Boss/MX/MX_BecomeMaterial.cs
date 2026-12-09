@@ -12,6 +12,12 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
+        [Header("場地寬度統一設定（B1.1 寬 17.8）")]
+        [SerializeField] private bool useArenaWidth = true;
+        [SerializeField] private float arenaWidth = 17.8f;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float arenaEdgeInset = 0f;
+
         [Header("0.0 秒勾爪瞄準、拉扯、斬擊與暈眩設定")]
         [SerializeField] private float hookAimDuration = 0.8f;
         [SerializeField] private float lockRemainingDuration = 0.2f; // 最後 0.2 秒鎖定方向
@@ -34,8 +40,8 @@ namespace Tether.Boss
         [SerializeField] private float saw2SpawnTime = 5.5f;
         [SerializeField] private float saw3SpawnTime = 8.5f;
         [SerializeField] private float lowerSawY = 1.2f;
-        [SerializeField] private float leftArenaEdgeX = -10f;
-        [SerializeField] private float rightArenaEdgeX = 10f;
+        [SerializeField] private float leftArenaEdgeX = -8.9f;
+        [SerializeField] private float rightArenaEdgeX = 8.9f;
 
         private bool isActive = false;
         private bool hookFinished = false;
@@ -74,6 +80,34 @@ namespace Tether.Boss
             {
                 cachedSwitchManager = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
             }
+        }
+
+        private float GetEffectiveArenaWidth()
+        {
+            return Mathf.Max(0.1f, arenaWidth);
+        }
+
+        private float GetEffectiveArenaCenterX()
+        {
+            if (directionResolver != null)
+            {
+                return directionResolver.ArenaCenterX;
+            }
+            return arenaCenterX;
+        }
+
+        private float GetResolvedLeftArenaEdgeX()
+        {
+            if (!useArenaWidth) return leftArenaEdgeX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() - Mathf.Max(0f, halfWidth - arenaEdgeInset);
+        }
+
+        private float GetResolvedRightArenaEdgeX()
+        {
+            if (!useArenaWidth) return rightArenaEdgeX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() + Mathf.Max(0f, halfWidth - arenaEdgeInset);
         }
 
         [ContextMenu("測試：啟動 你也來成為素材吧（0.0s 勾爪 + 2.5/5.5/8.5s 三鋸）")]
@@ -551,7 +585,7 @@ namespace Tether.Boss
                 ? pulledTargetPos
                 : (activePlayer != null ? activePlayer.position : transform.position);
 
-            float centerX = directionResolver.ArenaCenterX;
+            float centerX = GetEffectiveArenaCenterX();
             float dxFromCenter = referencePos.x - centerX;
             float sideSign = Mathf.Abs(dxFromCenter) > 0.001f ? Mathf.Sign(dxFromCenter) : 1f;
 
@@ -571,7 +605,7 @@ namespace Tether.Boss
         {
             if (sawPrefab == null) return;
 
-            float centerX = directionResolver != null ? directionResolver.ArenaCenterX : 0f;
+            float centerX = GetEffectiveArenaCenterX();
             float startX;
             if (directionResolver != null)
             {
@@ -579,7 +613,7 @@ namespace Tether.Boss
             }
             else
             {
-                startX = side == RelativeSide.Near ? rightArenaEdgeX : leftArenaEdgeX;
+                startX = side == RelativeSide.Near ? GetResolvedRightArenaEdgeX() : GetResolvedLeftArenaEdgeX();
             }
 
             bool spawnFromLeft = startX <= centerX;

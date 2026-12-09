@@ -20,6 +20,8 @@ public enum DestructionSourceFlags
     UpwardSlash = 1 << 6,         // 上挑
     DownwardDive = 1 << 7,        // 下壓
     BossDash = 1 << 8,            // Boss 衝刺（含老卡爾衝刺 / OC_Harvest 撞破屍袋）
+    UpSlash = 1 << 6,
+    DownSlash = 1 << 7,
     All = NormalBullet | ExplosiveBullet | PartnerBallFlight | DefenseDash | DefenseChargeDash | DoubleJump | UpwardSlash | DownwardDive | BossDash
 }
 

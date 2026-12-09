@@ -12,6 +12,12 @@ namespace Tether.Boss
         [SerializeField] private Transform bossTransform;
         [SerializeField] private Transform weakPointTransform;
 
+        [Header("場地寬度統一設定（B1.1 寬 17.8）")]
+        [SerializeField] private bool useArenaWidth = true;
+        [SerializeField] private float arenaWidth = 17.8f;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float edgeInset = 0f;
+
         [Header("過載扣栓槍參數")]
         [SerializeField] private float chargeDuration = 4.0f;       // 蓄力 4 秒
         [SerializeField] private float stunDuration = 3.0f;         // 中斷後僵直 3 秒
@@ -19,10 +25,9 @@ namespace Tether.Boss
         [SerializeField] private float shockwaveDamage = 35f;       // 全場衝擊波 35 傷害
         [SerializeField] private float weakPointRadius = 1.2f;
 
-        [Header("左右兩端小怪生成設定（固定場地左右端點）")]
+        [Header("左右兩端小怪生成設定（統一場地左右端點）")]
         [SerializeField] private GameObject minionPrefab;
-        [SerializeField] private float arenaCenterX = 0f;
-        [SerializeField] private float arenaHalfWidth = 8.0f;
+        [SerializeField] private float arenaHalfWidth = 8.9f;
         [SerializeField] private float spawnYOffset = 0f;
 
         [Header("弱點視覺表現（選填）")]
@@ -62,6 +67,23 @@ namespace Tether.Boss
             SetWeakPointActive(false);
         }
 
+        private float GetEffectiveArenaWidth()
+        {
+            return Mathf.Max(0.1f, arenaWidth);
+        }
+
+        private float GetEffectiveArenaCenterX()
+        {
+            return arenaCenterX;
+        }
+
+        private float GetResolvedArenaHalfWidth()
+        {
+            if (!useArenaWidth) return Mathf.Max(0.1f, Mathf.Abs(arenaHalfWidth));
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return Mathf.Max(0.1f, halfWidth - edgeInset);
+        }
+
         [ContextMenu("測試：啟動過載扣栓槍")]
         public void StartOverchargeSequence()
         {
@@ -76,7 +98,7 @@ namespace Tether.Boss
             SpawnMinionsOnBothSides();
             SetWeakPointActive(true);
             OnChargeStarted?.Invoke();
-            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），固定場地左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
+            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），場地寬 {GetEffectiveArenaWidth():F2}（半寬 {GetResolvedArenaHalfWidth():F2}）左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
 
             chargeCoroutine = StartCoroutine(ChargeRoutine());
         }
@@ -114,9 +136,10 @@ namespace Tether.Boss
 
         private void SpawnMinionsOnBothSides()
         {
-            float halfW = Mathf.Abs(arenaHalfWidth);
-            Vector3 leftPos = new Vector3(arenaCenterX - halfW, spawnYOffset, 0f);
-            Vector3 rightPos = new Vector3(arenaCenterX + halfW, spawnYOffset, 0f);
+            float centerX = GetEffectiveArenaCenterX();
+            float halfW = GetResolvedArenaHalfWidth();
+            Vector3 leftPos = new Vector3(centerX - halfW, spawnYOffset, 0f);
+            Vector3 rightPos = new Vector3(centerX + halfW, spawnYOffset, 0f);
 
             SpawnSingleMinion("MX_Overcharge_Minion_Left", leftPos);
             SpawnSingleMinion("MX_Overcharge_Minion_Right", rightPos);
@@ -329,9 +352,10 @@ namespace Tether.Boss
             Gizmos.color = isCharging ? Color.red : Color.yellow;
             Gizmos.DrawWireSphere(center, weakPointRadius);
 
-            float halfW = Mathf.Abs(arenaHalfWidth);
-            Vector3 leftPos = new Vector3(arenaCenterX - halfW, spawnYOffset, 0f);
-            Vector3 rightPos = new Vector3(arenaCenterX + halfW, spawnYOffset, 0f);
+            float centerX = GetEffectiveArenaCenterX();
+            float halfW = GetResolvedArenaHalfWidth();
+            Vector3 leftPos = new Vector3(centerX - halfW, spawnYOffset, 0f);
+            Vector3 rightPos = new Vector3(centerX + halfW, spawnYOffset, 0f);
             Gizmos.color = new Color(1f, 0.45f, 0.2f, 0.9f);
             Gizmos.DrawWireSphere(leftPos, 0.45f);
             Gizmos.DrawWireSphere(rightPos, 0.45f);

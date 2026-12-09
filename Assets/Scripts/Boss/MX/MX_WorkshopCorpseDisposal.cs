@@ -12,6 +12,12 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
+        [Header("場地寬度統一設定（B1.1 寬 17.8）")]
+        [SerializeField] private bool useArenaWidth = true;
+        [SerializeField] private float arenaWidth = 17.8f;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float edgeInset = 0f;
+
         [Header("圓鋸與障礙物 Prefab")]
         [SerializeField] private GameObject sawPrefab;
         [SerializeField] private GameObject debrisPrefab;
@@ -32,7 +38,7 @@ namespace Tether.Boss
         [SerializeField] private float lowerSawY = 1.2f;
         [SerializeField] private float upperSawY = 4.5f;
         [SerializeField] private float debrisY = 0f;
-        [SerializeField] private float arenaHalfWidth = 10f;
+        [SerializeField] private float arenaHalfWidth = 8.9f;
 
         private readonly List<GameObject> spawnedObjects = new List<GameObject>();
         private bool isDisposing = false;
@@ -59,6 +65,27 @@ namespace Tether.Boss
             {
                 bossTransform = bossController != null ? bossController.transform : transform;
             }
+        }
+
+        private float GetEffectiveArenaWidth()
+        {
+            return Mathf.Max(0.1f, arenaWidth);
+        }
+
+        private float GetEffectiveArenaCenterX()
+        {
+            if (directionResolver != null)
+            {
+                return directionResolver.ArenaCenterX;
+            }
+            return arenaCenterX;
+        }
+
+        private float GetResolvedArenaHalfWidth()
+        {
+            if (!useArenaWidth) return Mathf.Max(0.1f, arenaHalfWidth);
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return Mathf.Max(0.1f, halfWidth - edgeInset);
         }
 
         [ContextMenu("測試：啟動工坊屍體處理（0/1.5/5/7.5/11s 序列）")]
@@ -208,18 +235,20 @@ namespace Tether.Boss
 
         private float ResolveSideX(RelativeSide side)
         {
+            float halfWidth = GetResolvedArenaHalfWidth();
             if (directionResolver != null)
             {
-                Vector3 pos = directionResolver.GetPositionForSide(side, farOffset: arenaHalfWidth, sideOffset: arenaHalfWidth);
+                Vector3 pos = directionResolver.GetPositionForSide(side, farOffset: halfWidth, sideOffset: halfWidth);
                 return pos.x;
             }
 
-            return side == RelativeSide.SameSide ? arenaHalfWidth : -arenaHalfWidth;
+            float centerX = GetEffectiveArenaCenterX();
+            return side == RelativeSide.SameSide ? centerX + halfWidth : centerX - halfWidth;
         }
 
         private Vector2 ResolveSweepDirectionFromX(float spawnX)
         {
-            float centerX = directionResolver != null ? directionResolver.ArenaCenterX : 0f;
+            float centerX = GetEffectiveArenaCenterX();
             return spawnX >= centerX ? Vector2.left : Vector2.right;
         }
 

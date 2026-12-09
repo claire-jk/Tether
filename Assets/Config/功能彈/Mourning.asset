@@ -17,7 +17,7 @@ MonoBehaviour:
   slotType: 1
   acquireMethodType: 3
   description: 
-  acquisitionMethod: "\u4E3B\u7DDA\u6216\u5546\u5E97"
+  acquisitionMethod: "\u4E2D\u5C64\u4E3B\u7DDA"
   functionalBulletType: 5
   functionalCooldown: 15
   functionalParam: 0

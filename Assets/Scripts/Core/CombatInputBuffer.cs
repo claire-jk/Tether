@@ -50,6 +50,11 @@ public class CombatInputBuffer : MonoBehaviour
     [Header("00 總覽：輸入緩衝設定")]
     [SerializeField] private float preInputDuration = 0.15f;        // 預輸入時間（預設 0.15 秒）
     [SerializeField] private float cooldownBufferDuration = 0.15f;  // 冷卻中指令保留時間（預設 0.15 秒）
+    [SerializeField] private float postSwitchBlockDuration = 0.15f; // 切模式後防連發/誤觸窗口（預設 0.15 秒）
+
+    [Header("防禦模式左鍵解鎖狀態（上挑 / 下壓）")]
+    [Tooltip("若專案有外部解鎖系統，可透過 SetDefensiveAerialAttackUnlocked 同步；未同步時預設為 false")]
+    [SerializeField] private bool isDefensiveAerialAttackUnlocked = false;
 
     [Header("外部暫停狀態（若遊戲有暫停旗標可同步）")]
     [SerializeField] private bool isExternalPaused = false;
@@ -57,6 +62,8 @@ public class CombatInputBuffer : MonoBehaviour
     // 同時只保留最新的一個指令
     private BufferedCommand currentBuffer;
     private float bufferExpireTime = -999f;
+    private float lastModeSwitchTime = -999f;
+    private GameControlState lastObservedState = GameControlState.Recalled;
 
     // 滑步/衝刺位移中受擊後，等位移結束再進入受擊硬直
     private bool pendingHitStunAfterDash = false;
@@ -71,6 +78,7 @@ public class CombatInputBuffer : MonoBehaviour
     public BufferedCommand CurrentBuffer => HasBufferedCommand ? currentBuffer : default;
     public float PreInputDuration => preInputDuration;
     public float CooldownBufferDuration => cooldownBufferDuration;
+    public bool IsDefensiveAerialAttackUnlocked => isDefensiveAerialAttackUnlocked;
 
     private void Awake()
     {
@@ -80,14 +88,35 @@ public class CombatInputBuffer : MonoBehaviour
             return;
         }
         Instance = this;
+
+        SwitchManager sw = FindAnyObjectByType<SwitchManager>();
+        if (sw != null)
+        {
+            lastObservedState = sw.currentState;
+        }
     }
 
     private void Update()
     {
+        SyncModeSwitchState();
+
         // 過期自動清除
         if (currentBuffer.Type != CombatCommandType.None && Time.time > bufferExpireTime)
         {
             ClearBuffer();
+        }
+    }
+
+    public void SetDefensiveAerialAttackUnlocked(bool unlocked)
+    {
+        isDefensiveAerialAttackUnlocked = unlocked;
+        if (!unlocked && currentBuffer.Type == CombatCommandType.LeftClick)
+        {
+            GameControlState state = GetCurrentControlState();
+            if (!IsCommandAvailableInMode(CombatCommandType.LeftClick, state, isDefensiveAerialAttackUnlocked))
+            {
+                ClearBuffer();
+            }
         }
     }
 
@@ -104,6 +133,31 @@ public class CombatInputBuffer : MonoBehaviour
     public bool IsGamePaused()
     {
         return isExternalPaused || Mathf.Approximately(Time.timeScale, 0f);
+    }
+
+    private GameControlState GetCurrentControlState()
+    {
+        SwitchManager sw = FindAnyObjectByType<SwitchManager>();
+        return sw != null ? sw.currentState : lastObservedState;
+    }
+
+    private void SyncModeSwitchState()
+    {
+        GameControlState currentState = GetCurrentControlState();
+        if (currentState != lastObservedState)
+        {
+            lastObservedState = currentState;
+            lastModeSwitchTime = Time.time;
+
+            // 切換模式時清除可能殘留的攻擊指令緩衝，避免切回攻擊模式瞬間多射出一發
+            if (currentBuffer.Type == CombatCommandType.LeftClick ||
+                currentBuffer.Type == CombatCommandType.RightClick ||
+                currentBuffer.Type == CombatCommandType.FormationR ||
+                !IsCommandAvailableInMode(currentBuffer.Type, currentState, isDefensiveAerialAttackUnlocked))
+            {
+                ClearBuffer();
+            }
+        }
     }
 
     /// <summary>
@@ -135,16 +189,35 @@ public class CombatInputBuffer : MonoBehaviour
     /// </summary>
     public static bool IsCommandAvailableInMode(CombatCommandType type, GameControlState state)
     {
+        bool unlocked = Instance != null && Instance.isDefensiveAerialAttackUnlocked;
+        return IsCommandAvailableInMode(type, state, unlocked);
+    }
+
+    public static bool IsCommandAvailableInMode(CombatCommandType type, GameControlState state, bool defensiveAerialUnlocked)
+    {
+        if (type == CombatCommandType.None)
+        {
+            return false;
+        }
+
         if (state == GameControlState.Deployed)
         {
             // 攻擊模式（放出）：所有表列按鍵皆可用
-            return type != CombatCommandType.None;
+            return true;
         }
-        else
+
+        // 防禦模式（收回）：右鍵、R 不可用；左鍵僅在已解鎖上挑／下壓時可用
+        if (type == CombatCommandType.RightClick || type == CombatCommandType.FormationR)
         {
-            // 防禦模式（收回）：右鍵、R 不可用
-            return type != CombatCommandType.RightClick && type != CombatCommandType.FormationR && type != CombatCommandType.None;
+            return false;
         }
+
+        if (type == CombatCommandType.LeftClick && !defensiveAerialUnlocked)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -166,11 +239,13 @@ public class CombatInputBuffer : MonoBehaviour
             return default;
         }
 
+        SyncModeSwitchState();
+
         // 過濾掉當前模式不可用的指令
         List<BufferedCommand> validCommands = new List<BufferedCommand>();
         for (int i = 0; i < frameCommands.Count; i++)
         {
-            if (IsCommandAvailableInMode(frameCommands[i].Type, currentState))
+            if (IsCommandAvailableInMode(frameCommands[i].Type, currentState, isDefensiveAerialAttackUnlocked))
             {
                 validCommands.Add(frameCommands[i]);
             }
@@ -207,19 +282,23 @@ public class CombatInputBuffer : MonoBehaviour
     {
         if (IsGamePaused() || cmd.Type == CombatCommandType.None) return;
 
-        GameControlState currentState = GameControlState.Recalled;
-        SwitchManager sw = FindAnyObjectByType<SwitchManager>();
-        if (sw != null)
-        {
-            currentState = sw.currentState;
-        }
+        SyncModeSwitchState();
+        GameControlState currentState = GetCurrentControlState();
 
-        if (!IsCommandAvailableInMode(cmd.Type, currentState))
+        if (!IsCommandAvailableInMode(cmd.Type, currentState, isDefensiveAerialAttackUnlocked))
         {
             return;
         }
 
         if (isCooldownBuffer && !CanRetainDuringCooldown(cmd.Type))
+        {
+            return;
+        }
+
+        // 剛切換模式 0.15s 內若收到非移動/跳躍/滑步的高風險射擊/攻擊指令，避免切回瞬間誤存造成連發
+        if (currentState == GameControlState.Deployed &&
+            Time.time - lastModeSwitchTime <= postSwitchBlockDuration &&
+            (cmd.Type == CombatCommandType.LeftClick || cmd.Type == CombatCommandType.RightClick || cmd.Type == CombatCommandType.FormationR))
         {
             return;
         }
@@ -234,11 +313,21 @@ public class CombatInputBuffer : MonoBehaviour
     /// </summary>
     public bool TryConsumeBuffer(out BufferedCommand cmd)
     {
-        if (!IsGamePaused() && HasBufferedCommand)
+        SyncModeSwitchState();
+        GameControlState currentState = GetCurrentControlState();
+
+        if (!IsGamePaused() && HasBufferedCommand &&
+            IsCommandAvailableInMode(currentBuffer.Type, currentState, isDefensiveAerialAttackUnlocked))
         {
             cmd = currentBuffer;
             ClearBuffer();
             return true;
+        }
+
+        if (currentBuffer.Type != CombatCommandType.None &&
+            !IsCommandAvailableInMode(currentBuffer.Type, currentState, isDefensiveAerialAttackUnlocked))
+        {
+            ClearBuffer();
         }
 
         cmd = default;

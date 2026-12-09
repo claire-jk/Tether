@@ -18,6 +18,15 @@ namespace Tether.Boss
             public bool isExploded;
         }
 
+        [Header("場地寬度統一設定（B1.1 寬 17.8）")]
+        [SerializeField] private BossController bossController;
+        [SerializeField] private bool useArenaWidth = true;
+        [SerializeField] private float arenaWidth = 17.8f;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float sawEdgeInset = 0f;
+        [SerializeField] private bool alignSideMinionsToArena = true;
+        [SerializeField] private float minionEdgeInset = 0.4f;
+
         [Header("Shoot the Duck 時序與屍袋參數")]
         [SerializeField] private float dropDuration = 1.0f;            // 0.0s 屍袋降下 1 秒（同時左右各 1 隻小怪）
         [SerializeField] private float sharedFuseDuration = 8.0f;      // 降下 1 秒後共用引信 8 秒
@@ -37,8 +46,8 @@ namespace Tether.Boss
 
         [Header("9.5 秒兩側下半場圓鋸與 0.0 秒左右小怪設定")]
         [SerializeField] private GameObject sawPrefab;
-        [SerializeField] private float leftSawStartX = -10f;
-        [SerializeField] private float rightSawStartX = 10f;
+        [SerializeField] private float leftSawStartX = -8.9f;
+        [SerializeField] private float rightSawStartX = 8.9f;
         [SerializeField] private float lowerSawY = 1.5f;
         [SerializeField] private GameObject minionPrefab;
         [SerializeField] private float leftMinionX = -8.5f;
@@ -63,6 +72,52 @@ namespace Tether.Boss
         public event Action OnFuseExpired;
         public event Action OnDuckCompleted;
 
+        private void Awake()
+        {
+            if (bossController == null)
+            {
+                bossController = FindAnyObjectByType<BossController>();
+            }
+        }
+
+        private float GetEffectiveArenaWidth()
+        {
+            return Mathf.Max(0.1f, arenaWidth);
+        }
+
+        private float GetEffectiveArenaCenterX()
+        {
+            return arenaCenterX;
+        }
+
+        private float GetResolvedLeftSawX()
+        {
+            if (!useArenaWidth) return leftSawStartX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() - Mathf.Max(0f, halfWidth - sawEdgeInset);
+        }
+
+        private float GetResolvedRightSawX()
+        {
+            if (!useArenaWidth) return rightSawStartX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() + Mathf.Max(0f, halfWidth - sawEdgeInset);
+        }
+
+        private float GetResolvedLeftMinionX()
+        {
+            if (!alignSideMinionsToArena) return leftMinionX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() - Mathf.Max(0f, halfWidth - minionEdgeInset);
+        }
+
+        private float GetResolvedRightMinionX()
+        {
+            if (!alignSideMinionsToArena) return rightMinionX;
+            float halfWidth = GetEffectiveArenaWidth() * 0.5f;
+            return GetEffectiveArenaCenterX() + Mathf.Max(0f, halfWidth - minionEdgeInset);
+        }
+
         [ContextMenu("測試：啟動 Shoot the Duck")]
         public void StartDuckGame()
         {
@@ -79,7 +134,7 @@ namespace Tether.Boss
             BuildLanesAndSpawnHighAirBags();
 
             OnDuckStarted?.Invoke();
-            Debug.Log("<color=cyan>[MX_Duck] 0.0s 啟動！左右小怪各 1 隻生成，三條直條屍袋降下 1.0s 後進入 8.0s 共用引信，9.5s 兩側圓鋸掃動。</color>");
+            Debug.Log($"<color=cyan>[MX_Duck] 0.0s 啟動（場地寬 {GetEffectiveArenaWidth():F2}，圓鋸 X=[{GetResolvedLeftSawX():F2}, {GetResolvedRightSawX():F2}]）！左右小怪各 1 隻生成，三條直條屍袋降下 1.0s 後進入 8.0s 共用引信，9.5s 兩側圓鋸掃動。</color>");
 
             sequenceCoroutine = StartCoroutine(DuckTimelineRoutine());
         }
@@ -119,10 +174,11 @@ namespace Tether.Boss
         {
             lanes.Clear();
             int count = Mathf.Max(1, laneCount);
+            float centerXBase = GetEffectiveArenaCenterX();
 
             for (int i = 0; i < count; i++)
             {
-                float laneCenterX = (i - (count - 1) * 0.5f) * laneExplosionWidth;
+                float laneCenterX = centerXBase + (i - (count - 1) * 0.5f) * laneExplosionWidth;
                 Transform topAnchor = (laneTopAnchors != null && i < laneTopAnchors.Length) ? laneTopAnchors[i] : null;
                 Transform groundAnchor = (laneGroundAnchors != null && i < laneGroundAnchors.Length) ? laneGroundAnchors[i] : null;
 
@@ -309,7 +365,7 @@ namespace Tether.Boss
             if (lane.groundAnchor != null) return lane.groundAnchor.position;
             if (lane.activeBag != null) return lane.activeBag.transform.position;
             int count = Mathf.Max(1, laneCount);
-            float x = (lane.laneIndex - (count - 1) * 0.5f) * laneExplosionWidth;
+            float x = GetEffectiveArenaCenterX() + (lane.laneIndex - (count - 1) * 0.5f) * laneExplosionWidth;
             return new Vector3(x, transform.position.y, transform.position.z);
         }
 
@@ -382,16 +438,16 @@ namespace Tether.Boss
 
         private void SpawnSideMinions()
         {
-            SpawnSideMinion("MX_Duck_Minion_Left", new Vector3(leftMinionX, minionSpawnY, transform.position.z));
-            SpawnSideMinion("MX_Duck_Minion_Right", new Vector3(rightMinionX, minionSpawnY, transform.position.z));
+            SpawnSideMinion("MX_Duck_Minion_Left", new Vector3(GetResolvedLeftMinionX(), minionSpawnY, transform.position.z));
+            SpawnSideMinion("MX_Duck_Minion_Right", new Vector3(GetResolvedRightMinionX(), minionSpawnY, transform.position.z));
         }
 
         private void SpawnLowerSaws()
         {
             if (sawPrefab == null) return;
 
-            Vector3 leftPos = new Vector3(leftSawStartX, lowerSawY, transform.position.z);
-            Vector3 rightPos = new Vector3(rightSawStartX, lowerSawY, transform.position.z);
+            Vector3 leftPos = new Vector3(GetResolvedLeftSawX(), lowerSawY, transform.position.z);
+            Vector3 rightPos = new Vector3(GetResolvedRightSawX(), lowerSawY, transform.position.z);
 
             GameObject leftSaw = Instantiate(sawPrefab, leftPos, Quaternion.identity);
             GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);

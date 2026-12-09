@@ -7,23 +7,45 @@ namespace Tether.Boss
     {
         private enum BackhandPhase
         {
-            Warning,    // 預警 0.3 秒
-            Active,     // 判定 0.2 秒（背後 2x2）
-            Recovery    // 後搖 2.0 秒
+            Warning,    // 預警
+            Active,     // 判定（背後）
+            Recovery    // 後搖
         }
 
-        private readonly float warningDuration = 0.3f;    // 預警 0.3 秒
-        private readonly float activeDuration = 0.2f;     // 判定 0.2 秒
-        private readonly float recoveryDuration = 2.0f;   // 後搖 2.0 秒
-        private readonly Vector2 hitBoxSize = new Vector2(2f, 2f); // 背後 2x2
-        private readonly float backhandDamage = 20f;      // 傷害 20
+        [System.Serializable]
+        public class BackhandSettings
+        {
+            [Header("節奏時間（秒）")]
+            public float warningDuration = 0.3f;
+            public float activeDuration = 0.2f;
+            public float recoveryDuration = 2.0f;
+
+            [Header("傷害與判定")]
+            public float backhandDamage = 20f;
+            public float poiseDamage = 0f;
+            public float hitStunDuration = 0.2f;
+            public Vector2 hitBoxSize = new Vector2(2f, 2f);
+            public float backOffsetExtra = 0.5f;
+        }
+
+        [Header("回手掏可調參數")]
+        [SerializeField] private BackhandSettings settings = new BackhandSettings();
 
         private BackhandPhase currentPhase;
         private float phaseTimer;
         private float facingDirX = 1f;
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
-        public BossBackhandState(BossController boss) : base(boss, BossStateType.Attack) { }
+        public BackhandSettings Settings => settings;
+
+        public BossBackhandState(BossController boss, BackhandSettings customSettings = null)
+            : base(boss, BossStateType.Attack)
+        {
+            if (customSettings != null)
+            {
+                settings = customSettings;
+            }
+        }
 
         public override void Enter()
         {
@@ -35,7 +57,7 @@ namespace Tether.Boss
             boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
 
-            Debug.Log($"<color=orange>[Boss][OC_Backhand] 預警開始 ({warningDuration:F1}s)，判定 {activeDuration:F1}s（背後 2x2），後搖 {recoveryDuration:F1}s，傷害 {backhandDamage}</color>");
+            Debug.Log($"<color=orange>[Boss][OC_Backhand] 預警開始 ({settings.warningDuration:F1}s)，判定 {settings.activeDuration:F1}s（範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}），後搖 {settings.recoveryDuration:F1}s，傷害 {settings.backhandDamage}</color>");
         }
 
         public override void LogicUpdate()
@@ -43,23 +65,23 @@ namespace Tether.Boss
             base.LogicUpdate();
             phaseTimer += Time.deltaTime;
 
-            if (currentPhase == BackhandPhase.Warning && phaseTimer >= warningDuration)
+            if (currentPhase == BackhandPhase.Warning && phaseTimer >= settings.warningDuration)
             {
                 currentPhase = BackhandPhase.Active;
                 phaseTimer = 0f;
-                Debug.Log($"<color=orange>[Boss][OC_Backhand] 進入判定階段 ({activeDuration:F1}s)，中心 {GetBackHitBoxCenter()}，範圍 2x2</color>");
+                Debug.Log($"<color=orange>[Boss][OC_Backhand] 進入判定階段 ({settings.activeDuration:F1}s)，中心 {GetBackHitBoxCenter()}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}</color>");
                 PerformBackhandHitCheck();
             }
             else if (currentPhase == BackhandPhase.Active)
             {
                 PerformBackhandHitCheck();
-                if (phaseTimer >= activeDuration)
+                if (phaseTimer >= settings.activeDuration)
                 {
                     currentPhase = BackhandPhase.Recovery;
                     phaseTimer = 0f;
                 }
             }
-            else if (currentPhase == BackhandPhase.Recovery && phaseTimer >= recoveryDuration)
+            else if (currentPhase == BackhandPhase.Recovery && phaseTimer >= settings.recoveryDuration)
             {
                 boss.NotifyAttackCompleted(this);
                 if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
@@ -84,14 +106,14 @@ namespace Tether.Boss
         private Vector2 GetBackHitBoxCenter()
         {
             float backDirX = -facingDirX;
-            return (Vector2)boss.transform.position + new Vector2(backDirX * (hitBoxSize.x * 0.5f + 0.5f), 0f);
+            return (Vector2)boss.transform.position + new Vector2(backDirX * (settings.hitBoxSize.x * 0.5f + settings.backOffsetExtra), 0f);
         }
 
         private void PerformBackhandHitCheck()
         {
             Vector2 center = GetBackHitBoxCenter();
             Vector2 backDir = new Vector2(-facingDirX, 0f);
-            Collider2D[] hits = Physics2D.OverlapBoxAll(center, hitBoxSize, 0f);
+            Collider2D[] hits = Physics2D.OverlapBoxAll(center, settings.hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
             {
@@ -107,9 +129,9 @@ namespace Tether.Boss
                 damagedTargets.Add(targetRoot);
 
                 CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: backhandDamage,
-                    poiseDamage: 0f,
-                    hitStunDuration: 0.2f,
+                    damage: settings.backhandDamage,
+                    poiseDamage: settings.poiseDamage,
+                    hitStunDuration: settings.hitStunDuration,
                     sourceType: DamageSourceType.EnemyAttack,
                     attacker: boss.gameObject,
                     hitDirection: backDir,
@@ -119,7 +141,7 @@ namespace Tether.Boss
                 );
 
                 CombatHitUtility.SendHit(targetRoot, hitInfo);
-                Debug.Log($"<color=red>★★ [OC_Backhand] 背後 2x2 命中 {targetRoot.name}！造成 {backhandDamage} 傷害 ★★</color>");
+                Debug.Log($"<color=red>★★ [OC_Backhand] 背後 {settings.hitBoxSize.x}x{settings.hitBoxSize.y} 命中 {targetRoot.name}！造成 {settings.backhandDamage} 傷害 ★★</color>");
             }
         }
     }

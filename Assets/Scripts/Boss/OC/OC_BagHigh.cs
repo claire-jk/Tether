@@ -6,6 +6,12 @@ namespace Tether.Boss
 {
     public class OC_BagHigh : MonoBehaviour, IDamageable, IExplodable
     {
+        [Header("場地寬度統一設定（B1.1 寬 17.8）")]
+        [SerializeField] private BossController bossController;
+        [SerializeField] private bool useArenaWidth = true;
+        [SerializeField] private float arenaCenterX = 0f;
+        [SerializeField] private float arenaEdgeInset = 0f;
+
         [Header("高空放置與引信設定")]
         [SerializeField] private float highAirAltitudeOffset = 3.5f;
         [SerializeField] private float fuseDuration = 8.0f;
@@ -18,7 +24,7 @@ namespace Tether.Boss
         [SerializeField] private float dropStartHeightOffset = 2.5f;
 
         [Header("所在直條爆炸設定（寬 = 場地寬 ÷ 3，全高）")]
-        [SerializeField] private float arenaWidth = 17.7f;
+        [SerializeField] private float arenaWidth = 17.8f;
         [SerializeField] private float arenaHeight = 10.0f;
         [SerializeField] private float laneCenterY = 4.0f;
         [SerializeField] private float laneDamage = 30f;
@@ -38,7 +44,7 @@ namespace Tether.Boss
 
         public bool IsAlive => !isExploded;
         public bool IsDescending => isDescending;
-        public float LaneWidth => Mathf.Max(0.5f, arenaWidth / 3f);
+        public float LaneWidth => Mathf.Max(0.5f, GetEffectiveArenaWidth() / 3f);
 
         public void SetDisableSelfFuse(bool disabled)
         {
@@ -57,8 +63,27 @@ namespace Tether.Boss
             DetonateLane();
         }
 
+        private float GetEffectiveArenaWidth()
+        {
+            if (!useArenaWidth)
+            {
+                return Mathf.Max(1.0f, arenaWidth);
+            }
+
+            return Mathf.Max(1.0f, arenaWidth - arenaEdgeInset * 2f);
+        }
+
+        private float GetEffectiveArenaCenterX()
+        {
+            return arenaCenterX;
+        }
+
         private void Awake()
         {
+            if (bossController == null)
+            {
+                bossController = FindAnyObjectByType<BossController>();
+            }
             if (bagRenderer == null)
             {
                 bagRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -274,7 +299,7 @@ namespace Tether.Boss
                 CombatHitUtility.SendHit(root, hitInfo);
             }
 
-            Debug.Log($"<color=red>[OC_BagHigh] 所在直條全高爆炸完成！寬度 {laneWidth:F2}（場地寬÷3），高度 {arenaHeight:F1}，傷害 {laneDamage}</color>");
+            Debug.Log($"<color=red>[OC_BagHigh] 所在直條全高爆炸完成！寬度 {laneWidth:F2}（場地寬 {GetEffectiveArenaWidth():F2} ÷ 3），高度 {arenaHeight:F1}，傷害 {laneDamage}</color>");
 
             DevToolsGMAndCsvLogger.Instance?.LogCorpseBagEnded(
                 bagId: gameObject.name,

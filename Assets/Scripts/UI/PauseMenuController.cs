@@ -5,6 +5,9 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using TMPro;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 public class PauseMenuController : MonoBehaviour
 {
@@ -160,18 +163,66 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
+    private List<LoadoutConfig> GetUnlockedLoadouts(InventoryData inventory)
+    {
+        var result = new List<LoadoutConfig>();
+        if (availableLoadouts == null) return result;
+
+        var seen = new HashSet<LoadoutConfig>();
+        foreach (var loadout in availableLoadouts)
+        {
+            if (loadout == null || seen.Contains(loadout)) continue;
+            if (!IsLoadoutUnlocked(inventory, loadout)) continue;
+            seen.Add(loadout);
+            result.Add(loadout);
+        }
+        return result;
+    }
+
+    private List<WeaponConfig> GetUnlockedTools(InventoryData inventory)
+    {
+        var result = new List<WeaponConfig>();
+        if (availableTools == null) return result;
+
+        var seen = new HashSet<WeaponConfig>();
+        foreach (var tool in availableTools)
+        {
+            if (tool == null || IsLegacyConfigAsset(tool) || seen.Contains(tool)) continue;
+            if (!IsToolUnlocked(inventory, tool)) continue;
+            seen.Add(tool);
+            result.Add(tool);
+        }
+        return result;
+    }
+
+    private List<RemembranceConfig> GetUnlockedRemembrances(InventoryData inventory)
+    {
+        var result = new List<RemembranceConfig>();
+        if (availableRemembrances == null) return result;
+
+        var seen = new HashSet<RemembranceConfig>();
+        foreach (var rem in availableRemembrances)
+        {
+            if (rem == null || seen.Contains(rem)) continue;
+            if (!IsRemembranceUnlocked(inventory, rem)) continue;
+            seen.Add(rem);
+            result.Add(rem);
+        }
+        return result;
+    }
+
+    private static bool IsLegacyConfigAsset(Object asset)
+    {
+        if (asset == null) return true;
+        string n = asset.name;
+        return n == "NB_Config" || n == "AB_Config" || n == "FB_Config";
+    }
+
     /// <summary>
-    /// 供配置按鈕綁定（傳入 availableLoadouts 的索引 0, 1, 2...）
+    /// 供配置按鈕綁定（傳入已解鎖配置清單的索引 0, 1, 2...）
     /// </summary>
     public void EquipLoadoutByIndex(int index)
     {
-        if (index < 0 || index >= availableLoadouts.Count || availableLoadouts[index] == null)
-        {
-            lastActionNotice = "找不到對應的配置資產（Loadout Config）。";
-            RefreshLoadoutStatusHint();
-            return;
-        }
-
         if (playerController == null)
         {
             playerController = FindAnyObjectByType<PlayerController>();
@@ -184,7 +235,15 @@ public class PauseMenuController : MonoBehaviour
             return;
         }
 
-        LoadoutConfig target = availableLoadouts[index];
+        List<LoadoutConfig> unlockedList = GetUnlockedLoadouts(playerController.Inventory);
+        if (index < 0 || index >= unlockedList.Count || unlockedList[index] == null)
+        {
+            lastActionNotice = "找不到對應的可選配置或尚未解鎖。";
+            RefreshLoadoutStatusHint();
+            return;
+        }
+
+        LoadoutConfig target = unlockedList[index];
         bool success = playerController.TryEquipLoadout(target);
         lastActionNotice = success
             ? $"已套用配置：{target.name}"
@@ -194,7 +253,7 @@ public class PauseMenuController : MonoBehaviour
     }
 
     /// <summary>
-    /// 供單一屍鍛工具欄位切換使用（slotIndex: 0=NB, 1=AB, 2=FB）
+    /// 供單一屍鍛工具欄位切換使用（slotIndex: 0=NB, 1=AB, 2=FB，toolListIndex 對應已解鎖工具清單）
     /// </summary>
     public void EquipToolSlot(int slotIndex, int toolListIndex)
     {
@@ -204,18 +263,19 @@ public class PauseMenuController : MonoBehaviour
         }
         if (playerController == null) return;
 
-        if (toolListIndex < 0 || toolListIndex >= availableTools.Count)
+        List<WeaponConfig> unlockedTools = GetUnlockedTools(playerController.Inventory);
+        if (toolListIndex < 0 || toolListIndex >= unlockedTools.Count)
         {
-            lastActionNotice = "找不到對應的屍鍛工具資產。";
+            lastActionNotice = "找不到對應的可選屍鍛工具或尚未解鎖。";
             RefreshLoadoutStatusHint();
             return;
         }
 
-        WeaponConfig targetTool = availableTools[toolListIndex];
+        WeaponConfig targetTool = unlockedTools[toolListIndex];
         bool success = playerController.TrySetToolSlot(slotIndex, targetTool);
         string slotLabel = playerController.ActiveLoadout != null
             ? playerController.ActiveLoadout.GetToolSlotLabel(slotIndex)
-            : $"Slot {slotIndex}";
+            : GetDefaultSlotLabel(slotIndex);
         string toolLabel = GetToolDisplayName(targetTool);
 
         lastActionNotice = success
@@ -226,7 +286,7 @@ public class PauseMenuController : MonoBehaviour
     }
 
     /// <summary>
-    /// 供單一追憶切換使用（同時只裝備一個追憶）
+    /// 供單一追憶切換使用（同時只裝備一個追憶，remembranceListIndex 對應已解鎖追憶清單）
     /// </summary>
     public void EquipRemembrance(int remembranceListIndex)
     {
@@ -236,14 +296,15 @@ public class PauseMenuController : MonoBehaviour
         }
         if (playerController == null) return;
 
-        if (remembranceListIndex < 0 || remembranceListIndex >= availableRemembrances.Count)
+        List<RemembranceConfig> unlockedRems = GetUnlockedRemembrances(playerController.Inventory);
+        if (remembranceListIndex < 0 || remembranceListIndex >= unlockedRems.Count)
         {
-            lastActionNotice = "找不到對應的追憶資產。";
+            lastActionNotice = "找不到對應的可選追憶或尚未解鎖。";
             RefreshLoadoutStatusHint();
             return;
         }
 
-        RemembranceConfig targetRem = availableRemembrances[remembranceListIndex];
+        RemembranceConfig targetRem = unlockedRems[remembranceListIndex];
         bool success = playerController.TrySetRemembrance(targetRem);
         string remLabel = GetRemembranceDisplayName(targetRem);
 
@@ -392,27 +453,15 @@ public class PauseMenuController : MonoBehaviour
         var sb = new StringBuilder();
         sb.AppendLine("=== 已取得彈藥與數值 ===");
 
-        List<WeaponConfig> unlockedTools = new List<WeaponConfig>();
-        HashSet<WeaponConfig> seen = new HashSet<WeaponConfig>();
-
-        if (availableTools != null)
-        {
-            foreach (var tool in availableTools)
-            {
-                if (tool != null && !seen.Contains(tool) && IsToolUnlocked(inventory, tool))
-                {
-                    seen.Add(tool);
-                    unlockedTools.Add(tool);
-                }
-            }
-        }
+        List<WeaponConfig> unlockedTools = GetUnlockedTools(inventory);
+        var seen = new HashSet<WeaponConfig>(unlockedTools);
 
         if (current != null)
         {
             for (int i = 0; i < 3; i++)
             {
                 WeaponConfig slotTool = GetEquippedToolForSlot(current, i);
-                if (slotTool != null && !seen.Contains(slotTool) && IsToolUnlocked(inventory, slotTool))
+                if (slotTool != null && !IsLegacyConfigAsset(slotTool) && !seen.Contains(slotTool) && IsToolUnlocked(inventory, slotTool))
                 {
                     seen.Add(slotTool);
                     unlockedTools.Add(slotTool);
@@ -449,15 +498,21 @@ public class PauseMenuController : MonoBehaviour
         var sb = new StringBuilder();
         sb.AppendLine("=== 追憶效果／數值／文本 ===");
 
+        List<RemembranceConfig> unlockedRems = GetUnlockedRemembrances(inventory);
         RemembranceConfig rem = current != null ? current.GetEquippedRemembrance() : null;
-        if (rem == null && availableRemembrances != null && availableRemembrances.Count > 0)
+
+        if (rem != null && !IsRemembranceUnlocked(inventory, rem))
         {
-            rem = availableRemembrances[0];
+            rem = null;
+        }
+        if (rem == null && unlockedRems.Count > 0)
+        {
+            rem = unlockedRems[0];
         }
 
         if (rem == null)
         {
-            sb.Append("目前未裝備追憶。");
+            sb.Append("目前尚無已解鎖或已裝備的追憶。");
             return sb.ToString();
         }
 
@@ -479,12 +534,12 @@ public class PauseMenuController : MonoBehaviour
             sb.AppendLine($"文本：{rem.description}");
         }
 
-        if (availableRemembrances != null && availableRemembrances.Count > 1)
+        if (unlockedRems.Count > 0)
         {
-            sb.Append("可選追憶：");
-            for (int i = 0; i < availableRemembrances.Count; i++)
+            sb.Append("已取得追憶：");
+            for (int i = 0; i < unlockedRems.Count; i++)
             {
-                RemembranceConfig candidate = availableRemembrances[i];
+                RemembranceConfig candidate = unlockedRems[i];
                 if (candidate == null) continue;
                 if (i > 0) sb.Append(" / ");
                 string stateMark = candidate == rem ? "★" : "・";
@@ -499,7 +554,6 @@ public class PauseMenuController : MonoBehaviour
     {
         if (loadout == null) return null;
 
-        // 支援常見的陣列／欄位名稱，避免不同版本欄位命名差異
         string[] arrayFieldNames = { "equippedTools", "toolSlots", "weapons", "tools" };
         foreach (var name in arrayFieldNames)
         {
@@ -529,9 +583,20 @@ public class PauseMenuController : MonoBehaviour
         return null;
     }
 
+    private bool IsLoadoutUnlocked(InventoryData inventory, LoadoutConfig loadout)
+    {
+        if (loadout == null) return false;
+        if (inventory == null) return true;
+
+        object res = InvokeBoolOrCheck(inventory, new[] { "IsLoadoutUnlocked", "HasLoadout", "IsUnlocked" }, loadout);
+        if (res is bool b) return b;
+
+        return true;
+    }
+
     private bool IsToolUnlocked(InventoryData inventory, WeaponConfig tool)
     {
-        if (tool == null) return false;
+        if (tool == null || IsLegacyConfigAsset(tool)) return false;
         if (inventory == null) return true;
 
         object res = InvokeBoolOrCheck(inventory, new[] { "IsWeaponUnlocked", "IsToolUnlocked", "HasWeapon", "HasTool", "IsUnlocked" }, tool);
@@ -570,7 +635,6 @@ public class PauseMenuController : MonoBehaviour
 
         var parts = new List<string>();
 
-        // 傷害區間優先；若無區間則顯示單一傷害
         string damageRange = FormatNumericRangePart(
             tool,
             "傷害",
@@ -794,4 +858,55 @@ public class PauseMenuController : MonoBehaviour
             }
         }
     }
+
+#if UNITY_EDITOR
+    [ContextMenu("自動填入正式 NB/AB/FB、Loadout 與 NM_ 追憶資產")]
+    public void AutoPopulateOfficialAssetsFromProject()
+    {
+        Undo.RecordObject(this, "Auto Populate Official Loadout Assets");
+
+        availableTools = new List<WeaponConfig>();
+        string[] weaponGuids = AssetDatabase.FindAssets("t:WeaponConfig");
+        foreach (string guid in weaponGuids)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            WeaponConfig wc = AssetDatabase.LoadAssetAtPath<WeaponConfig>(path);
+            if (wc == null || IsLegacyConfigAsset(wc)) continue;
+            if (wc.name.StartsWith("NB_") || wc.name.StartsWith("AB_") || wc.name.StartsWith("FB_"))
+            {
+                if (!availableTools.Contains(wc))
+                {
+                    availableTools.Add(wc);
+                }
+            }
+        }
+
+        availableLoadouts = new List<LoadoutConfig>();
+        string[] loadoutGuids = AssetDatabase.FindAssets("t:LoadoutConfig");
+        foreach (string guid in loadoutGuids)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            LoadoutConfig lc = AssetDatabase.LoadAssetAtPath<LoadoutConfig>(path);
+            if (lc != null && !availableLoadouts.Contains(lc))
+            {
+                availableLoadouts.Add(lc);
+            }
+        }
+
+        availableRemembrances = new List<RemembranceConfig>();
+        string[] remGuids = AssetDatabase.FindAssets("t:RemembranceConfig");
+        foreach (string guid in remGuids)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            RemembranceConfig rc = AssetDatabase.LoadAssetAtPath<RemembranceConfig>(path);
+            if (rc != null && rc.name.StartsWith("NM_") && !availableRemembrances.Contains(rc))
+            {
+                availableRemembrances.Add(rc);
+            }
+        }
+
+        EditorUtility.SetDirty(this);
+        Debug.Log($"[PauseMenu] 已自動填入正式資產：Tools={availableTools.Count}, Loadouts={availableLoadouts.Count}, Remembrances={availableRemembrances.Count}");
+    }
+#endif
 }
