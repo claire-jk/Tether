@@ -1851,28 +1851,11 @@ namespace Tether.Boss
         {
             if (radius <= 0f || pushDistance <= 0f) return;
 
+            // B1.8：起身震退只推開「操控角色」。
+            // 舊版會推半徑內所有碰撞體，連地板（沒有 Rigidbody）都被推走 4 unit，
+            // 場地縮成 17.8 寬後地板被推開，角色與老卡爾直接掉下去。
             Vector2 origin = transform.position;
             HashSet<Transform> pushedTransforms = new HashSet<Transform>();
-            Collider2D[] hits = Physics2D.OverlapCircleAll(origin, radius);
-
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Collider2D hit = hits[i];
-                if (hit == null) continue;
-                if (hit.gameObject == gameObject || hit.transform.IsChildOf(transform)) continue;
-
-                Rigidbody2D targetRb = hit.attachedRigidbody ?? hit.GetComponentInParent<Rigidbody2D>();
-                Transform targetRoot = targetRb != null ? targetRb.transform : hit.transform;
-                if (pushedTransforms.Contains(targetRoot)) continue;
-                pushedTransforms.Add(targetRoot);
-
-                float dx = targetRoot.position.x - origin.x;
-                Vector2 horizontalDir = Mathf.Abs(dx) > 0.0001f
-                    ? new Vector2(Mathf.Sign(dx), 0f)
-                    : Vector2.right;
-
-                PushTargetWithRigidbody(targetRb, targetRoot, horizontalDir * pushDistance);
-            }
 
             Transform[] specialTargets = { playerTransform, partnerTransform };
             for (int i = 0; i < specialTargets.Length; i++)

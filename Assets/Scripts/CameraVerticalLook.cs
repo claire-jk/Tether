@@ -4,6 +4,8 @@ public class CameraVerticalLook : MonoBehaviour
 {
     [Header("上下看驗收參數（可在 Inspector 邊玩邊調）")]
     [SerializeField] private float maxVerticalOffset = 2.5f;   // 最大上下偏移距離（world unit）
+    [Tooltip("向下看的最大距離。Boss 戰地面切齊畫面下緣，向下看會看到地底，所以預設 0（擋住）")]
+    [SerializeField] private float maxDownwardOffset = 0f;
     [SerializeField] private float lookMoveSpeed = 6f;          // 按住 W/S 時的偏移變化速度
     [SerializeField] private float returnSpeed = 8f;            // 放開後回到 0 的速度
     [SerializeField] private float holdDelay = 0f;              // 長按延遲秒數（0 = 立即開始）
@@ -29,7 +31,7 @@ public class CameraVerticalLook : MonoBehaviour
             holdTimer += Time.deltaTime;
             if (holdTimer >= holdDelay)
             {
-                float targetOffset = verticalInput * maxVerticalOffset;
+                float targetOffset = verticalInput > 0f ? maxVerticalOffset : -Mathf.Min(maxDownwardOffset, maxVerticalOffset);
                 currentOffsetY = Mathf.MoveTowards(currentOffsetY, targetOffset, lookMoveSpeed * Time.deltaTime);
             }
         }

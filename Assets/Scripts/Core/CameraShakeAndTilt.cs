@@ -25,6 +25,8 @@ namespace Tether.Core
         [SerializeField] private bool enableVerticalPan = true;
         [SerializeField] private float verticalMoveSpeed = 6f;
         [SerializeField] private float maxVerticalOffset = 3.5f;
+        [Tooltip("向下看的最大距離。Boss 戰地面切齊畫面下緣，向下看會看到地底，所以預設 0（擋住）")]
+        [SerializeField] private float maxDownwardOffset = 0f;
         [SerializeField] private bool returnToCenterWhenReleased = true;
         [SerializeField] private float returnSpeed = 8f;
 
@@ -143,7 +145,7 @@ namespace Tether.Core
             if (Mathf.Abs(inputY) > 0.01f)
             {
                 verticalPanOffset += inputY * verticalMoveSpeed * Time.unscaledDeltaTime;
-                verticalPanOffset = Mathf.Clamp(verticalPanOffset, -maxVerticalOffset, maxVerticalOffset);
+                verticalPanOffset = Mathf.Clamp(verticalPanOffset, -Mathf.Min(maxDownwardOffset, maxVerticalOffset), maxVerticalOffset);
             }
             else if (returnToCenterWhenReleased && Mathf.Abs(verticalPanOffset) > 0.0001f)
             {

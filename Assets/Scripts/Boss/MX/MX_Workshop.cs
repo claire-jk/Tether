@@ -102,7 +102,10 @@ namespace Tether.Boss
         {
             if (bossTransform == null) return;
 
-            float targetX = ResolveFarSpawnX();
+            // 站在遠側牆內，而不是牆上：場地只有 17.8 寬，站到牆的 x 會一半在場外而掉下去
+            float targetX = directionResolver != null
+                ? directionResolver.GetBossStandXForSide(RelativeSide.Far)
+                : Tether.Core.ArenaBounds.ClampX(ResolveFarSpawnX(), 1.2f);
             bossTransform.position = new Vector3(targetX, bossTransform.position.y, bossTransform.position.z);
         }
 

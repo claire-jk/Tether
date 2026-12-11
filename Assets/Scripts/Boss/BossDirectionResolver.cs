@@ -29,7 +29,10 @@ namespace Tether.Boss
         [SerializeField] private Transform arenaCenterTransform;
         [SerializeField] private Transform leftWallTransform;
         [SerializeField] private Transform rightWallTransform;
-        [SerializeField] private float defaultArenaHalfWidth = 10f;
+        [Tooltip("只在指定了場地中心或單側牆時使用；都沒指定時改用 ArenaBounds（17.8 寬）")]
+        [SerializeField] private float defaultArenaHalfWidth = 8.9f;
+        [Tooltip("老卡爾「退到某一側牆邊」時與牆保持的距離（約為身體半寬），避免站進牆裡或掉出場地")]
+        [SerializeField] private float bossWallInset = 1.2f;
 
         private WarningDirectionContext cachedWarningContext;
         private bool hasCachedWarning;
@@ -60,14 +63,14 @@ namespace Tether.Boss
         {
             if (leftWallTransform != null) return leftWallTransform.position.x;
             if (arenaCenterTransform != null) return arenaCenterTransform.position.x - Mathf.Abs(defaultArenaHalfWidth);
-            return -Mathf.Abs(defaultArenaHalfWidth);
+            return Tether.Core.ArenaBounds.LeftX;
         }
 
         public float ResolveRightWallX()
         {
             if (rightWallTransform != null) return rightWallTransform.position.x;
             if (arenaCenterTransform != null) return arenaCenterTransform.position.x + Mathf.Abs(defaultArenaHalfWidth);
-            return Mathf.Abs(defaultArenaHalfWidth);
+            return Tether.Core.ArenaBounds.RightX;
         }
 
         public float ResolveArenaCenterX()
@@ -85,7 +88,7 @@ namespace Tether.Boss
             {
                 return rightWallTransform.position.x - Mathf.Abs(defaultArenaHalfWidth);
             }
-            return 0f;
+            return Tether.Core.ArenaBounds.MidX;
         }
 
         public void SetReferenceSign(float sign)
@@ -100,6 +103,18 @@ namespace Tether.Boss
         public float GetWallXBySign(float sign)
         {
             return sign >= 0f ? ResolveRightWallX() : ResolveLeftWallX();
+        }
+
+        /// <summary>
+        /// 老卡爾要站到某一側牆邊時的 x：取該側牆，往場內退 bossWallInset。
+        /// 圓鋸、刮板等從牆面出現的物件仍用 GetPositionForSide（牆的位置本身）。
+        /// </summary>
+        public float GetBossStandXForSide(RelativeSide side, WarningDirectionContext? contextOverride = null)
+        {
+            float wallX = GetPositionForSide(side, contextOverride: contextOverride).x;
+            float centerX = ResolveArenaCenterX();
+            float inward = wallX >= centerX ? -1f : 1f;
+            return wallX + inward * Mathf.Abs(bossWallInset);
         }
 
         public void OverrideContext(WarningDirectionContext context)

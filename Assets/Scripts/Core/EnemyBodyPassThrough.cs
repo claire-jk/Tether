@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using Tether.Boss;
+using UnityEngine;
+
+namespace Tether.Core
+{
+    /// <summary>
+    /// 敵人本體不擋操控角色（01 1.1：傷害只由攻擊判定 hitbox 決定，沒有本體碰撞）。
+    ///
+    /// 老卡爾與小怪身上的實體碰撞體會把佩妮洛普／諾拉推開、壓在牆角，甚至讓人無法起跳。
+    /// 這裡讓「敵人的實體碰撞體」與「佩妮洛普、諾拉的碰撞體」互相忽略：
+    ///   - 敵人仍站在地上、仍被牆擋住（只忽略與角色之間的碰撞）。
+    ///   - 所有招式的命中都是 Overlap 查詢（OC_Charge 的本體衝撞也是），不受影響。
+    ///   - 例外：諾拉以夥伴球飛行時恢復碰撞，因為過載扣栓槍的弱點就是老卡爾本體，
+    ///     要靠夥伴球撞到本體來中斷（B1.7 MX_Overcharge）。
+    /// 小怪會在戰鬥中生成，所以定期重新收集。
+    /// </summary>
+    public class EnemyBodyPassThrough : MonoBehaviour
+    {
+        [SerializeField] private float rescanInterval = 0.25f;
+
+        private readonly List<Collider2D> playerCols = new List<Collider2D>();
+        private readonly List<Collider2D> partnerCols = new List<Collider2D>();
+        private readonly List<Collider2D> enemyCols = new List<Collider2D>();
+        private PartnerController partner;
+        private float nextRescanTime;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureForBossScene()
+        {
+            if (FindAnyObjectByType<EnemyBodyPassThrough>() != null) return;
+            if (FindAnyObjectByType<BossController>() == null) return;
+            new GameObject("[EnemyBodyPassThrough]").AddComponent<EnemyBodyPassThrough>();
+        }
+
+        private void FixedUpdate()
+        {
+            if (Time.time >= nextRescanTime)
+            {
+                nextRescanTime = Time.time + rescanInterval;
+                Rescan();
+            }
+
+            ApplyIgnore(playerCols, true);
+            bool partnerPassThrough = partner == null || !partner.IsBallFlying;
+            ApplyIgnore(partnerCols, partnerPassThrough);
+        }
+
+        private void Rescan()
+        {
+            playerCols.Clear();
+            PlayerController player = FindAnyObjectByType<PlayerController>();
+            if (player != null) CollectCharacter(player.gameObject, playerCols);
+
+            partnerCols.Clear();
+            partner = FindAnyObjectByType<PartnerController>();
+            if (partner != null) CollectCharacter(partner.gameObject, partnerCols);
+
+            enemyCols.Clear();
+            foreach (BossController boss in FindObjectsByType<BossController>(FindObjectsSortMode.None))
+            {
+                CollectEnemySolid(boss.gameObject, enemyCols);
+            }
+            foreach (MinionController minion in FindObjectsByType<MinionController>(FindObjectsSortMode.None))
+            {
+                CollectEnemySolid(minion.gameObject, enemyCols);
+            }
+        }
+
+        private void ApplyIgnore(List<Collider2D> characterCols, bool ignore)
+        {
+            for (int e = 0; e < enemyCols.Count; e++)
+            {
+                Collider2D enemy = enemyCols[e];
+                if (enemy == null) continue;
+                for (int c = 0; c < characterCols.Count; c++)
+                {
+                    Collider2D ch = characterCols[c];
+                    if (ch == null) continue;
+                    if (Physics2D.GetIgnoreCollision(enemy, ch) == ignore) continue;
+                    Physics2D.IgnoreCollision(enemy, ch, ignore);
+                }
+            }
+        }
+
+        /// <summary>角色身上的所有碰撞體（含觸發器：諾拉的夥伴球判定可能是觸發器，狀態切換時需一併處理）。</summary>
+        private static void CollectCharacter(GameObject root, List<Collider2D> into)
+        {
+            Collider2D[] cols = root.GetComponentsInChildren<Collider2D>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null) into.Add(cols[i]);
+            }
+        }
+
+        /// <summary>敵人的實體碰撞體（觸發器不動，避免影響其他觸發判定）。</summary>
+        private static void CollectEnemySolid(GameObject root, List<Collider2D> into)
+        {
+            Collider2D[] cols = root.GetComponentsInChildren<Collider2D>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null || cols[i].isTrigger) continue;
+                if (cols[i].CompareTag("WeakPoint")) continue;
+                into.Add(cols[i]);
+            }
+        }
+    }
+}
