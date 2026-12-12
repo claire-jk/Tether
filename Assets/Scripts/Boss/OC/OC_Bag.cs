@@ -25,16 +25,12 @@ namespace Tether.Boss
         [SerializeField] private float dropStartHeightOffset = 2.5f;
         [SerializeField] private bool damageDuringDrop = false;
 
-        [Header("地面屍袋可破壞來源（B1.10：普攻彈／炸藥彈／衝刺／蓄力衝刺／二段跳／上挑／下壓）")]
+        // 2026/12/12 決策：地面屍袋與高空屍袋是同一個物件，只能被子彈（普攻彈、炸藥彈）打破；爆炸一律為圓形，只差半徑。
+        [Header("屍袋可破壞來源（只有普攻彈／炸藥彈）")]
         [SerializeField]
         private DestructionSourceFlags allowedBreakSources =
             DestructionSourceFlags.NormalBullet |
-            DestructionSourceFlags.ExplosiveBullet |
-            DestructionSourceFlags.DefenseDash |
-            DestructionSourceFlags.DefenseChargeDash |
-            DestructionSourceFlags.DoubleJump |
-            DestructionSourceFlags.UpwardSlash |
-            DestructionSourceFlags.DownwardDive;
+            DestructionSourceFlags.ExplosiveBullet;
 
         [SerializeField] private bool blockNonDestructiveContact = true;
 
@@ -81,10 +77,27 @@ namespace Tether.Boss
         public DestructionSourceFlags AllowedSources => allowedBreakSources;
         public bool BlockNonDestructiveContact => blockNonDestructiveContact;
 
+        private bool externallyControlled = false;
+
+        /// <summary>被子彈打破時發出（外部控制模式下由擁有者負責閃爍與爆炸）。</summary>
+        public event Action<OC_Bag> Broken;
+
         public void SetDisableSelfFuse(bool disabled)
         {
             disableSelfFuse = disabled;
         }
+
+        /// <summary>
+        /// 交由混合機制（Shoot the Duck）控制：關閉自身引信；被打破時只發出 Broken，
+        /// 不自行閃爍與爆炸，避免與共用引信重複結算。
+        /// </summary>
+        public void SetExternalControl(bool external)
+        {
+            externallyControlled = external;
+            if (external) disableSelfFuse = true;
+        }
+
+        public float ExplosionRadius => radialRadius;
 
         public void Explode()
         {
@@ -140,8 +153,17 @@ namespace Tether.Boss
                 return false;
             }
 
+            if (externallyControlled)
+            {
+                isDetonating = true;
+                Debug.Log($"<color=cyan>[OC_Bag] 屍袋被來源（{source}）打破，交由機制處理爆炸</color>");
+                Broken?.Invoke(this);
+                return true;
+            }
+
+            Broken?.Invoke(this);
             StartFlashThenDetonate(Mathf.Max(0.05f, breakFlashDelay), $"BreakSource:{source}");
-            Debug.Log($"<color=cyan>[OC_Bag] 地面屍袋被來源（{source}）打破，閃爍 {breakFlashDelay:F2}s 後引爆！</color>");
+            Debug.Log($"<color=cyan>[OC_Bag] 屍袋被來源（{source}）打破，閃爍 {breakFlashDelay:F2}s 後引爆！</color>");
             return true;
         }
 

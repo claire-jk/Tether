@@ -238,8 +238,14 @@ namespace Tether.Boss
             }
         }
 
+        // 屍袋只能被子彈打破（2026/12/12 決策：地面／高空屍袋合併為同一物件），材料採集衝刺不再撞破屍袋。
+        // 要恢復舊行為時把此旗標改為 true。
+        private static readonly bool HarvestDashBreaksBags = false;
+
         private void BreakOverlappingBags()
         {
+            if (!HarvestDashBreaksBags) return;
+
             Collider2D[] hits = Physics2D.OverlapBoxAll(boss.transform.position, settings.bagBreakBoxSize, 0f);
             for (int i = 0; i < hits.Length; i++)
             {
