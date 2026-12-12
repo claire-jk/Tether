@@ -276,7 +276,17 @@ namespace Tether.Boss
             }
 
             float x = waveStartX + indexInWave * waveSpacingX;
-            return new Vector3(x, groundY, transform.position.z);
+            return new Vector3(x, groundY + GetBagBottomToPivot(), transform.position.z);
+        }
+
+        /// <summary>屍袋判定框底部到物件中心的距離，讓屍袋落地時底部貼齊 groundY 而不是陷進地面。</summary>
+        private float GetBagBottomToPivot()
+        {
+            if (bagPrefab == null) return 0f;
+            BoxCollider2D box = bagPrefab.GetComponent<BoxCollider2D>();
+            if (box == null) return 0f;
+            float scaleY = Mathf.Abs(bagPrefab.transform.localScale.y);
+            return (box.size.y * 0.5f - box.offset.y) * scaleY;
         }
 
         private void DetonateExistingBagsAt(Vector3 position, float radius)

@@ -1425,6 +1425,8 @@ MonoBehaviour:
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   berserkTimeline: {fileID: 235213635}
+  hookHeadSprite: {fileID: 21300000, guid: dc3eef7ad9994584984d6f86e0d8e6b6, type: 3}
+  hookRopeSprite: {fileID: 21300000, guid: dcde6a61149943f2bffd5bd2f5a808c0, type: 3}
   requirePlayerEnterArena: 1
   arenaTriggerZone: {fileID: 0}
   useArenaBoundsFallback: 0
@@ -5057,7 +5059,7 @@ Transform:
   m_GameObject: {fileID: 968430589}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -5.3, y: 5.02, z: 0}
+  m_LocalPosition: {x: -5.3, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5713,7 +5715,7 @@ Transform:
   m_GameObject: {fileID: 1175748489}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 5.3, y: 5.97, z: 0}
+  m_LocalPosition: {x: 5.3, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -8174,7 +8176,7 @@ Transform:
   m_GameObject: {fileID: 1837491446}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.78, z: 0}
+  m_LocalPosition: {x: 0, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9392,7 +9394,7 @@ MonoBehaviour:
   simultaneousExplodeTime: 9
   sawSweepTime: 9.5
   laneCount: 3
-  bagPrefab: {fileID: 627293371017821010, guid: 574323e3c8e65f049857ee04d8f3e3b7, type: 3}
+  bagPrefab: {fileID: 627293371017821010, guid: 4bb9a5f9db0b52548ad73ade107e9346, type: 3}
   laneTopAnchors: []
   laneGroundAnchors: []
   laneExplosionWidth: 5.9

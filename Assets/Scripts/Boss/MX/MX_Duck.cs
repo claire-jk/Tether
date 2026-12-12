@@ -41,8 +41,13 @@ namespace Tether.Boss
         [SerializeField] private Transform[] laneTopAnchors;
         [SerializeField] private Transform[] laneGroundAnchors;
         [SerializeField] private float laneExplosionWidth = 5.9f;       // 直條爆炸寬約 5.9
-        [SerializeField] private float laneExplosionHeight = 20f;      // 直條全高
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
+        [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 7.6：屍袋停在約 7 的高度時，圓在地面的寬度約等於原本一條直條（5.9）")]
+        [SerializeField] private float bagExplosionRadius = 7.6f;
+        [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
+        [SerializeField] private float highBagRestWorldY = 7.0f;
+        [Tooltip("高空屍袋從停留位置上方多高開始降下")]
+        [SerializeField] private float highBagDropStartOffset = 2.5f;
 
         [Header("9.5 秒兩側下半場圓鋸與 0.0 秒左右小怪設定")]
         [SerializeField] private GameObject sawPrefab;
@@ -203,6 +208,16 @@ namespace Tether.Boss
 
                 if (bagPrefab != null)
                 {
+                    // 屍袋停在高空（諾拉無法接觸），從更高處降下
+                    Vector3 restPos = groundAnchor != null
+                        ? groundAnchor.position
+                        : new Vector3(laneCenterX, highBagRestWorldY, transform.position.z);
+                    groundPos = restPos;
+                    highAirPos = topAnchor != null ? topAnchor.position : restPos + Vector3.up * highBagDropStartOffset;
+                }
+
+                if (bagPrefab != null)
+                {
                     GameObject bagObj = Instantiate(bagPrefab, highAirPos, Quaternion.identity);
                     spawnedObjects.Add(bagObj);
                     lane.activeBag = bagObj;
@@ -214,10 +229,22 @@ namespace Tether.Boss
                     }
                     hook.Bind(this, lane);
 
+                    OC_BagHigh highBag = bagObj.GetComponent<OC_BagHigh>();
                     OC_Bag bagComp = bagObj.GetComponent<OC_Bag>();
-                    if (bagComp != null)
+                    if (highBag != null)
                     {
-                        float dropDist = Mathf.Max(0.5f, highAirPos.y - groundPos.y);
+                        // 由共用引信控制：關閉自身引信，被打破時通知本機制處理閃爍與直條爆炸
+                        DuckLane boundLane = lane;
+                        highBag.SetExternalControl(true);
+                        highBag.Broken += _ => NotifyBagBroken(boundLane);
+                        highBag.BeginDropSequence(groundPos, dropDuration);
+                    }
+                    else if (bagComp != null)
+                    {
+                        // 由共用引信控制：關閉自身引信，被打破時通知本機制處理閃爍與爆炸
+                        DuckLane boundLane = lane;
+                        bagComp.SetExternalControl(true);
+                        bagComp.Broken += _ => NotifyBagBroken(boundLane);
                         bagComp.BeginDropSequence(groundPos, dropDuration, allowDamageWhileDropping: false);
                     }
                     else
@@ -354,11 +381,16 @@ namespace Tether.Boss
                 {
                     ocBag.ForceClearWithoutExplosion();
                 }
+                OC_BagHigh ocBagHigh = bagObj.GetComponent<OC_BagHigh>();
+                if (ocBagHigh != null)
+                {
+                    ocBagHigh.ForceClearWithoutExplosion();
+                }
                 Destroy(bagObj);
                 lane.activeBag = null;
             }
 
-            ExplodeEntireLane(lane.laneIndex, center.x);
+            ExplodeAroundBag(lane.laneIndex, center);
             OnLaneDetonated?.Invoke(lane.laneIndex);
         }
 
@@ -371,11 +403,10 @@ namespace Tether.Boss
             return new Vector3(x, transform.position.y, transform.position.z);
         }
 
-        private void ExplodeEntireLane(int laneIndex, float laneCenterX)
+        /// <summary>以屍袋為中心的圓形爆炸（半徑 bagExplosionRadius）：操控角色受傷、小怪直接擊殺。</summary>
+        private void ExplodeAroundBag(int laneIndex, Vector2 center)
         {
-            Vector2 boxCenter = new Vector2(laneCenterX, transform.position.y);
-            Vector2 boxSize = new Vector2(laneExplosionWidth, laneExplosionHeight);
-            Collider2D[] hits = Physics2D.OverlapBoxAll(boxCenter, boxSize, 0f);
+            Collider2D[] hits = Physics2D.OverlapCircleAll(center, bagExplosionRadius);
 
             HashSet<GameObject> hitRoots = new HashSet<GameObject>();
             for (int i = 0; i < hits.Length; i++)
@@ -417,7 +448,7 @@ namespace Tether.Boss
 
                 GameObject root = damageable is Component comp ? comp.gameObject : col.gameObject;
                 if (root.GetComponent<BossController>() != null) continue;
-                if (root.GetComponent<OC_Bag>() != null) continue;
+                if (root.GetComponent<OC_Bag>() != null || root.GetComponent<OC_BagHigh>() != null) continue;
                 if (hitRoots.Contains(root)) continue;
                 hitRoots.Add(root);
 
@@ -435,7 +466,7 @@ namespace Tether.Boss
                 CombatHitUtility.SendHit(root, hitInfo);
             }
 
-            Debug.Log($"<color=red>[MX_Duck] 直條 {laneIndex} 爆炸（X={laneCenterX:F2}，寬={laneExplosionWidth:F1}，高={laneExplosionHeight:F1}，傷害={laneExplosionDamage}）！</color>");
+            Debug.Log($"<color=red>[MX_Duck] 直條 {laneIndex} 屍袋爆炸（中心=({center.x:F2},{center.y:F2})，半徑={bagExplosionRadius:F1}，傷害={laneExplosionDamage}）！</color>");
         }
 
         private void SpawnSideMinions()

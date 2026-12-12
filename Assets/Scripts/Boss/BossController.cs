@@ -47,6 +47,12 @@ namespace Tether.Boss
         [SerializeField] private InventoryData inventoryData;
         [SerializeField] private BossBerserkTimeline berserkTimeline;
 
+        [Header("死亡之勾外觀（OC_Hookshot，僅表現）")]
+        [SerializeField] private Sprite hookHeadSprite;
+        [SerializeField] private Sprite hookRopeSprite;
+        public Sprite HookHeadSprite => hookHeadSprite;
+        public Sprite HookRopeSprite => hookRopeSprite;
+
         [Header("戰鬥進場條件（玩家進入場地才開始）")]
         [SerializeField] private bool requirePlayerEnterArena = true;
         [SerializeField] private Collider2D arenaTriggerZone;
