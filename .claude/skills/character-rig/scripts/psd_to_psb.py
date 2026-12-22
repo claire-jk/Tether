@@ -175,8 +175,10 @@ def main():
     if psd.has_preview():
         ref = np.asarray(psd.topil().convert("RGBA"), np.float32) / 255
         mine = P.flatten(nodes, W, H)
-        white = lambda q: q[..., :3] * q[..., 3:4] + 1 - q[..., 3:4]
-        e = np.abs(white(ref) - white(mine)).max(2)
+        # 背景層隱藏時，繪圖軟體可能把合成圖存成黑底或其他底色：以合成圖的角落色為底來比
+        bg = ref[0, 0, :3] if ref[..., 3].min() > .99 else np.ones(3, np.float32)
+        on = lambda q: q[..., :3] * q[..., 3:4] + bg * (1 - q[..., 3:4])
+        e = np.abs(on(ref) - on(mine)).max(2)
         diff = float((e > 16 / 255).mean())
         Image.fromarray(P.to8(e)).save(f"{a.report}/diff_vs_photoshop.png")
 

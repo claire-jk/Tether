@@ -1,0 +1,45 @@
+{
+ "name": "Nora",
+ "pixelsPerUnit": 780,
+ "bones": [
+  {"name":"hip","parent":null,"head":[730,1120],"tail":[735,980],"rom":[-10,10]},
+  {"name":"chest","parent":"hip","head":[735,980],"tail":[725,560],"rom":[-12,12]},
+  {"name":"head","parent":"chest","head":[715,525],"tail":[700,110],"rom":[-12,12]},
+  {"name":"cape_B","parent":"chest","head":[620,620],"tail":[565,850],"rom":[-15,10]},
+  {"name":"cape_F","parent":"chest","head":[800,620],"tail":[850,860],"rom":[-10,15]},
+  {"name":"upper_arm_L","parent":"chest","head":[790,640],"tail":[955,800],"rom":[-20,15]},
+  {"name":"forearm_L","parent":"upper_arm_L","head":[955,800],"tail":[1165,830],"rom":[-30,40]},
+  {"name":"hand_L","parent":"forearm_L","head":[1165,830],"tail":[1270,840],"rom":[-20,20]},
+  {"name":"upper_arm_R","parent":"chest","head":[655,640],"tail":[650,895],"rom":[-20,40]},
+  {"name":"forearm_R","parent":"upper_arm_R","head":[650,895],"tail":[680,1165],"rom":[-10,60]},
+  {"name":"hand_R","parent":"forearm_R","head":[680,1165],"tail":[745,1290],"rom":[-20,20]},
+  {"name":"scythe","parent":"hand_R","head":[730,1259],"tail":[1510,620],"rom":[-20,20]},
+  {"name":"thigh_L","parent":"hip","head":[765,1170],"tail":[750,1510],"rom":[-25,35]},
+  {"name":"shin_L","parent":"thigh_L","head":[750,1510],"tail":[725,1890],"rom":[-50,5]},
+  {"name":"foot_L","parent":"shin_L","head":[725,1890],"tail":[855,1970],"rom":[-20,20]},
+  {"name":"thigh_R","parent":"hip","head":[675,1150],"tail":[640,1500],"rom":[-25,35]},
+  {"name":"shin_R","parent":"thigh_R","head":[640,1500],"tail":[615,1890],"rom":[-50,5]},
+  {"name":"foot_R","parent":"shin_R","head":[615,1890],"tail":[740,1975],"rom":[-20,20]},
+  {"name":"robe_B1","parent":"hip","head":[690,1080],"tail":[610,1370],"rom":[-15,10]},
+  {"name":"robe_B2","parent":"robe_B1","head":[610,1370],"tail":[530,1740],"rom":[-20,15]},
+  {"name":"robe_F1","parent":"hip","head":[780,1080],"tail":[815,1370],"rom":[-10,15]},
+  {"name":"robe_F2","parent":"robe_F1","head":[815,1370],"tail":[860,1720],"rom":[-15,20]}
+ ],
+ "layers": {
+  "左腳":{"bones":["thigh_L","shin_L","foot_L"],"grid":50},
+  "右腳":{"bones":["thigh_R","shin_R","foot_R"],"grid":50},
+  "左手":{"bones":["upper_arm_L","forearm_L","hand_L"],"grid":32,"stiffness":1.5},
+  "兜帽後側":{"bones":["chest","cape_B","cape_F"],"grid":28},
+  "斗篷":{"bones":["chest","hip","robe_B1","robe_B2","robe_F1","robe_F2"],"grid":55},
+  "鐮刀":{"bones":["scythe"]},
+  "左手手指":{"bones":["hand_L"]},
+  "右手":{"bones":["upper_arm_R","forearm_R","hand_R"],"grid":28,"stiffness":2},
+  "兜帽":{"bones":["head","chest","cape_B","cape_F"],"grid":42,"overrides":[{"circle":[715,280,270],"bone":"head","feather":70},{"circle":[685,640,130],"bone":"chest","feather":40}]},
+  "肩甲":{"bones":["chest"]}
+ },
+ "ignore": [],
+ "idle": {"seconds":2.8,"tracks":{
+  "hip":{"y":[4,0]},"chest":{"rot":[1,0.05]},"head":{"rot":[1.2,0.15]},
+  "cape_B":{"rot":[1.5,0.2]},"cape_F":{"rot":[1.5,0.25]},
+  "robe_B1":{"rot":[1.5,0.2]},"robe_B2":{"rot":[3,0.35]},"robe_F1":{"rot":[1,0.2]},"robe_F2":{"rot":[2.5,0.35]}}}
+}
