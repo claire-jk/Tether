@@ -54,7 +54,7 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
 ```jsonc
 {
   "name": "Partner",
-  "pixelsPerUnit": 200,          // 專案現用：玩家、夥伴 200，Boss 150；依角色在場景中的高度決定
+  "pixelsPerUnit": 780,          // 角色像素高 ÷ 場景中應有的高度（玩家約 2.16 單位 → Penelope 1690px 用 780）；每張圖解析度不同，不要照抄
   "bones": [                     // 父骨骼要排在前面
     {"name": "hip",   "parent": null,    "head": [300,530], "tail": [300,440]},
     {"name": "arm_L", "parent": "chest", "head": [230,330], "tail": [160,420], "rom": [-60,20]}  // rom：預覽測試角度，逆時針為正
