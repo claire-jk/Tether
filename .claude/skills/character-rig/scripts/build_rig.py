@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""步驟 3b：PSB + rigspec.json → rig.json（網格、骨骼、權重；Unity 端由 CharacterRigApplier 套用）。
+
+  build_rig.py char.psb char.rigspec.json char.rig.json
+
+權重用 bone heat（Pinocchio 自動權重）：在圖層網格上解 (L + H) w = H p，
+距離骨骼近的頂點吃該骨骼，並沿著「圖形內部」平滑過渡。每頂點最多 4 根骨骼（Unity 上限）。
+"""
+import argparse
+import colorsys
+import json
+import math
+
+import cv2
+import numpy as np
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.linalg import splu
+from scipy.spatial import Delaunay
+
+import psdlib as P
+
+ALPHA = 0.04
+
+
+def seg_dist(p, a, b):
+    ab = b - a
+    t = np.clip(((p - a) @ ab) / max(ab @ ab, 1e-9), 0, 1)
+    return np.linalg.norm(p - (a + t[:, None] * ab), axis=1)
+
+
+def tri_pixels(t, w, h):
+    """三角形涵蓋的像素中心與重心座標。"""
+    x0, y0 = np.maximum(np.floor(t.min(0)).astype(int), 0)
+    x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int), (w, h))
+    if x1 <= x0 or y1 <= y0:
+        return None
+    det = (t[1, 1] - t[2, 1]) * (t[0, 0] - t[2, 0]) + (t[2, 0] - t[1, 0]) * (t[0, 1] - t[2, 1])
+    if abs(det) < 1e-9:
+        return None
+    X, Y = np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5)
+    a = ((t[1, 1] - t[2, 1]) * (X - t[2, 0]) + (t[2, 0] - t[1, 0]) * (Y - t[2, 1])) / det
+    b = ((t[2, 1] - t[0, 1]) * (X - t[2, 0]) + (t[0, 0] - t[2, 0]) * (Y - t[2, 1])) / det
+    c = 1 - a - b
+    m = (a >= -1e-6) & (b >= -1e-6) & (c >= -1e-6)
+    return x0, y0, m, a, b, c
+
+
+def make_mesh(alpha, grid):
+    """圖層 alpha → 頂點(圖層像素座標, y 向下) 與三角形。"""
+    h, w = alpha.shape
+    solid = alpha > ALPHA
+    pad = 6
+    m = np.pad(solid.astype(np.uint8), pad)
+    k = 3
+    m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1,) * 2))
+    pts = []
+    for c in cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)[0]:
+        if len(c) < 8:
+            continue
+        c = cv2.approxPolyDP(c, 1.2, True)[:, 0].astype(float)
+        for a, b in zip(c, np.roll(c, -1, 0)):
+            n = max(1, math.ceil(np.linalg.norm(b - a) / grid))
+            pts += [a + (b - a) * i / n for i in range(n)]
+    edge = np.array(pts) - pad + .5
+    # 內部：六角格點，離邊緣至少 0.45 格
+    dt = cv2.distanceTransform(m, cv2.DIST_L2, 5)
+    inner = [(x + (grid / 2 if r % 2 else 0), y)
+             for r, y in enumerate(np.arange(grid / 2, h, grid * .866)) for x in np.arange(grid / 2, w, grid)]
+    inner = [q for q in inner if q[0] < w and dt[int(q[1]) + pad, int(q[0]) + pad] > .45 * grid]
+    v = np.concatenate([edge, np.array(inner).reshape(-1, 2)])
+    v = np.clip(v, 0, [w, h])                       # 不可超出 Sprite 範圍，否則會取樣到圖集鄰居
+    v = np.unique(v.round(2), axis=0)
+    keep, cover = [], np.zeros_like(solid)
+    for t in Delaunay(v).simplices:
+        px = tri_pixels(v[t], w, h)
+        if px is None:
+            continue
+        x0, y0, mk, *_ = px
+        s = np.s_[y0:y0 + mk.shape[0], x0:x0 + mk.shape[1]]
+        if (solid[s] & mk).any():                   # 只留真的有蓋到圖的三角形
+            keep.append(t)
+            cover[s] |= mk
+    tri = np.array(keep)
+    used, inv = np.unique(tri, return_inverse=True)
+    v, tri = v[used], inv.reshape(-1, 3)
+    return v, tri, float((cover & solid).sum() / solid.sum())
+
+
+def laplacian(v, tri):
+    n = len(v)
+    I, J, W = [], [], []
+    for k in range(3):
+        i, j, o = tri[:, k], tri[:, (k + 1) % 3], tri[:, (k + 2) % 3]
+        a, b = v[i] - v[o], v[j] - v[o]
+        cot = (a * b).sum(1) / np.maximum(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]), 1e-6)
+        cot = np.clip(cot, .02, 20) / 2
+        I += [i, j]; J += [j, i]; W += [cot, cot]
+    A = coo_matrix((np.concatenate(W), (np.concatenate(I), np.concatenate(J))), (n, n)).tocsr()
+    a, b = v[tri[:, 1]] - v[tri[:, 0]], v[tri[:, 2]] - v[tri[:, 0]]
+    area = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2
+    mass = np.bincount(tri.ravel(), np.repeat(area / 3, 3), n)
+    return diags(np.asarray(A.sum(1)).ravel()) - A, mass
+
+
+def heat_weights(v, tri, segs, stiffness):
+    d = np.stack([seg_dist(v, a, b) for a, b in segs], 1)
+    dm = np.maximum(d.min(1), 1.0)
+    near = d <= d.min(1, keepdims=True) * 1.0001 + 1e-6
+    p = near / near.sum(1, keepdims=True)
+    L, mass = laplacian(v, tri)
+    H = stiffness * mass / dm ** 2
+    w = splu((L + diags(H)).tocsc()).solve(H[:, None] * p)
+    return np.clip(w, 0, 1)
+
+
+def apply_overrides(w, v, bones, ovs):
+    for o in ovs:
+        x, y, r = o["circle"]
+        f = max(o.get("feather", r * .4), 1e-3)
+        k = np.clip((r - np.linalg.norm(v - [x, y], axis=1)) / f, 0, 1)[:, None]
+        k = k * k * (3 - 2 * k)
+        target = np.zeros(len(bones))
+        for b, val in (o["weights"] if "weights" in o else {o["bone"]: 1}).items():
+            if b not in bones:
+                raise SystemExit(f"override 用到的骨骼 {b} 不在該圖層的 bones 內")
+            target[bones.index(b)] = val
+        w = w * (1 - k) + k * target / target.sum()
+    return w
+
+
+def top4(w):
+    w = np.where(w < .01, 0, w)
+    if w.shape[1] > 4:
+        w = np.where(w >= np.sort(w, 1)[:, -4:-3], w, 0)
+    idx = np.argsort(-w, 1, kind="stable")[:, :4]
+    idx = np.pad(idx, ((0, 0), (0, 4 - idx.shape[1])))
+    val = np.take_along_axis(w, idx, 1)
+    val[:, min(w.shape[1], 4):] = 0
+    val /= val.sum(1, keepdims=True)
+    return np.where(val > 0, idx, 0), val
+
+
+def load_bones(spec, H):
+    bs, names = spec["bones"], [b["name"] for b in spec["bones"]]
+    if len(set(names)) != len(names):
+        raise SystemExit("骨骼名稱重複")
+    out = []
+    for i, b in enumerate(bs):
+        par = b.get("parent")
+        if par is not None and par not in names[:i]:
+            raise SystemExit(f"骨骼 {b['name']} 的 parent「{par}」不存在或排在它後面")
+        hd, tl = (np.array([p[0], H - p[1]], float) for p in (b["head"], b["tail"]))   # 轉 y 向上
+        d = tl - hd
+        ang = math.degrees(math.atan2(d[1], d[0]))
+        pi = names.index(par) if par is not None else -1
+        if pi >= 0:
+            q, r = out[pi], math.radians(-out[pi]["worldRot"])
+            o = hd - [q["worldX"], q["worldY"]]
+            lx, ly = o[0] * math.cos(r) - o[1] * math.sin(r), o[0] * math.sin(r) + o[1] * math.cos(r)
+            lr = (ang - q["worldRot"] + 180) % 360 - 180
+        else:
+            (lx, ly), lr = hd, ang
+        col = colorsys.hsv_to_rgb((i * .381966) % 1, .75 if i % 2 else .9, .95 if i % 3 else .75)
+        out.append(dict(name=b["name"], parent=pi, x=float(lx), y=float(ly), rot=lr, length=float(np.hypot(*d)),
+                        worldX=float(hd[0]), worldY=float(hd[1]), worldRot=ang,
+                        color=[round(c, 3) for c in col], rom=[float(q) for q in b.get("rom", [-25, 25])]))
+    return out, names
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("psb"); ap.add_argument("spec"); ap.add_argument("out")
+    a = ap.parse_args()
+    spec = json.load(open(a.spec))
+    psd, nodes = P.load(a.psb)
+    W, H = psd.size
+    bones, names = load_bones(spec, H)
+    layers = [(n, v) for n, v in P.leaves(nodes) if n.rgba is not None]
+    known = {n.name for n, _ in layers}
+    ignore = set(spec.get("ignore", []))
+    missing = [n.name for n, v in layers if v and n.name not in spec["layers"] and n.name not in ignore]
+    extra = (set(spec["layers"]) | ignore) - known
+    if missing or extra:
+        raise SystemExit(f"rigspec 與 PSB 圖層不一致。未設定：{missing}　PSB 沒有：{sorted(extra)}")
+
+    parts, driven = [], {}
+    for n, vis in layers:
+        cfg = spec["layers"].get(n.name)
+        if cfg is None:
+            continue
+        if not vis:
+            print(f"  ⚠ [{n.name}] 是隱藏圖層，Unity 預設不匯入，已略過"); continue
+        bl = cfg["bones"]
+        if set(bl) - set(names):
+            raise SystemExit(f"[{n.name}] 不存在的骨骼：{set(bl) - set(names)}")
+        w, h = n.size
+        rigid = len(bl) == 1
+        grid = cfg.get("grid") or float(np.clip(max(w, h) / (6 if rigid else 12), 8, 200))
+        v, tri, cover = make_mesh(n.rgba[..., 3], grid)
+        vc = v + [n.x, n.y]                                            # 畫布座標 y 向下
+        if rigid:
+            wt = np.ones((len(v), 1))
+        else:
+            sp = {b["name"]: b for b in spec["bones"]}
+            segs = [(np.array(sp[b]["head"], float), np.array(sp[b]["tail"], float)) for b in bl]
+            wt = heat_weights(vc, tri, segs, cfg.get("stiffness", 1.0))
+        wt = apply_overrides(wt, vc, bl, cfg.get("overrides", []))
+        idx, val = top4(wt)
+        # Unity：y 向上、順時針
+        t0 = vc[tri]
+        area = np.cross(np.pad(t0[:, 1] - t0[:, 0], ((0, 0), (0, 1))), np.pad(t0[:, 2] - t0[:, 0], ((0, 0), (0, 1))))[:, 2]
+        tri = np.where((area < 0)[:, None], tri[:, ::-1], tri)
+        e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
+        ue, cnt = np.unique(e, axis=0, return_counts=True)
+        vu = np.stack([vc[:, 0], H - vc[:, 1]], 1)
+        parts.append(dict(layer=n.name, bones=[names.index(b) for b in bl],
+                          verts=vu.round(3).ravel().tolist(), tris=tri.ravel().tolist(), edges=ue[cnt == 1].ravel().tolist(),
+                          boneIndex=idx.ravel().tolist(), weights=val.round(5).ravel().tolist()))
+        for b in bl:
+            driven.setdefault(b, []).append(n)
+        note = "" if cover > .999 else f"  ⚠ 網格只涵蓋 {cover:.2%} 的像素（零星雜點或 grid 太大）"
+        dead = [b for j, b in enumerate(bl) if not ((idx == j) & (val > .5)).any()]
+        note += f"  ⚠ {dead} 對此圖層沒有主導區域" if dead else ""
+        print(f"  [{n.name}] {len(v)} 頂點 {len(tri)} 三角形  {'剛性' if rigid else '平滑'} → {', '.join(bl)}{note}")
+
+    # 關節覆蓋檢查：換圖層的關節處，兩邊都要有圖，否則旋轉會露縫
+    def alpha_at(n, x, y):
+        x, y = int(x) - n.x, int(y) - n.y
+        return 0 <= y < n.rgba.shape[0] and 0 <= x < n.rgba.shape[1] and n.rgba[y, x, 3] > .5
+    for b in spec["bones"]:
+        par = b.get("parent")
+        mine, up = driven.get(b["name"], []), driven.get(par, [])
+        if not mine or not up or {n.name for n in mine} & {n.name for n in up}:
+            continue
+        for who, ls in (("子", mine), ("父", up)):
+            if not any(alpha_at(n, *b["head"]) for n in ls):
+                print(f"  ⚠ 關節 {par}→{b['name']} 的樞紐點沒有{who}骨骼的圖層像素，旋轉時可能露縫（檢查 head 位置或請美術補畫接合處）")
+    unused = [n for n in names if n not in driven]
+    if unused:
+        print("  註：沒有直接影響圖層的骨骼：", ", ".join(unused))
+    json.dump(dict(version=1, name=spec["name"], pixelsPerUnit=spec.get("pixelsPerUnit", 0), canvasW=W, canvasH=H,
+                   bones=bones, parts=parts), open(a.out, "w"), ensure_ascii=False, separators=(",", ":"))
+    print(f"✔ {a.out}  {len(bones)} 骨骼  {len(parts)} 圖層  共 {sum(len(p['verts']) // 2 for p in parts)} 頂點")
+
+
+if __name__ == "__main__":
+    main()

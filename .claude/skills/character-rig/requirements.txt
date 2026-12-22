@@ -1,0 +1,5 @@
+psd-tools>=1.10
+numpy
+scipy
+pillow
+opencv-python-headless

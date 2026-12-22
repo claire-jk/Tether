@@ -1,0 +1,101 @@
+---
+name: character-rig
+description: Tether 專案的角色匯入與綁骨流程：PSD → 透明背景 PSB → 圖層健檢 → 骨骼/網格/權重（Unity 2D Animation 格式）→ 左「純角色」右「骨骼＋權重」對照動畫。使用者提供角色 PSD/PSB、要匯入新角色、綁骨、調整權重（例如「手肘太軟」「頭髮跟著身體動」），或更新已綁骨角色的美術圖時使用。
+---
+
+# 角色匯入與綁骨
+
+原則：**PSB 是產物，原始 PSD 是來源**，要改圖就改 PSD 再重跑。人工決定的只有 `rigspec.json`，其餘都由腳本產生。
+
+## 檔案位置
+
+| 路徑 | 內容 |
+|---|---|
+| `ArtSource/Characters/<Name>/` | `<Name>.psd`、`<Name>.rigspec.json`（在 Assets 外，Unity 不會匯入） |
+| `Assets/Characters/<Name>/` | `<Name>.psb`、`<Name>.rig.json`（主檔名必須相同） |
+| `Assets/Editor/CharacterRigApplier.cs` | Unity 選單 **Tether > 角色綁骨 > 套用選取的角色** |
+
+報告與預覽輸出到 scratchpad，不進版控。`<Name>` 用英文。單檔超過 50 MB 時先問使用者再 commit（GitHub 上限 100 MB，本專案沒有 LFS）。
+
+## 準備
+
+```bash
+python3 -m venv --system-site-packages ~/.cache/rigenv && ~/.cache/rigenv/bin/pip install -q -r .claude/skills/character-rig/requirements.txt
+```
+
+以下 `PY=~/.cache/rigenv/bin/python`、`S=.claude/skills/character-rig/scripts`。
+流程有疑慮時可用 `$PY $S/make_test_psd.py DIR` 產生測試角色與範例 rigspec。
+
+## 1–2. 取得 PSD、轉 PSB、確認透明
+
+```bash
+$PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
+```
+
+- 單色背景圖層自動移除；角色與單色底合併在同一層時自動去背。其他圖層帶底色時加 `--matte 圖層名`；背景要保留時用 `--keep-bg`。
+- 「整張不透明且非單色」腳本不會動，看圖判斷是場景背景還是角色，不確定就問使用者。
+- 不透明度、遮色片、剪裁圖層會烘焙進像素，因為 Unity 會忽略它們。圖層效果與混合模式無法烘焙，只會警告。
+- 圖層 ID 會保留，Unity 靠它對應 Sprite；所以美術更新時要改原 PSD，不要重建圖層。
+
+## 3a. 圖層健檢（必須親眼看圖）
+
+讀 `DIR/layers.png`（整體圖有畫布座標格線，左上為原點）與 `report.json`；差異 > 0.2% 時再看 `diff_vs_photoshop.png`。除了腳本的警告，還要確認：
+
+- 會動的部位有沒有各自成層；左右手腳、前後髮、五官
+- 被遮住的地方有沒有補畫（肩膀後的身體、頭髮後的臉、大腿根部），沒補的話一轉就露洞
+- 關節處兩層是否有重疊
+
+**會影響綁骨的缺失（缺部位、該分沒分、沒補畫）先回報使用者，列出圖層名與建議**；能先做的部分照做。不要自行重畫美術圖。
+
+## 3b. 綁骨與權重
+
+寫 `ArtSource/Characters/<Name>/<Name>.rigspec.json`。座標是**畫布像素、左上原點、y 向下**，直接從 `layers.png` 的格線讀；需要更準就裁切放大該圖層再看。
+
+```jsonc
+{
+  "name": "Partner",
+  "pixelsPerUnit": 200,          // 專案現用：玩家、夥伴 200，Boss 150；依角色在場景中的高度決定
+  "bones": [                     // 父骨骼要排在前面
+    {"name": "hip",   "parent": null,    "head": [300,530], "tail": [300,440]},
+    {"name": "arm_L", "parent": "chest", "head": [230,330], "tail": [160,420], "rom": [-60,20]}  // rom：預覽測試角度，逆時針為正
+  ],
+  "layers": {                    // 每個可見圖層都要列，或放進 ignore
+    "head":  {"bones": ["head"]},                        // 一根 = 剛性，不變形
+    "arm":   {"bones": ["arm_L","forearm_L"],            // 多根 = 平滑權重；只列「該」影響它的骨骼
+              "stiffness": 1.0,                          // 大 = 關節過渡窄、硬；小 = 寬、軟（常用 0.3–4）
+              "grid": 20,                                // 選填：網格間距(px)，彎折不順就調小
+              "overrides": [{"circle": [x,y,半徑], "bone": "arm_L", "feather": 15}]}  // 強制指定區域；也可用 "weights": {"a":0.5,"b":0.5}
+  },
+  "ignore": ["sketch"],
+  "idle": {"seconds": 2, "tracks": {"chest": {"rot": [2,0], "y": [3,0]}}}   // [振幅, 相位0–1]
+}
+```
+
+```bash
+$PY $S/build_rig.py Assets/Characters/<Name>/<Name>.psb ArtSource/Characters/<Name>/<Name>.rigspec.json Assets/Characters/<Name>/<Name>.rig.json
+```
+
+骨骼 head 放在**旋轉樞紐**（肩窩、手肘中心），不是圖層邊緣。命名用英文、左右用 `_L`/`_R`（角色自身的左右）或 `_F`/`_B`（前／後）；命名一旦有動畫就不要改，AnimationClip 以路徑綁定。
+頭髮、裙襬、披風、尾巴用 2–4 節骨骼鏈；五官與頭飾剛性綁頭。腳本的每個 ⚠ 都要處理或說明。
+
+## 4. 預覽並請使用者確認
+
+```bash
+$PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<Name>.rig.json DIR --spec ArtSource/Characters/<Name>/<Name>.rigspec.json
+```
+
+先自己看 `<Name>_poses.png`（每根骨骼最大角度），找：該動沒動、不該動卻動、關節塌陷、露縫。調整 rigspec 重跑到沒有明顯問題，**再**用 SendUserFile 傳 `<Name>_preview.gif`，附上：健檢結果、骨骼清單、你覺得可能要調的地方。只改某部位時用 `--only 骨骼名` 加快。
+
+使用者的回饋對應：
+
+| 說法 | 調整 |
+|---|---|
+| 關節太軟、像橡皮 | 提高 `stiffness` |
+| 折角太硬、有稜角 | 降低 `stiffness`、縮小 `grid` |
+| 某處被別的骨骼拉走 | 從該圖層 `bones` 移除，或加 `overrides` |
+| 轉動中心不對 | 移動 `head` |
+
+## 5. 套用到 Unity
+
+雲端環境沒有 Unity，這步由使用者做：開啟專案讓 PSB 匯入 → 選取 PSB → **Tether > 角色綁骨 > 套用選取的角色**，會覆蓋該 PSB 在 Skinning Editor 的既有綁骨。然後 commit Unity 產生的 `.meta`（綁骨資料存在裡面）。圖集大於 2048 時請使用者把 Max Size 調高，否則會變糊。
+預覽確認前不要請使用者做這步。未在 Unity 實測過就要明講。
