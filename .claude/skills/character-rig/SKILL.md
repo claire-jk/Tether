@@ -86,6 +86,8 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 
 先自己看 `<Name>_poses.png`（每根骨骼最大角度），找：該動沒動、不該動卻動、關節塌陷、露縫。調整 rigspec 重跑到沒有明顯問題，**再**用 SendUserFile 傳 `<Name>_preview.gif`，附上：健檢結果、骨骼清單、你覺得可能要調的地方。只改某部位時用 `--only 骨骼名` 加快。
 
+要用實際動作（走路等）確認權重時，在 rigspec 加 `"clips": {"walk": {"seconds": 0.96, "tracks": {"thigh_R": {"rot": [8 個等距循環關鍵格], "x": [...], "y": [...]}}}}`，再加 `--clip walk --fps 25`（範例見 Penelope）。側面角色兩腿根部若前後錯開，走路時用 `x` 往中間移，否則會跛。這只是預覽，不會產生 Unity AnimationClip。
+
 使用者的回饋對應：
 
 | 說法 | 調整 |

@@ -112,6 +112,18 @@ class Rig:
         return L, R
 
 
+def key_at(keys, t):
+    """等距循環關鍵格，Catmull-Rom 內插；t 為 0–1 的循環相位。"""
+    n = len(keys)
+    i, f = int(math.floor(t * n)), t * n - math.floor(t * n)
+    a, b, c, d = (keys[(i + k) % n] for k in (-1, 0, 1, 2))
+    return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+
+
+def clip_pose(clip, t):
+    return {b: tuple(key_at(tr[k], t) if k in tr else 0 for k in ("rot", "x", "y")) for b, tr in clip["tracks"].items()}
+
+
 def compose(rig, pose, title, active=None):
     L, R = rig.draw(pose)
     lh = 20
@@ -148,23 +160,34 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("psb"); ap.add_argument("rig"); ap.add_argument("outdir")
     ap.add_argument("--spec"); ap.add_argument("--only", nargs="*", help="只預覽這些骨骼")
+    ap.add_argument("--clip", help="改為預覽 rigspec 內 clips 的這段循環動畫（原速三次＋慢速一次）")
     ap.add_argument("--height", type=int, default=560); ap.add_argument("--fps", type=int, default=15)
     a = ap.parse_args()
     os.makedirs(a.outdir, exist_ok=True)
     data = json.load(open(a.rig))
     base = f"{a.outdir}/{data['name']}"
     frames = []
-    idle = (json.load(open(a.spec)).get("idle") if a.spec else None)
-    if idle and not a.only:
+    spec = json.load(open(a.spec)) if a.spec else {}
+    idle = spec.get("idle")
+    clip = spec["clips"][a.clip] if a.clip else None
+    if clip:
+        base += f"_{a.clip}"
+        unknown = set(clip["tracks"]) - {b["name"] for b in data["bones"]}
+        if unknown:
+            raise SystemExit(f"{a.clip} 用到不存在的骨骼：{unknown}")
+        n = round(clip["seconds"] * a.fps)
+        frames += [(clip_pose(clip, i / n), a.clip) for i in range(n)] * 3
+        frames += [(clip_pose(clip, i / (3 * n)), f"{a.clip}（慢速 1/3）") for i in range(3 * n)]
+    elif idle and not a.only:
         unknown = set(idle["tracks"]) - {b["name"] for b in data["bones"]}
         if unknown:
             raise SystemExit(f"idle 用到不存在的骨骼：{unknown}")
         n = round(idle["seconds"] * a.fps)
         f = lambda t, tr: tuple(tr[k][0] * math.sin(2 * math.pi * (t - tr[k][1])) if k in tr else 0 for k in ("rot", "x", "y"))
         frames += [({b: f(i / n, tr) for b, tr in idle["tracks"].items()}, "待機") for i in range(n)] * 2
-    targets = [b for b in data["bones"] if not a.only or b["name"] in a.only]
+    targets = [b for b in data["bones"] if not a.only or b["name"] in a.only] if not clip else []
     n = round(1.1 * a.fps)
-    stills = []
+    stills = [(clip_pose(clip, i / 8), f"{a.clip} {i}/8") for i in range(8)] if clip else []
     for b in targets:
         lo, hi = b["rom"]
         at = lambda ang: ({b["name"]: (ang, 0, 0)}, f"{b['name']} {ang:+.0f}°", b["name"])
