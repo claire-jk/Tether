@@ -102,8 +102,14 @@ def laplacian(v, tri):
     return diags(np.asarray(A.sum(1)).ravel()) - A, mass
 
 
-def heat_weights(v, tri, segs, stiffness):
+def heat_weights(v, tri, segs, stiffness, bones=(), regions=()):
     d = np.stack([seg_dist(v, a, b) for a, b in segs], 1)
+    for r in regions:                               # 區域內只考慮指定骨骼（部位靠很近但不相連時用）
+        if set(r["bones"]) - set(bones):
+            raise SystemExit(f"regions 用到的骨骼 {set(r['bones']) - set(bones)} 不在該圖層的 bones 內")
+        poly = np.array(r["poly"], np.float32)
+        inside = np.array([cv2.pointPolygonTest(poly, (float(x), float(y)), False) >= 0 for x, y in v])
+        d[np.ix_(inside, [b not in r["bones"] for b in bones])] = 1e6
     dm = np.maximum(d.min(1), 1.0)
     near = d <= d.min(1, keepdims=True) * 1.0001 + 1e-6
     p = near / near.sum(1, keepdims=True)
@@ -203,7 +209,7 @@ def main():
         else:
             sp = {b["name"]: b for b in spec["bones"]}
             segs = [(np.array(sp[b]["head"], float), np.array(sp[b]["tail"], float)) for b in bl]
-            wt = heat_weights(vc, tri, segs, cfg.get("stiffness", 1.0))
+            wt = heat_weights(vc, tri, segs, cfg.get("stiffness", 1.0), bl, cfg.get("regions", []))
         wt = apply_overrides(wt, vc, bl, cfg.get("overrides", []))
         idx, val = top4(wt)
         # Unity：y 向上、順時針

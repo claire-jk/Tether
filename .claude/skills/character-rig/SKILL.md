@@ -69,6 +69,7 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
               "stiffness": 1.0,                          // 大 = 關節過渡窄、硬；小 = 寬、軟（常用 0.3–4）
               "grid": 20,                                // 選填：網格間距(px)，彎折不順就調小
               "overrides": [{"circle": [x,y,半徑], "bone": "arm_L", "feather": 15}]}  // 強制指定區域；也可用 "weights": {"a":0.5,"b":0.5}
+             // 選填 "regions": [{"poly": [[x,y]...], "bones": ["arm_L"]}]：區域內只考慮這些骨骼，邊界仍平滑（例：軟管貼著袖口，見 Boss）
   },
   "ignore": ["sketch"],
   "idle": {"seconds": 2, "tracks": {"chest": {"rot": [2,0], "y": [3,0]}}}   // [振幅, 相位0–1]
@@ -100,6 +101,7 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 | 關節太軟、像橡皮 | 提高 `stiffness` |
 | 折角太硬、有稜角 | 降低 `stiffness`、縮小 `grid` |
 | 某處被別的骨骼拉走 | 從該圖層 `bones` 移除，或加 `overrides` |
+| 兩個靠近但不相連的部位互相拉扯 | 用 `regions` 限制該區的骨骼 |
 | 轉動中心不對 | 移動 `head` |
 
 ## 5. 套用到 Unity
