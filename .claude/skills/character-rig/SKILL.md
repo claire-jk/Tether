@@ -47,6 +47,8 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
 
 **會影響綁骨的缺失（缺部位、該分沒分、沒補畫）先回報使用者，列出圖層名與建議**；能先做的部分照做。不要自行重畫美術圖。
 
+使用者提供補畫圖（純洋紅 #FF00FF 底）時，用 `scripts/apply_patch.py 原檔.psd patch.json 原檔_patched.psb` 墊到原圖層下方，再拿 `_patched.psb` 當步驟 2 的來源；原圖像素與圖層 ID 不變，範例見 `ArtSource/Characters/Nora/patch/`。
+
 ## 3b. 綁骨與權重
 
 寫 `ArtSource/Characters/<Name>/<Name>.rigspec.json`。座標是**畫布像素、左上原點、y 向下**，直接從 `layers.png` 的格線讀；需要更準就裁切放大該圖層再看。
