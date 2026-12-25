@@ -109,3 +109,22 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 
 雲端環境沒有 Unity，這步由使用者做：開啟專案讓 PSB 匯入 → 選取 PSB → **Tether > 角色綁骨 > 套用選取的角色**，會覆蓋該 PSB 在 Skinning Editor 的既有綁骨。然後 commit Unity 產生的 `.meta`（綁骨資料存在裡面）。圖集大於 2048 時請使用者把 Max Size 調高，否則會變糊。
 預覽確認前不要請使用者做這步。未在 Unity 實測過就要明講。
+
+## 6. 角色動畫
+
+清單、進度與已決定的事在 `ArtSource/Characters/ANIMATIONS.md`。動作寫在 `ArtSource/Characters/<Name>/<Name>.animspec.json`：
+
+```jsonc
+{"clips": {"idle": {"seconds": 2.4, "loop": true,
+  "tracks": {"hip": {"y": [[0,-5],[0.44,-0.8]]},        // [時間 0–1, 相對靜止姿勢的值]；rot 度（逆時針為正），x/y 像素（只有根骨骼能用）
+             "chest": {"rot": [[0.04,-1.2],[0.48,1]]}},
+  "ik": {"foot_R": {"x": [[0,-6]]}, "foot_L": {}}}}}     // 腳釘在靜止位置＋位移（x/y/rot），大腿小腿自動解算，不要再寫它們的 tracks
+}
+```
+
+```bash
+$PY $S/anim.py <Name> --clip idle --preview DIR
+```
+
+輸出 `Assets/Characters/<Name>/<Name>.anims.json` 與預覽（GIF 是原速，MP4 含慢速與骨骼）。先看 `_poses.png` 再傳給使用者。
+使用者在 Unity 套用綁骨後，選取 PSB → **Tether > 角色動畫 > 產生選取角色的動畫**，AnimationClip 存在角色資料夾的 `Animations/`；Animator 要放在角色根物件上。在 Unity 手改的曲線會被下次產生覆蓋。

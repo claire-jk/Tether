@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""步驟 6：animspec（人工編輯）→ anims.json（Unity 匯入）＋預覽動畫。
+
+  anim.py <Name> [--clip 動作 ...] [--preview OUTDIR]
+
+讀 ArtSource/Characters/<Name>/<Name>.animspec.json，寫 Assets/Characters/<Name>/<Name>.anims.json。
+輸出的關鍵格帶斜率（三次 Hermite，與 Unity AnimationCurve 相同），預覽直接讀輸出檔的內容。
+"""
+import argparse
+import json
+import math
+import multiprocessing as mp
+import os
+import subprocess
+
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw
+
+import preview
+from fonts import font
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
+FPS = 30          # IK 骨骼烘焙的取樣率，也是 AnimationClip 的 frameRate
+CH = ("rot", "x", "y")
+
+
+def with_slopes(pts, loop, dur):
+    """[[秒, 值], ...] → [[秒, 值, 斜率], ...]；局部極值斜率為 0，不會衝過頭。"""
+    pts = sorted([float(t), float(v)] for t, v in pts)
+    if len(pts) == 1:
+        return [[0, pts[0][1], 0], [dur, pts[0][1], 0]]
+    n = len(pts)
+    out = []
+    for i, (t, v) in enumerate(pts):
+        if loop or 0 < i < n - 1:
+            a, c = pts[(i - 1) % n], pts[(i + 1) % n]
+            ta, tc = a[0] - (dur if i == 0 else 0), c[0] + (dur if i == n - 1 else 0)
+            l, r = (v - a[1]) / (t - ta), (c[1] - v) / (tc - t)
+            m = 0 if l * r <= 0 else 2 * l * r / (l + r)
+        else:
+            m = 0
+        out.append([t, v, m])
+    if loop:                                    # 補上 0 與 dur 兩端，首尾值與斜率相同
+        wrap = [[t + k * dur, v, m] for k in (-1, 0, 1) for t, v, m in out]
+        v0, m0 = hermite(wrap, 0)
+        out = [[0, v0, m0]] + [k for k in out if 1e-6 < k[0] < dur - 1e-6] + [[dur, v0, m0]]
+    return out
+
+
+def hermite(keys, t):
+    """回傳 (值, 斜率)。"""
+    if t <= keys[0][0]:
+        return keys[0][1], keys[0][2]
+    for (t0, a, ma), (t1, b, mb) in zip(keys, keys[1:]):
+        if t <= t1:
+            h = t1 - t0
+            s = (t - t0) / h
+            v = (2*s**3 - 3*s**2 + 1) * a + (s**3 - 2*s**2 + s) * h * ma + (3*s**2 - 2*s**3) * b + (s**3 - s**2) * h * mb
+            d = (6*s*s - 6*s) / h * a + (3*s*s - 4*s + 1) * ma + (6*s - 6*s*s) / h * b + (3*s*s - 2*s) * mb
+            return v, d
+    return keys[-1][1], keys[-1][2]
+
+
+def pose_at(tracks, t):
+    return {b: tuple(hermite(tr[c], t)[0] if c in tr else 0 for c in CH) for b, tr in tracks.items()}
+
+
+def ang(v):
+    return math.degrees(math.atan2(v[1], v[0]))
+
+
+def wrap180(a):
+    return (a + 180) % 360 - 180
+
+
+def solve_leg(bones, idx, rest, pose, foot, off):
+    """兩段 IK：讓 foot 骨骼的根部停在（靜止位置＋位移），並保持世界角度；膝蓋一律往前彎。"""
+    f = idx[foot]; s = bones[f]["parent"]; th = bones[s]["parent"]
+    goal = rest[f][:2, 2] + [off[1], off[2]]
+    M = preview.fk(bones, pose)
+    hip = M[th][:2, 2]
+    a = math.hypot(bones[s]["x"], bones[s]["y"])
+    b = math.hypot(bones[f]["x"], bones[f]["y"])
+    d = goal - hip
+    dist = math.hypot(*d)
+    reach = dist > a + b
+    dist = min(dist, a + b - 1e-6)
+    A = math.degrees(math.acos((a*a + dist*dist - b*b) / (2*a*dist)))
+    B = math.degrees(math.acos((b*b + dist*dist - a*a) / (2*b*dist)))
+    base = ang(d)
+    # 骨骼軸向與「關節到下一關節」的夾角
+    wa, wb = base + A - ang((bones[s]["x"], bones[s]["y"])), base - B - ang((bones[f]["x"], bones[f]["y"]))
+    parent = ang(M[bones[th]["parent"]][:2, 0])
+    r_th = wrap180(wa - parent - bones[th]["rot"])
+    r_s = wrap180(wb - wa - bones[s]["rot"])
+    r_f = wrap180(ang(rest[f][:2, 0]) + off[0] - wb - bones[f]["rot"])
+    for i, r in ((th, r_th), (s, r_s), (f, r_f)):
+        _, x, y = pose.get(bones[i]["name"], (0, 0, 0))
+        pose[bones[i]["name"]] = (r, x, y)
+    return reach
+
+
+def bake(rig, name, clip):
+    bones = rig["bones"]
+    idx = {b["name"]: i for i, b in enumerate(bones)}
+    dur, loop = clip["seconds"], clip.get("loop", False)
+    unknown = (set(clip["tracks"]) | set(clip.get("ik", {}))) - set(idx)
+    if unknown:
+        raise SystemExit(f"{name} 用到不存在的骨骼：{unknown}")
+    conv = lambda src: {b: {c: with_slopes([[t * dur, v] for t, v in tr[c]], loop, dur) for c in tr} for b, tr in src.items()}
+    tracks, ik = conv(clip["tracks"]), conv(clip.get("ik", {}))
+    if ik:
+        rest = preview.fk(bones, {})
+        n = max(2, round(dur * FPS))
+        dt, legs, over = dur / n, {}, set()
+        for i in range(n + 1):
+            pose = pose_at(tracks, i * dt)
+            for foot, off in pose_at(ik, i * dt).items():
+                if solve_leg(bones, idx, rest, pose, foot, off):
+                    over.add(foot)
+                j = idx[foot]
+                for _ in range(3):
+                    legs.setdefault(bones[j]["name"], []).append(pose[bones[j]["name"]][0])
+                    j = bones[j]["parent"]
+        if over:
+            print(f"⚠ {name}：腿不夠長，{over} 會離開目標位置（把 hip 降低）")
+        for b, v in legs.items():
+            s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
+            tracks.setdefault(b, {})["rot"] = [[i * dt, v[i], s[i]] for i in range(n + 1)]
+    for b, tr in tracks.items():                # 根骨骼的父座標＝畫布方向，不必換算
+        if bones[idx[b]]["parent"] >= 0 and ("x" in tr or "y" in tr):
+            raise SystemExit(f"{name}：{b} 只有根骨骼可以位移")
+    return dict(name=name, seconds=dur, loop=loop, tracks=[
+        dict(bone=b, **{c: [dict(zip("tvs", (round(q, 4) for q in k))) for k in tr[c]] for c in CH if c in tr}) for b, tr in tracks.items()])
+
+
+def unpack(baked):
+    return {tr["bone"]: {c: [[k["t"], k["v"], k["s"]] for k in tr[c]] for c in CH if c in tr} for tr in baked["tracks"]}
+
+
+def _draw(pose):
+    return preview._RIG.draw(pose)
+
+
+def layout(pair, title, box):
+    L, R = (q.crop(box) for q in pair)
+    im = Image.new("RGB", (L.width * 2 + 8, L.height + 34), (30, 31, 36))
+    im.paste(L, (0, 34)); im.paste(R, (L.width + 8, 34))
+    d = ImageDraw.Draw(im)
+    d.text((10, 6), title, font=font(17), fill="white")
+    d.text((L.width + 18, 6), "骨骼＋權重", font=font(17), fill="white")
+    return im
+
+
+def render(name, rig, clips, out, height, fps):
+    os.makedirs(out, exist_ok=True)
+    with mp.Pool(initializer=preview._init, initargs=(f"{ROOT}/Assets/Characters/{name}/{name}.psb", rig, height)) as pool:
+        for c in clips:
+            tr, dur = unpack(c), c["seconds"]
+            n = round(dur * fps)
+            if c["loop"]:
+                jobs = [(i / fps, "原速") for i in range(n)]
+                slow = [(i / fps / 2, "慢速 1/2") for i in range(2 * n)]
+            else:
+                jobs = [(min(i / fps, dur), "原速") for i in range(n + 1 + fps // 2)]
+                slow = [(min(i / fps / 4, dur), "慢速 1/4") for i in range(4 * n + 1 + fps // 2)]
+            stills = [(dur * i / 8, f"{i}/8") for i in range(8 if c["loop"] else 9)]
+            ts = sorted({round(t, 5) for t, _ in jobs + slow + stills})
+            done = dict(zip(ts, pool.map(_draw, [pose_at(tr, t) for t in ts], chunksize=2)))
+            # 裁到所有影格的聯集範圍
+            bg = Image.new("RGB", done[0][0].size, done[0][0].getpixel((0, 0)))
+            bx = np.array([ImageChops.difference(p[0], bg).getbbox() for p in done.values()])
+            box = (max(0, bx[:, 0].min() - 24), max(0, bx[:, 1].min() - 24), min(bg.width, bx[:, 2].max() + 24), min(bg.height, bx[:, 3].max() + 24))
+            box = (int(box[0]), int(box[1]), int(box[0] + (box[2] - box[0]) // 2 * 2), int(box[1] + (box[3] - box[1]) // 2 * 2))
+            show = lambda q: layout(done[round(q[0], 5)], f"{name}　{c['name']}　{q[1]}", box)
+            frames = [show(q) for q in jobs] * (2 if c["loop"] else 3) + [show(q) for q in slow]
+            base = f"{out}/{name}_{c['name']}"
+            w, h = frames[0].size
+            ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                                   "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", f"{base}.mp4"], stdin=subprocess.PIPE)
+            for q in frames:
+                ff.stdin.write(q.tobytes())
+            ff.stdin.close()
+            if ff.wait():
+                raise SystemExit("ffmpeg 失敗")
+            # GIF 只放左側純角色的原速一輪（自動重播），檔案小、方便直接看
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-t", str(len(jobs) / fps), "-i", f"{base}.mp4", "-filter_complex",
+                            f"crop={box[2] - box[0]}:{h}:0:0,split[a][b];[a]palettegen=max_colors=200[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", f"{base}.gif"], check=True)
+            sheet = Image.new("RGB", (w * 3, h * 3))
+            for i, q in enumerate(stills):
+                sheet.paste(show(q), (i % 3 * w, i // 3 * h))
+            sheet.save(f"{base}_poses.png")
+            print(f"✔ {base}.gif / .mp4 / _poses.png")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("name"); ap.add_argument("--clip", nargs="*"); ap.add_argument("--preview")
+    ap.add_argument("--height", type=int, default=720); ap.add_argument("--fps", type=int, default=25)
+    a = ap.parse_args()
+    base = f"{ROOT}/Assets/Characters/{a.name}/{a.name}"
+    rig = json.load(open(base + ".rig.json"))
+    spec = json.load(open(f"{ROOT}/ArtSource/Characters/{a.name}/{a.name}.animspec.json"))
+    clips = [bake(rig, n, c) for n, c in spec["clips"].items()]
+    with open(base + ".anims.json", "w") as f:
+        f.write('{"version":1,"name":%s,"frameRate":%d,"clips":[\n' % (json.dumps(a.name), FPS))
+        f.write(",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in clips) + "\n]}\n")
+    print(f"✔ {base}.anims.json（{len(clips)} 個動作）")
+    if a.preview:
+        render(a.name, rig, [c for c in clips if not a.clip or c["name"] in a.clip], a.preview, a.height, a.fps)
+
+
+if __name__ == "__main__":
+    main()
