@@ -111,6 +111,33 @@ def solve_leg(bones, idx, rest, pose, foot, off):
     return reach
 
 
+def gait_target(g, V, p):
+    """步態腳掌目標：支撐期支點鎖在地面上、隨地面等速移動；擺動期走弧線。回傳 (rot, x, y)，相對腳踝靜止位置。
+    g：phase 著地相位、stance 支撐期比例、start 著地時（以腳掌踩平計）的 x、x 左右腳對齊用的位移、
+    pivot 前腳掌支點（相對腳踝）、roll 支撐期腳掌角度 [[相位, 度]]、swing 擺動期 [[相位, x, y, 度]]。"""
+    p, c = (p - g.get("phase", 0)) % 1, g["stance"]
+    px, py = g["pivot"]
+
+    def planted(q, r):
+        a = math.radians(r)
+        return (r, g["start"] + V * q + px - (px * math.cos(a) - py * math.sin(a)), py - (px * math.sin(a) + py * math.cos(a)))
+    if p <= c:
+        roll = with_slopes(g["roll"], False, 1)
+        r, x, y = planted(p, hermite(roll, p)[0])
+    else:
+        a, b = planted(c, g["roll"][-1][1]), planted(0, g["roll"][0][1])
+        pts = [[c, a[1], a[2], a[0]], *g["swing"], [1, b[1], b[2], b[0]]]
+        ends = {1: (.4 * V, .1 * V)}            # 離地後水平速度漸緩；著地前幾乎不往回收
+        out = []
+        for i in (3, 1, 2):
+            k = with_slopes([[q[0], q[i]] for q in pts], False, 1)
+            lo, hi = ends.get(i, ((k[1][1] - k[0][1]) / (k[1][0] - k[0][0]), (k[-1][1] - k[-2][1]) / (k[-1][0] - k[-2][0])))
+            k[0][2], k[-1][2] = lo, hi
+            out.append(hermite(k, p)[0])
+        r, x, y = out
+    return r, x + g.get("x", 0), y
+
+
 def bake(rig, name, clip):
     bones = rig["bones"]
     idx = {b["name"]: i for i, b in enumerate(bones)}
@@ -119,14 +146,16 @@ def bake(rig, name, clip):
     if unknown:
         raise SystemExit(f"{name} 用到不存在的骨骼：{unknown}")
     conv = lambda src: {b: {c: with_slopes([[t * dur, v] for t, v in tr[c]], loop, dur) for c in tr} for b, tr in src.items()}
-    tracks, ik = conv(clip["tracks"]), conv(clip.get("ik", {}))
-    if ik:
+    gaits = {b: v["gait"] for b, v in clip.get("ik", {}).items() if "gait" in v}
+    tracks, ik = conv(clip["tracks"]), conv({b: v for b, v in clip.get("ik", {}).items() if b not in gaits})
+    V = -clip.get("speed", 0) * rig["pixelsPerUnit"] * dur
+    if ik or gaits:
         rest = preview.fk(bones, {})
         n = max(2, round(dur * clip.get("sample", FPS)))
         dt, legs, over = dur / n, {}, set()
         for i in range(n + 1):
             pose = pose_at(tracks, i * dt)
-            for foot, off in pose_at(ik, i * dt).items():
+            for foot, off in {**pose_at(ik, i * dt), **{b: gait_target(g, V, i / n) for b, g in gaits.items()}}.items():
                 if solve_leg(bones, idx, rest, pose, foot, off):
                     over.add(foot)
                 j = idx[foot]
