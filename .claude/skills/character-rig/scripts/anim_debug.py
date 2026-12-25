@@ -8,6 +8,7 @@
 輸出四支 mp4：1 原地原速、2 原地慢速、3 實際移動（地面刻度固定、留腳印）、4 骨架與軌跡，並印出量測值；不給 --out 只量測。
 """
 import argparse
+import itertools
 import json
 import multiprocessing as mp
 import subprocess
@@ -93,11 +94,12 @@ def _draw(t):
 
 
 def write(path, frames, fps=FPS):
-    frames = list(frames)
-    w, h = (q // 2 * 2 for q in frames[0].size)
+    frames = iter(frames)
+    first = next(frames)
+    w, h = (q // 2 * 2 for q in first.size)
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
                            "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", path], stdin=subprocess.PIPE)
-    for f in frames:
+    for f in itertools.chain([first], frames):
         ff.stdin.write(f.crop((0, 0, w, h)).tobytes())
     ff.stdin.close()
     if ff.wait():

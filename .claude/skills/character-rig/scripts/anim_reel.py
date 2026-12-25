@@ -7,6 +7,7 @@ import argparse
 import json
 import math
 import multiprocessing as mp
+import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -22,7 +23,10 @@ FPS = 30
 def _job(a):
     c, t = a
     c = _C[c]
-    return preview._RIG.draw({**anim.canvas_pose(_B, anim.unpack(c), t), **anim.shown(c, t)}, False)[0]
+    im = preview._RIG.draw({**anim.canvas_pose(_B, anim.unpack(c), t), **anim.shown(c, t)}, False)[0]
+    q = np.asarray(im).astype(int)
+    ys, xs = np.nonzero(np.abs(q - q[0, 0]).sum(2) > 6)
+    return im.size, zlib.compress(im.tobytes(), 1), (xs.min(), ys.min(), xs.max(), ys.max())   # 影格很多，壓縮省記憶體
 
 
 def _ini(psb, rig, h, C):
@@ -63,18 +67,14 @@ def main():
     uniq = sorted({key(q) for q in plan})
     with mp.Pool(initializer=_ini, initargs=(base + ".psb", rig, a.height, C)) as pool:
         art = dict(zip(uniq, pool.map(_job, uniq, chunksize=8)))
-    any_ = next(iter(art.values()))
-    bg = np.asarray(any_)[0, 0].astype(int)
-    m = np.zeros((any_.height, any_.width), bool)
-    for q in art.values():
-        m |= np.abs(np.asarray(q).astype(int) - bg).sum(2) > 6
-    ys, xs = np.nonzero(m)
-    box = (int(max(0, xs.min() - 20)), int(max(0, ys.min() - 56)), int(min(any_.width, xs.max() + 20)), int(min(any_.height, max(ys.max(), gy) + 16)))
+    W, H = next(iter(art.values()))[0]
+    bb = np.array([q[2] for q in art.values()])
+    box = (int(max(0, bb[:, 0].min() - 20)), int(max(0, bb[:, 1].min() - 56)), int(min(W, bb[:, 2].max() + 20)), int(min(H, max(bb[:, 3].max(), gy) + 16)))
     unit = rig["pixelsPerUnit"] * s / 4
 
     def frames():
         for q in plan:
-            im = art[key(q)].copy()
+            im = Image.frombytes("RGB", (W, H), zlib.decompress(art[key(q)][1]))
             d = ImageDraw.Draw(im)
             d.line([0, gy, im.width, gy], fill=(150, 152, 165), width=2)
             if q[3]:

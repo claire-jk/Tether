@@ -156,6 +156,12 @@ def solve_follow(bones, idx, rest, pose, hand, cfg, t):
         p += rest[k][:2, 0] * hermite(cfg["slide"], t)[0]
     goal = (D @ [*p, 1])[:2] - M[u][:2, 2]
     a, b = math.hypot(bones[f]["x"], bones[f]["y"]), math.hypot(bones[h]["x"], bones[h]["y"])
+    lim = a + b - 3
+    if math.hypot(*goal) > lim:                 # 搆不到就沿握柄滑到最近的可及處
+        axis = D[:2, :2] @ rest[k][:2, 0]
+        m = goal @ axis
+        q = m * m - goal @ goal + lim * lim
+        goal = goal + axis * (-m if q < 0 else -m + math.copysign(math.sqrt(q), m))
     dist = min(max(math.hypot(*goal), abs(a - b) + 1), a + b - 1e-6)
     A = math.degrees(math.acos((a*a + dist*dist - b*b) / (2*a*dist)))
     B = math.degrees(math.acos((b*b + dist*dist - a*a) / (2*b*dist)))
