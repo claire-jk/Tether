@@ -62,7 +62,7 @@ class Rig:
             bi = np.array(p["bones"])[np.array(p["boneIndex"]).reshape(-1, 4)]
             bw = np.array(p["weights"]).reshape(-1, 4)
             uv = np.stack([(v[:, 0] - n.x) * tw / n.size[0], (self.H - v[:, 1] - n.y) * th / n.size[1]], 1)
-            self.parts.append(dict(tex=tex, v=np.c_[v, np.ones(len(v))], tri=np.array(p["tris"]).reshape(-1, 3),
+            self.parts.append(dict(hidden=p["layer"] if p.get("hidden") else None, tex=tex, v=np.c_[v, np.ones(len(v))], tri=np.array(p["tris"]).reshape(-1, 3),
                                    bi=bi, bw=bw, uv=uv, col=(self.cols[bi] * bw[..., None]).sum(1)))
 
     def screen(self, p):
@@ -75,6 +75,8 @@ class Rig:
         L = np.broadcast_to(BG, (h, w, 3)).copy()
         R = L.copy()
         for p in self.parts:
+            if p["hidden"] and p["hidden"] not in pose:      # 平常不顯示的圖層（閉眼等）
+                continue
             q = np.einsum("vk,vkij,vj->vi", p["bw"], S[p["bi"]], p["v"])[:, :2]
             sc = self.screen(q)
             uvm = np.full((h, w, 2), -10, np.float32)
@@ -183,8 +185,10 @@ def main():
         if unknown:
             raise SystemExit(f"idle 用到不存在的骨骼：{unknown}")
         n = round(idle["seconds"] * a.fps)
+        bl = idle.get("blink")
+        blink = lambda t: {bl["layer"]: (0, 0, 0)} if bl and bl["at"] <= t < bl["at"] + bl["len"] else {}
         f = lambda t, tr: tuple(tr[k][0] * math.sin(2 * math.pi * (t - tr[k][1])) if k in tr else 0 for k in ("rot", "x", "y"))
-        frames += [({b: f(i / n, tr) for b, tr in idle["tracks"].items()}, "待機") for i in range(n)] * 2
+        frames += [({b: f(i / n, tr) for b, tr in idle["tracks"].items()} | blink(i / n), "待機") for i in range(n)] * 2
     targets = [b for b in data["bones"] if not a.only or b["name"] in a.only] if not clip else []
     n = round(1.1 * a.fps)
     stills = [(clip_pose(clip, i / 8), f"{a.clip} {i}/8") for i in range(8)] if clip else []

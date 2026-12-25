@@ -47,7 +47,7 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
 
 **會影響綁骨的缺失（缺部位、該分沒分、沒補畫）先回報使用者，列出圖層名與建議**；能先做的部分照做。不要自行重畫美術圖。
 
-使用者提供補畫圖（純洋紅 #FF00FF 底）時，用 `scripts/apply_patch.py 原檔.psd patch.json 原檔_patched.psb` 墊到原圖層下方，再拿 `_patched.psb` 當步驟 2 的來源；原圖像素與圖層 ID 不變，範例見 `ArtSource/Characters/Nora/patch/`。
+使用者提供補畫圖（純洋紅 #FF00FF 底）時，用 `scripts/apply_patch.py 原檔.psd patch.json 原檔_patched.psb` 墊到原圖層下方，再拿 `_patched.psb` 當步驟 2 的來源；原圖像素與圖層 ID 不變，範例見 `ArtSource/Characters/Nora/patch/`。武器與手同層需要拆層時，參考 `ArtSource/Characters/Boss/patch/split.py`（手＋武器＋手指前景層，靜止時要和原圖一致）。
 
 ## 3b. 綁骨與權重
 
@@ -69,9 +69,10 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
               "stiffness": 1.0,                          // 大 = 關節過渡窄、硬；小 = 寬、軟（常用 0.3–4）
               "grid": 20,                                // 選填：網格間距(px)，彎折不順就調小
               "overrides": [{"circle": [x,y,半徑], "bone": "arm_L", "feather": 15}]}  // 強制指定區域；也可用 "weights": {"a":0.5,"b":0.5}
-             // 選填 "regions": [{"poly": [[x,y]...], "bones": ["arm_L"]}]：區域內只考慮這些骨骼，邊界仍平滑（例：軟管貼著袖口，見 Boss）
+             // 選填 "regions": [{"poly": [[x,y]...], "bones": ["arm_L"]}]：區域內只考慮這些骨骼，邊界仍平滑（例：軟管貼著袖口卻同一層）
   },
   "ignore": ["sketch"],
+  "hidden": ["閉眼"],            // 選填：平常不顯示的圖層；只影響預覽，Unity 內要關掉它的 SpriteRenderer。idle 可加 "blink": {"layer":"閉眼","at":0.7,"len":0.05}
   "idle": {"seconds": 2, "tracks": {"chest": {"rot": [2,0], "y": [3,0]}}}   // [振幅, 相位0–1]
 }
 ```

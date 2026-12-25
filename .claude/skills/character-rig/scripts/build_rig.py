@@ -219,7 +219,7 @@ def main():
         e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
         ue, cnt = np.unique(e, axis=0, return_counts=True)
         vu = np.stack([vc[:, 0], H - vc[:, 1]], 1)
-        parts.append(dict(layer=n.name, bones=[names.index(b) for b in bl],
+        parts.append(dict(layer=n.name, **({"hidden": True} if n.name in spec.get("hidden", []) else {}), bones=[names.index(b) for b in bl],
                           verts=vu.round(3).ravel().tolist(), tris=tri.ravel().tolist(), edges=ue[cnt == 1].ravel().tolist(),
                           boneIndex=idx.ravel().tolist(), weights=val.round(5).ravel().tolist()))
         for b in bl:
