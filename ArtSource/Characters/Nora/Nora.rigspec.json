@@ -2,8 +2,9 @@
  "name": "Nora",
  "pixelsPerUnit": 780,
  "bones": [
-  {"name":"hip","parent":null,"head":[730,1120],"tail":[735,980],"rom":[-10,10]},
-  {"name":"chest","parent":"hip","head":[735,980],"tail":[725,560],"rom":[-12,12]},
+  {"name":"hip","parent":null,"head":[730,1120],"tail":[732,1060],"rom":[-10,10]},
+  {"name":"spine","parent":"hip","head":[732,1060],"tail":[730,800],"rom":[-10,10]},
+  {"name":"chest","parent":"spine","head":[730,800],"tail":[725,560],"rom":[-10,10]},
   {"name":"head","parent":"chest","head":[715,525],"tail":[700,110],"rom":[-12,12]},
   {"name":"cape_B","parent":"chest","head":[620,620],"tail":[565,850],"rom":[-15,10]},
   {"name":"cape_F","parent":"chest","head":[800,620],"tail":[850,860],"rom":[-10,15]},
@@ -30,7 +31,7 @@
   "右腳":{"bones":["thigh_R","shin_R","foot_R"],"grid":50},
   "左手":{"bones":["upper_arm_L","forearm_L","hand_L"],"grid":32,"stiffness":1.5},
   "兜帽後側":{"bones":["chest","cape_B","cape_F"],"grid":28},
-  "斗篷":{"bones":["chest","hip","robe_B1","robe_B2","robe_F1","robe_F2"],"grid":55},
+  "斗篷":{"bones":["chest","spine","hip","robe_B1","robe_B2","robe_F1","robe_F2"],"grid":55},
   "鐮刀":{"bones":["scythe"]},
   "左手手指":{"bones":["hand_L"]},
   "右手":{"bones":["upper_arm_R","forearm_R","hand_R"],"grid":28,"stiffness":2},
@@ -39,7 +40,7 @@
  },
  "ignore": [],
  "idle": {"seconds":2.8,"tracks":{
-  "hip":{"y":[4,0]},"chest":{"rot":[1,0.05]},"head":{"rot":[1.2,0.15]},
+  "hip":{"y":[4,0]},"spine":{"rot":[0.5,0]},"chest":{"rot":[0.6,0.08]},"head":{"rot":[1.2,0.15]},
   "cape_B":{"rot":[1.5,0.2]},"cape_F":{"rot":[1.5,0.25]},
   "robe_B1":{"rot":[1.5,0.2]},"robe_B2":{"rot":[3,0.35]},"robe_F1":{"rot":[1,0.2]},"robe_F2":{"rot":[2.5,0.35]}}}
 }

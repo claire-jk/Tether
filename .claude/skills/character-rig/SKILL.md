@@ -58,7 +58,9 @@ $PY $S/psd_to_psb.py <Name>.psd Assets/Characters/<Name>/<Name>.psb --report DIR
   "name": "Partner",
   "pixelsPerUnit": 780,          // 角色像素高 ÷ 場景中應有的高度（玩家約 2.16 單位 → Penelope 1690px 用 780）；每張圖解析度不同，不要照抄
   "bones": [                     // 父骨骼要排在前面
-    {"name": "hip",   "parent": null,    "head": [300,530], "tail": [300,440]},
+    {"name": "hip",   "parent": null,    "head": [300,530], "tail": [300,500]},
+    {"name": "spine", "parent": "hip",   "head": [300,500], "tail": [300,410]},
+    {"name": "chest", "parent": "spine", "head": [300,410], "tail": [300,320]},
     {"name": "arm_L", "parent": "chest", "head": [230,330], "tail": [160,420], "rom": [-60,20]}  // rom：預覽測試角度，逆時針為正
   ],
   "layers": {                    // 每個可見圖層都要列，或放進 ignore
@@ -78,6 +80,7 @@ $PY $S/build_rig.py Assets/Characters/<Name>/<Name>.psb ArtSource/Characters/<Na
 ```
 
 骨骼 head 放在**旋轉樞紐**（肩窩、手肘中心），不是圖層邊緣。命名用英文、左右用 `_L`/`_R`（角色自身的左右）或 `_F`/`_B`（前／後）；命名一旦有動畫就不要改，AnimationClip 以路徑綁定。
+軀幹標準三節 `hip`（骨盆，短）→ `spine`（腹，腰線到肋骨下緣）→ `chest`（胸，比腹短或相近），手臂與頭接 `chest`、腿與下襬接 `hip`；預覽時 `spine`、`chest` 同向一起彎也要檢查。
 頭髮、裙襬、披風、尾巴用 2–4 節骨骼鏈；五官與頭飾剛性綁頭。腳本的每個 ⚠ 都要處理或說明。
 
 ## 4. 預覽並請使用者確認
