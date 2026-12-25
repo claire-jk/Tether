@@ -204,7 +204,7 @@ def render(name, rig, clips, out, height, fps0, spec):
             travel = (speed or 0) * rig["pixelsPerUnit"] * dur * sc
             gy = (spec.get("ground", 0) + .12 * max(rig["canvasW"], rig["canvasH"])) * sc
             show = lambda q: layout(done[round(q[0], 5)], f"{name}　{c['name']}　{q[1]}", box,
-                                    (gy, travel * q[0] / dur, travel / max(1, round(travel / 60))) if speed else None)
+                                    (gy, travel * q[0] / dur, abs(travel) / max(1, round(abs(travel) / 60))) if speed else None)
             frames = [show(q) for q in jobs] * (max(2, math.ceil(4 / dur)) if c["loop"] else 3) + [show(q) for q in slow]
             base = f"{out}/{name}_{c['name']}"
             w, h = frames[0].size
