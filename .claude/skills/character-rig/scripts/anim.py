@@ -44,6 +44,11 @@ def with_slopes(pts, loop, dur):
         wrap = [[t + k * dur, v, m] for k in (-1, 0, 1) for t, v, m in out]
         v0, m0 = hermite(wrap, 0)
         out = [[0, v0, m0]] + [k for k in out if 1e-6 < k[0] < dur - 1e-6] + [[dur, v0, m0]]
+    else:                                       # 頭尾沒寫到的時間維持不動
+        if out[0][0] > 1e-6:
+            out.insert(0, [0, out[0][1], 0])
+        if out[-1][0] < dur - 1e-6:
+            out.append([dur, out[-1][1], 0])
     return out
 
 
@@ -138,18 +143,109 @@ def gait_target(g, V, p):
     return r, x + g.get("x", 0), y
 
 
-def bake(rig, name, clip):
+def solve_follow(bones, idx, rest, pose, hand, cfg, t):
+    """讓 hand（例如左手）握住 cfg["bone"]（例如鐮刀）上的同一點；slide 可沿握柄滑動（px），weight 0 = 放開。"""
+    w = hermite(cfg["weight"], t)[0] if "weight" in cfg else 1
+    if w <= 0:
+        return
+    h = idx[hand]; f = bones[h]["parent"]; u = bones[f]["parent"]; k = idx[cfg["bone"]]
+    M = preview.fk(bones, pose)
+    D = M[k] @ np.linalg.inv(rest[k])
+    p = rest[h][:2, 2].copy()
+    if "slide" in cfg:
+        p += rest[k][:2, 0] * hermite(cfg["slide"], t)[0]
+    goal = (D @ [*p, 1])[:2] - M[u][:2, 2]
+    a, b = math.hypot(bones[f]["x"], bones[f]["y"]), math.hypot(bones[h]["x"], bones[h]["y"])
+    dist = min(max(math.hypot(*goal), abs(a - b) + 1), a + b - 1e-6)
+    A = math.degrees(math.acos((a*a + dist*dist - b*b) / (2*a*dist)))
+    B = math.degrees(math.acos((b*b + dist*dist - a*a) / (2*b*dist)))
+    base = ang(goal)
+    wa, wb = base - A - ang((bones[f]["x"], bones[f]["y"])), base + B - ang((bones[h]["x"], bones[h]["y"]))
+    parent = ang(M[bones[u]["parent"]][:2, 0])
+    new = (wrap180(wa - parent - bones[u]["rot"]), wrap180(wb - wa - bones[f]["rot"]),
+           wrap180(ang(rest[h][:2, 0]) + ang(D[:2, 0]) - wb - bones[h]["rot"]))
+    for i, v in zip((u, f, h), new):
+        o, x, y = pose.get(bones[i]["name"], (0, 0, 0))
+        pose[bones[i]["name"]] = (o + wrap180(v - o) * w, x, y)
+
+
+def springs(bones, tracks, cfg, dur, loop, vel, n):
+    """頭髮、裙襬等的慣性：每根骨骼是阻尼擺，受父骨骼轉動、支點加速度與空氣阻力帶動。
+    cfg {骨骼: [頻率 Hz, 阻尼比, 風阻, 慣性, 最大角度]}；vel(t) = 角色的世界速度 px/秒（原地動畫沒有這項資訊）。"""
+    order = [(i, b, cfg[b["name"]]) for i, b in enumerate(bones) if b["name"] in cfg]
+    par = [b["parent"] for b in bones]
+    off = [complex(b["x"], b["y"]) for b in bones]
+    rest = [math.radians(b["rot"]) for b in bones]
+    wr = [math.radians(bones[p]["worldRot"]) if p >= 0 else 0 for p in par]
+    sub = max(1, math.ceil(240 * dur / n))
+    dt = dur / n / sub
+    base = {b: v for b, v in tracks.items() if b not in cfg}
+    N = n * sub
+    pose = [pose_at(base, i * dt) for i in range(N + 1)]
+    names = [b["name"] for b in bones]
+    th = {i: 0.0 for i, *_ in order}
+    st = {}
+    out = {b["name"]: [] for _, b, _ in order}
+    lead = N * 4 if loop else round(1.2 / dt)
+    for step in range(-lead, N + 1):
+        k = step % N if loop else max(step, 0)
+        if loop and step == N:
+            k = 0
+        p = pose[k]
+        A, P = [0.0] * len(bones), [0j] * len(bones)
+        v0 = complex(*vel(k * dt))
+        for i, nm in enumerate(names):
+            q = par[i]
+            rot, x, y = p.get(nm, (0, 0, 0))
+            d = complex(x, y)
+            if q >= 0:
+                d *= complex(math.cos(-wr[i]), math.sin(-wr[i]))
+                P[i] = P[q] + (off[i] + d) * complex(math.cos(A[q]), math.sin(A[q]))
+                phi = A[q]
+            else:
+                P[i], phi = off[i] + d, 0.0
+            if i in th:
+                hz, zeta, drag, gain, lim = cfg[nm]
+                eq = phi + rest[i]
+                if i not in st:
+                    st[i] = [eq, 0.0, P[i], 0j, eq]
+                psi, om, p0, u0, eq0 = st[i]
+                u = (P[i] - p0) / dt
+                acc = (u - u0) / dt if step > -lead + 1 else 0j
+                L = max(60.0, bones[i]["length"])
+                w = 2 * math.pi * hz
+                dr = complex(math.cos(psi), math.sin(psi))
+                F = -acc * gain - (u * gain + v0) * drag
+                tq = (dr.real * F.imag - dr.imag * F.real) / L
+                om += (-w * w * (psi - eq) - 2 * zeta * w * (om - .5 * (eq - eq0) / dt) + tq) * dt
+                psi += om * dt
+                m = math.radians(lim)
+                if abs(psi - eq) > m:
+                    psi = eq + math.copysign(m, psi - eq); om *= .5
+                st[i] = [psi, om, P[i], u, eq]
+                th[i] = psi - eq
+                A[i] = psi
+            else:
+                A[i] = phi + rest[i] + math.radians(rot)
+        if step >= 0 and step % sub == 0:
+            for i, b, _ in order:
+                out[b["name"]].append(math.degrees(th[i]))
+    return out
+
+
+def bake(rig, name, clip, spring=None, moved=()):
     bones = rig["bones"]
     idx = {b["name"]: i for i, b in enumerate(bones)}
     dur, loop = clip["seconds"], clip.get("loop", False)
-    unknown = (set(clip["tracks"]) | set(clip.get("ik", {}))) - set(idx)
+    unknown = (set(clip["tracks"]) | set(clip.get("ik", {})) | set(clip.get("follow", {}))) - set(idx)
     if unknown:
         raise SystemExit(f"{name} 用到不存在的骨骼：{unknown}")
     conv = lambda src: {b: {c: with_slopes([[t * dur, v] for t, v in tr[c]], loop, dur) for c in tr} for b, tr in src.items()}
     gaits = {b: v["gait"] for b, v in clip.get("ik", {}).items() if "gait" in v}
     tracks, ik = conv(clip["tracks"]), conv({b: v for b, v in clip.get("ik", {}).items() if b not in gaits})
     V = -clip.get("speed", 0) * rig["pixelsPerUnit"] * dur
-    if ik or gaits:
+    follow = {h: {k: with_slopes([[t * dur, v] for t, v in q], loop, dur) if isinstance(q, list) else q for k, q in c.items()} for h, c in clip.get("follow", {}).items()}
+    if ik or gaits or follow:
         rest = preview.fk(bones, {})
         n = max(2, round(dur * clip.get("sample", FPS)))
         dt, legs, over = dur / n, {}, set()
@@ -162,11 +258,37 @@ def bake(rig, name, clip):
                 for _ in range(3):
                     legs.setdefault(bones[j]["name"], []).append(pose[bones[j]["name"]][0])
                     j = bones[j]["parent"]
+            for hand, c in follow.items():
+                solve_follow(bones, idx, rest, pose, hand, c, i * dt)
+                j = idx[hand]
+                for _ in range(3):
+                    legs.setdefault(bones[j]["name"], []).append(pose.get(bones[j]["name"], (0, 0, 0))[0])
+                    j = bones[j]["parent"]
         if over:
             print(f"⚠ {name}：腿不夠長，{over} 會離開目標位置（把 hip 降低）")
         for b, v in legs.items():
             s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
             tracks.setdefault(b, {})["rot"] = [[i * dt, v[i], s[i]] for i in range(n + 1)]
+    auto = {b: c for b, c in (spring or {}).items() if b not in clip["tracks"]}
+    if auto and not clip.get("partial"):
+        n = max(2, round(dur * FPS))
+        dt = dur / n
+        u = rig["pixelsPerUnit"]
+        vk = {c: with_slopes([[t * dur, v] for t, v in q], loop, dur) for c, q in clip.get("vel", {"x": [[0, clip.get("speed", 0)]]}).items()}
+        vel = lambda t: tuple(hermite(vk[c], t)[0] * u if c in vk else 0 for c in "xy")
+        for b, v in springs(bones, tracks, auto, dur, loop, vel, n).items():
+            if loop:                        # 殘餘的首尾差攤平
+                e = v[-1] - v[0]
+                v = [q - e * i / n for i, q in enumerate(v)]
+            s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
+            tracks[b] = {"rot": [[i * dt, v[i], s[i]] for i in range(n + 1)]}
+    if not clip.get("partial"):             # 全身動作每根骨骼都要有曲線，切換動作時才不會殘留上一個姿勢
+        flat = [[0, 0, 0], [dur, 0, 0]]
+        for b in bones:
+            tr = tracks.setdefault(b["name"], {})
+            tr.setdefault("rot", flat)
+            if b["name"] in moved and "x" not in tr and "y" not in tr:
+                tr["x"], tr["y"] = flat, flat
     for b, tr in tracks.items():                # 位移以畫布方向撰寫，輸出換成父骨骼座標
         p = bones[idx[b]]["parent"]
         if p >= 0 and ("x" in tr or "y" in tr):
@@ -176,12 +298,35 @@ def bake(rig, name, clip):
             c_, s_ = math.cos(math.radians(bones[p]["worldRot"])), math.sin(math.radians(bones[p]["worldRot"]))
             tr["x"] = [[t, *(c_ * u + s_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
             tr["y"] = [[t, *(-s_ * u + c_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
-    return dict(name=name, seconds=dur, loop=loop, tracks=[
+    layers = [dict(layer=q, keys=[dict(t=round(t * dur, 4), v=v) for t, v in k]) for q, k in clip.get("show", {}).items()]
+    return dict(name=name, seconds=dur, loop=loop, additive=clip.get("additive", False), layers=layers, tracks=[
         dict(bone=b, **{c: [dict(zip("tvs", (round(q, 4) for q in k))) for k in tr[c]] for c in CH if c in tr}) for b, tr in tracks.items()])
 
 
 def unpack(baked):
     return {tr["bone"]: {c: [[k["t"], k["v"], k["s"]] for k in tr[c]] for c in CH if c in tr} for tr in baked["tracks"]}
+
+
+def bake_all(rig, spec):
+    clips = spec["clips"]
+    moved = {b for c in clips.values() for b, tr in c["tracks"].items() if "x" in tr or "y" in tr}
+    hidden = {q for c in clips.values() for q in c.get("show", {})}      # 平常要關掉的圖層：每個全身動作都明確關閉
+    out = []
+    for n, c in clips.items():
+        if hidden and not c.get("partial"):
+            c = {**c, "show": {**{q: [[0, 0]] for q in hidden}, **c.get("show", {})}}
+        out.append(bake(rig, n, c, spec.get("springs"), moved))
+    return out
+
+
+def shown(clip, t):
+    """這個時間點要顯示的隱藏圖層（給 preview.Rig.draw）。"""
+    on = {}
+    for q in clip.get("layers", []):
+        v = [k["v"] for k in q["keys"] if k["t"] <= t + 1e-6]
+        if v and v[-1]:
+            on[q["layer"]] = (0, 0, 0)
+    return on
 
 
 def _draw(pose):
@@ -223,7 +368,7 @@ def render(name, rig, clips, out, height, fps0, spec):
                 slow = [(min(i / fps / 4, dur), "慢速 1/4") for i in range(4 * n + 1 + fps0 // 2)]
             stills = [(dur * i / 8, f"{i}/8") for i in range(8 if c["loop"] else 9)]
             ts = sorted({round(t, 5) for t, _ in jobs + slow + stills})
-            done = dict(zip(ts, pool.map(_draw, [canvas_pose(rig["bones"], tr, t) for t in ts], chunksize=2)))
+            done = dict(zip(ts, pool.map(_draw, [{**canvas_pose(rig["bones"], tr, t), **shown(c, t)} for t in ts], chunksize=2)))
             # 裁到所有影格的聯集範圍
             bg = Image.new("RGB", done[0][0].size, done[0][0].getpixel((0, 0)))
             bx = np.array([ImageChops.difference(p[0], bg).getbbox() for p in done.values()])
@@ -262,7 +407,7 @@ def main():
     base = f"{ROOT}/Assets/Characters/{a.name}/{a.name}"
     rig = json.load(open(base + ".rig.json"))
     spec = json.load(open(f"{ROOT}/ArtSource/Characters/{a.name}/{a.name}.animspec.json"))
-    clips = [bake(rig, n, c) for n, c in spec["clips"].items()]
+    clips = bake_all(rig, spec)
     with open(base + ".anims.json", "w") as f:
         f.write('{"version":1,"name":%s,"frameRate":%d,"clips":[\n' % (json.dumps(a.name), FPS))
         f.write(",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in clips) + "\n]}\n")

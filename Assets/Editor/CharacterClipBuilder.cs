@@ -29,6 +29,8 @@ public static class CharacterClipBuilder
         public string name;
         public float seconds;
         public bool loop;
+        public bool additive;    // 疊加動作（後座力）：以第一格為基準
+        public Layer[] layers;   // 平常隱藏的圖層何時顯示（閉眼）
         public Track[] tracks;
     }
 
@@ -38,6 +40,13 @@ public static class CharacterClipBuilder
         public string bone;
         public Key[] rot;    // 度，相對靜止姿勢
         public Key[] x, y;   // 像素，相對靜止位置（父骨骼座標）
+    }
+
+    [Serializable]
+    class Layer
+    {
+        public string layer;
+        public Key[] keys;   // v：1 顯示、0 隱藏
     }
 
     [Serializable]
@@ -130,6 +139,15 @@ public static class CharacterClipBuilder
                 }
             }
 
+            foreach (Layer layer in src.layers ?? Array.Empty<Layer>())
+            {
+                if (!bones.TryGetValue(layer.layer, out Transform sprite))
+                    throw new InvalidOperationException($"角色 Prefab 內找不到圖層：{layer.layer}");
+                var curve = new AnimationCurve(layer.keys.Select(k => new Keyframe(k.t, k.v, float.PositiveInfinity, float.PositiveInfinity)).ToArray());
+                AnimationUtility.SetEditorCurve(clip,
+                    EditorCurveBinding.FloatCurve(AnimationUtility.CalculateTransformPath(sprite, root), typeof(SpriteRenderer), "m_Enabled"), curve);
+            }
+
             AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
             settings.loopTime = src.loop;
             settings.startTime = 0f;
@@ -140,6 +158,8 @@ public static class CharacterClipBuilder
                 AssetDatabase.CreateAsset(clip, path);
             else
                 EditorUtility.SetDirty(clip);
+            if (src.additive)
+                AnimationUtility.SetAdditiveReferencePose(clip, clip, 0f);
         }
 
         AssetDatabase.SaveAssets();

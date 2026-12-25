@@ -131,5 +131,12 @@ $PY $S/anim.py <Name> --clip idle --preview DIR
 走跑的腳用步態目標，不要手寫關鍵格：`"ik": {"foot_R": {"gait": {"phase": 著地相位, "stance": 支撐期比例, "start": 著地 x, "x": 左右腳對齊位移, "pivot": 前腳掌支點, "roll": 支撐期腳掌角度, "swing": 擺動期 [[相位,x,y,度]]}}}`（範例見 Penelope 的 run_back_v3）。支撐期支點隨 `speed` 等速移動，所以不會滑步。
 檢查：`$PY $S/anim_debug.py <Name> 動作 --out DIR`（檔案最外層要有 `"soles"`：鞋跟、前腳掌、鞋尖相對腳踝的位置），輸出原速、慢速、實際移動、骨架軌跡四支影片與滑動量；不給 `--out` 只量測。
 
+其他欄位：
+- 最外層 `"springs"`：頭髮、裙襬等的慣性 `[頻率Hz, 阻尼比, 風阻, 慣性, 最大角度]`，沒寫 tracks 的骨骼自動計算；跳躍、衝刺用動作的 `"vel": {"x","y"}`（unit/秒）提供風向。
+- `"follow": {"hand_L": {"bone": "scythe", "slide": 沿握柄滑動px, "weight": 0–1}}`：另一隻手握住武器。
+- `"show": {"閉眼": [[時間,1],[時間,0]]}`：短暫顯示隱藏圖層。
+- `"partial": true` 只輸出寫到的骨骼（疊在全身動作上）；`"additive": true` 疊加動作。
+- 全部動作的總覽影片：`$PY $S/anim_reel.py <Name> OUT.mp4`（標題取自最外層 `"titles"`）。較久，用背景執行。
+
 輸出 `Assets/Characters/<Name>/<Name>.anims.json` 與預覽（GIF 是原速，MP4 含慢速與骨骼）。先看 `_poses.png` 再傳給使用者。
 使用者在 Unity 套用綁骨後，選取 PSB → **Tether > 角色動畫 > 產生選取角色的動畫**，AnimationClip 存在角色資料夾的 `Animations/`；Animator 要放在角色根物件上。在 Unity 手改的曲線會被下次產生覆蓋。
