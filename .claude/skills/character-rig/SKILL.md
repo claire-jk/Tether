@@ -116,7 +116,7 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 
 ```jsonc
 {"clips": {"idle": {"seconds": 2.4, "loop": true,
-  "tracks": {"hip": {"y": [[0,-5],[0.44,-0.8]]},        // [時間 0–1, 相對靜止姿勢的值]；rot 度（逆時針為正），x/y 像素（只有根骨骼能用）
+  "tracks": {"hip": {"y": [[0,-5],[0.44,-0.8]]},        // [時間 0–1, 相對靜止姿勢的值]；rot 度（逆時針為正），x/y 像素（畫布方向，y 向上）
              "chest": {"rot": [[0.04,-1.2],[0.48,1]]}},
   "ik": {"foot_R": {"x": [[0,-6]]}, "foot_L": {}}}}}     // 腳釘在靜止位置＋位移（x/y/rot），大腿小腿自動解算，不要再寫它們的 tracks
 }
@@ -125,6 +125,8 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 ```bash
 $PY $S/anim.py <Name> --clip idle --preview DIR
 ```
+
+移動類動作加 `"speed": unit/秒`（檔案最外層要有 `"ground"`：鞋底的畫布 y），預覽會畫出捲動的地面，著地的腳要跟著刻度走；快動作加 `"sample": 60`。每循環地面位移＝speed × pixelsPerUnit × seconds。
 
 輸出 `Assets/Characters/<Name>/<Name>.anims.json` 與預覽（GIF 是原速，MP4 含慢速與骨骼）。先看 `_poses.png` 再傳給使用者。
 使用者在 Unity 套用綁骨後，選取 PSB → **Tether > 角色動畫 > 產生選取角色的動畫**，AnimationClip 存在角色資料夾的 `Animations/`；Animator 要放在角色根物件上。在 Unity 手改的曲線會被下次產生覆蓋。

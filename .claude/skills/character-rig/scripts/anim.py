@@ -20,7 +20,7 @@ import preview
 from fonts import font
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))
-FPS = 30          # IK 骨骼烘焙的取樣率，也是 AnimationClip 的 frameRate
+FPS = 30          # AnimationClip 的 frameRate，也是 IK 烘焙的預設取樣率（快動作用 "sample": 60）
 CH = ("rot", "x", "y")
 
 
@@ -63,6 +63,17 @@ def hermite(keys, t):
 
 def pose_at(tracks, t):
     return {b: tuple(hermite(tr[c], t)[0] if c in tr else 0 for c in CH) for b, tr in tracks.items()}
+
+
+def canvas_pose(bones, tracks, t):
+    """讀輸出檔的姿勢；位移由父骨骼座標換回畫布方向（preview.fk 的慣例）。"""
+    pose = pose_at(tracks, t)
+    for b in bones:
+        if b["parent"] >= 0 and b["name"] in pose:
+            r, x, y = pose[b["name"]]
+            w = math.radians(bones[b["parent"]]["worldRot"])
+            pose[b["name"]] = (r, x * math.cos(w) - y * math.sin(w), x * math.sin(w) + y * math.cos(w))
+    return pose
 
 
 def ang(v):
@@ -111,7 +122,7 @@ def bake(rig, name, clip):
     tracks, ik = conv(clip["tracks"]), conv(clip.get("ik", {}))
     if ik:
         rest = preview.fk(bones, {})
-        n = max(2, round(dur * FPS))
+        n = max(2, round(dur * clip.get("sample", FPS)))
         dt, legs, over = dur / n, {}, set()
         for i in range(n + 1):
             pose = pose_at(tracks, i * dt)
@@ -127,9 +138,15 @@ def bake(rig, name, clip):
         for b, v in legs.items():
             s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
             tracks.setdefault(b, {})["rot"] = [[i * dt, v[i], s[i]] for i in range(n + 1)]
-    for b, tr in tracks.items():                # 根骨骼的父座標＝畫布方向，不必換算
-        if bones[idx[b]]["parent"] >= 0 and ("x" in tr or "y" in tr):
-            raise SystemExit(f"{name}：{b} 只有根骨骼可以位移")
+    for b, tr in tracks.items():                # 位移以畫布方向撰寫，輸出換成父骨骼座標
+        p = bones[idx[b]]["parent"]
+        if p >= 0 and ("x" in tr or "y" in tr):
+            at = {c: tr.get(c, [[0, 0, 0], [dur, 0, 0]]) for c in "xy"}
+            ts = sorted({k[0] for c in "xy" for k in at[c]})
+            q = [[hermite(at[c], t) for c in "xy"] for t in ts]
+            c_, s_ = math.cos(math.radians(bones[p]["worldRot"])), math.sin(math.radians(bones[p]["worldRot"]))
+            tr["x"] = [[t, *(c_ * u + s_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
+            tr["y"] = [[t, *(-s_ * u + c_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
     return dict(name=name, seconds=dur, loop=loop, tracks=[
         dict(bone=b, **{c: [dict(zip("tvs", (round(q, 4) for q in k))) for k in tr[c]] for c in CH if c in tr}) for b, tr in tracks.items()])
 
@@ -142,7 +159,16 @@ def _draw(pose):
     return preview._RIG.draw(pose)
 
 
-def layout(pair, title, box):
+def layout(pair, title, box, ground=None):
+    if ground:                                  # 會捲動的地面：腳著地時應該跟著刻度走
+        y, shift, gap = ground
+        pair = [q.copy() for q in pair]
+        for q in pair:
+            d = ImageDraw.Draw(q)
+            d.line([0, y, q.width, y], fill=(150, 152, 165), width=2)
+            for k in range(-1, int(q.width / gap) + 2):
+                x = k * gap - shift % gap
+                d.line([x, y, x - 8, y + 12], fill=(150, 152, 165), width=2)
     L, R = (q.crop(box) for q in pair)
     im = Image.new("RGB", (L.width * 2 + 8, L.height + 34), (30, 31, 36))
     im.paste(L, (0, 34)); im.paste(R, (L.width + 8, 34))
@@ -152,28 +178,34 @@ def layout(pair, title, box):
     return im
 
 
-def render(name, rig, clips, out, height, fps):
+def render(name, rig, clips, out, height, fps0, spec):
     os.makedirs(out, exist_ok=True)
     with mp.Pool(initializer=preview._init, initargs=(f"{ROOT}/Assets/Characters/{name}/{name}.psb", rig, height)) as pool:
         for c in clips:
             tr, dur = unpack(c), c["seconds"]
-            n = round(dur * fps)
+            n = max(1, round(dur * fps0))
+            fps = n / dur                       # 循環剛好是整數格
+            sl = 4 if dur < 1 else 2
             if c["loop"]:
                 jobs = [(i / fps, "原速") for i in range(n)]
-                slow = [(i / fps / 2, "慢速 1/2") for i in range(2 * n)]
+                slow = [(i / fps / sl, f"慢速 1/{sl}") for i in range(sl * n)]
             else:
-                jobs = [(min(i / fps, dur), "原速") for i in range(n + 1 + fps // 2)]
-                slow = [(min(i / fps / 4, dur), "慢速 1/4") for i in range(4 * n + 1 + fps // 2)]
+                jobs = [(min(i / fps, dur), "原速") for i in range(n + 1 + fps0 // 2)]
+                slow = [(min(i / fps / 4, dur), "慢速 1/4") for i in range(4 * n + 1 + fps0 // 2)]
             stills = [(dur * i / 8, f"{i}/8") for i in range(8 if c["loop"] else 9)]
             ts = sorted({round(t, 5) for t, _ in jobs + slow + stills})
-            done = dict(zip(ts, pool.map(_draw, [pose_at(tr, t) for t in ts], chunksize=2)))
+            done = dict(zip(ts, pool.map(_draw, [canvas_pose(rig["bones"], tr, t) for t in ts], chunksize=2)))
             # 裁到所有影格的聯集範圍
             bg = Image.new("RGB", done[0][0].size, done[0][0].getpixel((0, 0)))
             bx = np.array([ImageChops.difference(p[0], bg).getbbox() for p in done.values()])
             box = (max(0, bx[:, 0].min() - 24), max(0, bx[:, 1].min() - 24), min(bg.width, bx[:, 2].max() + 24), min(bg.height, bx[:, 3].max() + 24))
             box = (int(box[0]), int(box[1]), int(box[0] + (box[2] - box[0]) // 2 * 2), int(box[1] + (box[3] - box[1]) // 2 * 2))
-            show = lambda q: layout(done[round(q[0], 5)], f"{name}　{c['name']}　{q[1]}", box)
-            frames = [show(q) for q in jobs] * (2 if c["loop"] else 3) + [show(q) for q in slow]
+            speed, sc = spec["clips"][c["name"]].get("speed"), height / rig["canvasH"]
+            travel = (speed or 0) * rig["pixelsPerUnit"] * dur * sc
+            gy = (spec.get("ground", 0) + .12 * max(rig["canvasW"], rig["canvasH"])) * sc
+            show = lambda q: layout(done[round(q[0], 5)], f"{name}　{c['name']}　{q[1]}", box,
+                                    (gy, travel * q[0] / dur, travel / max(1, round(travel / 60))) if speed else None)
+            frames = [show(q) for q in jobs] * (max(2, math.ceil(4 / dur)) if c["loop"] else 3) + [show(q) for q in slow]
             base = f"{out}/{name}_{c['name']}"
             w, h = frames[0].size
             ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
@@ -207,7 +239,7 @@ def main():
         f.write(",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in clips) + "\n]}\n")
     print(f"✔ {base}.anims.json（{len(clips)} 個動作）")
     if a.preview:
-        render(a.name, rig, [c for c in clips if not a.clip or c["name"] in a.clip], a.preview, a.height, a.fps)
+        render(a.name, rig, [c for c in clips if not a.clip or c["name"] in a.clip], a.preview, a.height, a.fps, spec)
 
 
 if __name__ == "__main__":
