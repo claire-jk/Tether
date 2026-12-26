@@ -713,6 +713,7 @@ GameObject:
   m_Component:
   - component: {fileID: 270689235153828243}
   - component: {fileID: 308475617488049904}
+  - component: {fileID: 559293066174676220}
   m_Layer: 0
   m_Name: ForegroundSaw
   m_TagString: Untagged
@@ -769,6 +770,22 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!114 &559293066174676220
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 632584694240946218}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa4bc26cf81b6ce26ad2fcae5ba479b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Core.ForegroundFade
+  fadedAlpha: 0.3
+  margin: 0.6
+  fadeOutTime: 0.15
+  fadeInTime: 0.4
 --- !u!1 &114738193645351883
 GameObject:
   m_ObjectHideFlags: 0

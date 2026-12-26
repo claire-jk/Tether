@@ -253,6 +253,23 @@ SpriteRenderer:
 """
 
 
+def fade(name):
+    """角色靠近時變淡（Assets/Scripts/Core/ForegroundFade.cs）；要改數值請改這裡。"""
+    return f"""--- !u!114 &{fid(name + '/fade')}
+MonoBehaviour:
+{HDR}  m_GameObject: {{fileID: {fid(name)}}}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {{fileID: 11500000, guid: {guid("ForegroundFade.cs")}, type: 3}}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Core.ForegroundFade
+  fadedAlpha: 0.3
+  margin: 0.6
+  fadeOutTime: 0.15
+  fadeInTime: 0.4
+"""
+
+
 def world(px, py):
     return (px - W / 2) / PPU, (FEET_Y - py) / PPU
 
@@ -316,8 +333,11 @@ def main():
         pivot = (cx - x1) / w, 1 - (cy - y0 - y1) / h
         open(f"{OUT}/{n}.png.meta", "w").write(texture_meta(n, pivot, opaque))
         pos = world(*(SAW_AT if n == "ForegroundSaw" else (cx, cy)))
-        doc += game_object(n, [fid(n + "/tf"), fid(n + "/sr")])
+        fades = n == "ForegroundSaw"
+        doc += game_object(n, [fid(n + "/tf"), fid(n + "/sr")] + [fid(n + "/fade")] * fades)
         doc += transform(n, pos, rot, scale, root) + renderer(n, order, (w / PPU, h / PPU))
+        if fades:
+            doc += fade(n)
         print(f"{n:18} {w}×{h}  order {order}  {os.path.getsize(f'{OUT}/{n}.png') / 1e6:.1f} MB")
     open(f"{OUT}/{root}.prefab", "w").write(doc)
     open(f"{OUT}/{root}.prefab.meta", "w").write(simple_meta(root + ".prefab", "PrefabImporter:\n"))
