@@ -159,6 +159,6 @@ put("左手", base_L)
 nid = max(n.id for n in P.all_nodes(nodes)) + 1
 extra = {k: new(k, a, nid + i) for i, (k, a) in enumerate(
     [("軟管", hose), ("噴槍", gun), ("左手手指", fingers_L), ("鋸片", blade), ("鋸身", saw), ("右手手指", fingers_R), ("閉眼", eyes)])}
-order = ["背景", "左腳", "右腳", "軟管", "左手", "噴槍", "左手手指", "身體", "右手", "鋸片", "鋸身", "右手手指", "頭", "閉眼"]
+order = ["背景", "左腳", "右腳", "軟管", "左手", "噴槍", "左手手指", "身體", "頭", "閉眼", "右手", "鋸片", "鋸身", "右手手指"]
 P.write_psb(os.path.join(HERE, "../Boss_split.psb"), [by[k] for k in order], N, N)
 print("握把截面位移", d, "新圖層", {k: (n.id, n.x, n.y, n.size) for k, n in extra.items()})
