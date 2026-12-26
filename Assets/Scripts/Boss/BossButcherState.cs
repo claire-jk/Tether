@@ -71,6 +71,9 @@ namespace Tether.Boss
             movedInCurrentSlash = 0f;
             hitTargetsThisSlash.Clear();
 
+            // butcher 動作的判定在 0.6 秒起、每 0.5 秒一斬
+            Cue("butcher", Mathf.Max(0f, 0.6f + 0.5f * index - GetCurrentWindupDuration()));
+
             if (index == 0)
             {
                 slashDirX = ResolveDirXTowardPlayerOrFacing();

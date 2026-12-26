@@ -2,6 +2,7 @@
  "name": "Boss",
  "ground": 1973,
  "soles": {"foot_R": {"heel": [-104, -93], "ball": [105, -93], "toe": [166, -93]}, "foot_L": {"heel": [-89, -93], "ball": [140, -93], "toe": [211, -93]}},
+ "muzzle": ["gun", 1752, 1272],
  "titles": {
   "idle":          "待機（含眨眼）",
   "walk":          "步行（2 unit/秒）",

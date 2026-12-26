@@ -76,6 +76,7 @@ namespace Tether.Boss
             aimDirX = dashDirX;
             ApplyFlipX(dashDirX);
             phase = HarvestPhase.DashWindup;
+            Cue("charge_windup", 0f, 0.6f / Mathf.Max(0.05f, settings.dashWindupDuration));
 
             Debug.Log($"<color=orange>[Boss][Harvest] 材料採集啟動：衝刺預備 {settings.dashWindupDuration:F1}s + 衝刺 {settings.dashDuration:F1}s（衝刺 {settings.dashDamage:F0} 傷 / 撞破屍袋）-> 轉身 OC_Bolt（預警 {settings.boltWarningDuration:F1}s / 判定 {settings.boltHitDuration:F1}s / {settings.shotDamage} 傷）-> 後搖 {settings.recoveryDuration:F1}s</color>");
         }
@@ -88,6 +89,7 @@ namespace Tether.Boss
             if (phase == HarvestPhase.DashWindup && timer >= settings.dashWindupDuration)
             {
                 phase = HarvestPhase.Dashing;
+                Cue("charge_dash", 0f, 0.5f / Mathf.Max(0.05f, settings.dashDuration));
                 timer = 0f;
                 dashTimer = 0f;
                 dashDamagedTargets.Clear();
@@ -107,6 +109,7 @@ namespace Tether.Boss
             else if (phase == HarvestPhase.BoltWarning && timer >= settings.boltWarningDuration)
             {
                 phase = HarvestPhase.BoltActiveHit;
+                Cue("bolt", 0.3f);
                 timer = 0f;
                 damagedTargets.Clear();
                 aimDirX = ResolveDirTowardPlayerX();
@@ -119,6 +122,7 @@ namespace Tether.Boss
                 if (timer >= settings.boltHitDuration)
                 {
                     phase = HarvestPhase.Recovery;
+                    Cue("bolt_recover");
                     timer = 0f;
                 }
             }
@@ -177,6 +181,7 @@ namespace Tether.Boss
                 return;
 
             phase = HarvestPhase.BoltWarning;
+            Cue("bolt", 0f, 0.3f / Mathf.Max(0.05f, settings.boltWarningDuration));
             timer = 0f;
             aimDirX = ResolveDirTowardPlayerX();
             ApplyFlipX(aimDirX);

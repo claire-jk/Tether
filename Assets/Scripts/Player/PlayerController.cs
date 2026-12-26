@@ -155,6 +155,14 @@ public class PlayerController : MonoBehaviour, IDamageable
     public int LastMoveDirection => lastMoveDirection;
     public bool IsChargeDashReady => isChargingDash;
 
+    // 以下供角色外觀讀取，不影響操作邏輯
+    public bool IsDashing => isDashing;
+    public bool IsChargedDashing => isDashing && isCurrentDashCharged;
+    public float DashDirectionX => dashDirection;
+    public bool IsInDoubleJump => isInDoubleJumpWindow;
+    public float ComboStepVelocityX => attackMoveTimer > 0f ? comboStepSpeed : 0f;
+    public LayerMask GroundLayer => groundLayer;
+
     public bool IsInAttackMode => attackMoveTimer > 0f
         || (playerShooting != null && playerShooting.IsComboActiveOrInRetention);
     public float ChargeProgress => chargeThreshold > 0.0001f

@@ -43,6 +43,10 @@ namespace Tether.Boss
         [Header("尋血可調參數")]
         [SerializeField] private BloodSeekSettings settings = new BloodSeekSettings();
 
+        // bloodseek_slashes 動作裡各斬的判定時間與後搖起點
+        private static readonly float[] SlashHitTimes = { 0.6f, 1.03f, 1.46f, 1.89f, 2.32f };
+        private const float SlashRecoveryTime = 2.5f;
+
         private SeekPhase phase;
         private float timer;
         private float movedDistance;
@@ -77,6 +81,7 @@ namespace Tether.Boss
             phase = SeekPhase.HopWindup;
             timer = 0f;
             movedDistance = 0f;
+            Cue("bloodseek_windup", 0f, 0.6f / Mathf.Max(0.05f, settings.hopWindupDuration));
 
             moveDirX = ResolveFarWallDirectionX();
             ApplyFlipX(-moveDirX);
@@ -92,6 +97,7 @@ namespace Tether.Boss
             if (phase == SeekPhase.HopWindup && timer >= settings.hopWindupDuration)
             {
                 phase = SeekPhase.BackHopToFarWall;
+                Cue("bloodseek_hop");
                 timer = 0f;
                 movedDistance = 0f;
                 moveDirX = ResolveFarWallDirectionX();
@@ -118,6 +124,7 @@ namespace Tether.Boss
                     else
                     {
                         phase = SeekPhase.SlashRecovery;
+                        Cue("bloodseek_slashes", SlashRecoveryTime);
                     }
                 }
             }
@@ -174,6 +181,7 @@ namespace Tether.Boss
                     else
                     {
                         phase = SeekPhase.SlashRecovery;
+                        Cue("bloodseek_slashes", SlashRecoveryTime);
                     }
                     return;
                 }
@@ -195,6 +203,7 @@ namespace Tether.Boss
                     else
                     {
                         phase = SeekPhase.SlashRecovery;
+                        Cue("bloodseek_slashes", SlashRecoveryTime);
                     }
                     return;
                 }
@@ -212,6 +221,7 @@ namespace Tether.Boss
                     else
                     {
                         phase = SeekPhase.SlashRecovery;
+                        Cue("bloodseek_slashes", SlashRecoveryTime);
                     }
                 }
             }
@@ -224,6 +234,9 @@ namespace Tether.Boss
             timer = 0f;
             movedDistance = 0f;
             hitTargetsThisSlash.Clear();
+
+            // 撞牆會提早進下一斬，所以每斬都重新對時
+            Cue("bloodseek_slashes", Mathf.Max(0f, SlashHitTimes[Mathf.Min(index, SlashHitTimes.Length - 1)] - GetCurrentSlashWindup()));
 
             if (index == 0)
             {

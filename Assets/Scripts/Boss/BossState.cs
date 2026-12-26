@@ -33,6 +33,24 @@ namespace Tether.Boss
             this.stateType = stateType;
         }
 
+        // ── 角色外觀提示：招式在換階段時告訴外觀層要播哪個動作，不影響判定 ──
+        /// <summary>目前要播的動作名稱；null 代表由外觀層自行判斷（待機、走路）。</summary>
+        public string CueClip { get; private set; }
+        public float CueTime { get; private set; }
+        public float CueSpeed { get; private set; } = 1f;
+        /// <summary>每次提示都會加一，外觀層靠它判斷有沒有新的提示。</summary>
+        public int CueSerial { get; private set; }
+
+        /// <param name="time">從動作的第幾秒開始播；同一個動作重複提示時用來重新對時</param>
+        /// <param name="speed">播放速度；招式秒數與動作不同時用來對齊</param>
+        protected void Cue(string clip, float time = 0f, float speed = 1f)
+        {
+            CueClip = clip;
+            CueTime = time;
+            CueSpeed = speed;
+            CueSerial++;
+        }
+
         public virtual void Enter() { }
         public virtual void LogicUpdate() { }
         public virtual void PhysicsUpdate() { }
@@ -363,6 +381,7 @@ namespace Tether.Boss
             base.Enter();
             timer = 0f;
             finishedNormally = false;
+            Cue("kneel_start");
 
             int cleared = BossArenaCleanupUtility.ClearArenaHazards(boss);
             Debug.Log($"<color=yellow>[Boss 爆條] 跪下 {duration:F1} 秒！已清除 {cleared} 個危險物件（不造成傷害、韌性不累積、保留小怪）</color>");
@@ -409,6 +428,7 @@ namespace Tether.Boss
             timer = 0f;
             roarTriggered = false;
             arenaCleared = false;
+            Cue("roar", 0f, 2.5f / duration);
 
             boss.SetTransitionInvulnerable(true);
             TriggerRoar();

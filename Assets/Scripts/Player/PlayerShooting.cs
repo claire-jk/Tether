@@ -147,6 +147,10 @@ namespace Tether.Player
 
         private bool CanShootNow => Time.time >= nextShotAllowedTime && !IsComboOnCooldown;
 
+        /// <summary>射出子彈時觸發，供角色外觀播放後座力；true 為重後座力（最後一發、功能彈、陣勢彈）。</summary>
+        public event Action<bool> OnShotFired;
+        public Transform MuzzlePoint => muzzlePoint;
+
         public bool IsFormationActive => currentFormationInstance != null && isFormationActive;
         public FormationState CurrentFormationState => formationState;
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
@@ -617,6 +621,7 @@ namespace Tether.Player
             );
 
             GameObject proj = Instantiate(prefabToSpawn, muzzlePoint.position, Quaternion.identity);
+            OnShotFired?.Invoke(true);
             Bullet bullet = proj.GetComponent<Bullet>();
             if (bullet != null)
             {
@@ -872,6 +877,7 @@ namespace Tether.Player
             }
 
             GameObject bulletObj = Instantiate(formationBulletPrefab, muzzlePoint.position, Quaternion.identity);
+            OnShotFired?.Invoke(true);
             Bullet bulletScript = bulletObj.GetComponent<Bullet>();
 
             if (bulletScript != null)
@@ -983,6 +989,7 @@ namespace Tether.Player
             if (projectileBulletPrefab != null)
             {
                 GameObject proj = Instantiate(projectileBulletPrefab, muzzlePoint.position, Quaternion.identity);
+                OnShotFired?.Invoke(isFinalComboHit);
                 Bullet bullet = proj.GetComponent<Bullet>();
                 if (bullet != null)
                 {

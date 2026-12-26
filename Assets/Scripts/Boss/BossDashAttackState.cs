@@ -60,6 +60,7 @@ namespace Tether.Boss
             damagedTargets.Clear();
 
             boss.SetFacingLocked(true);
+            Cue("charge_windup", 0f, 0.6f / Mathf.Max(0.05f, settings.telegraphDuration));
 
             float dirX = ResolveTargetDirectionX();
             dashDirection = new Vector2(dirX, 0f);
@@ -83,6 +84,7 @@ namespace Tether.Boss
             if (currentPhase == ChargePhase.Telegraph && phaseTimer >= settings.telegraphDuration)
             {
                 currentPhase = ChargePhase.Dashing;
+                Cue("charge_dash", 0f, 0.5f / Mathf.Max(0.05f, settings.dashDistance / Mathf.Max(0.1f, settings.dashSpeed)));
                 phaseTimer = 0f;
                 movedDistance = 0f;
                 RestoreSpriteColor();

@@ -61,6 +61,7 @@ namespace Tether.Boss
         {
             base.Enter();
             phase = HarpoonPhase.Aiming;
+            Cue("hook_aim", 0f, 0.8f / Mathf.Max(0.05f, aimDuration));
             timer = 0f;
             hookedTarget = null;
             hookedRb = null;
@@ -176,6 +177,7 @@ namespace Tether.Boss
                 StopPullVelocity();
                 slashHitPosition = currentTargetPos;
                 phase = HarpoonPhase.SlashAndStun;
+                Cue("hook_slash");
                 timer = 0f;
                 slashApplied = false;
                 return;
@@ -190,6 +192,7 @@ namespace Tether.Boss
                 StopPullVelocity();
                 slashHitPosition = currentTargetPos;
                 phase = HarpoonPhase.SlashAndStun;
+                Cue("hook_slash");
                 timer = 0f;
                 slashApplied = false;
                 return;
@@ -257,6 +260,7 @@ namespace Tether.Boss
         private void LaunchHook()
         {
             phase = HarpoonPhase.HookFlying;
+            Cue("hook_fire");
             timer = 0f;
             ReleaseAimLine();
 
@@ -281,7 +285,10 @@ namespace Tether.Boss
             );
 
             ReleaseHookVisual();
-            hookVisual = HookRopeVisual.Spawn(boss, boss.transform, 0.6f);
+            // 有綁骨外觀時繩子從槍口拉出；判定用的勾爪仍從 Boss 中心發射
+            hookVisual = boss.HookMuzzle != null
+                ? HookRopeVisual.Spawn(boss, boss.HookMuzzle, 0f)
+                : HookRopeVisual.Spawn(boss, boss.transform, 0.6f);
             hookVisual?.FollowHook(hook.transform, aimDirection);
 
             Debug.Log($"<color=purple>[Boss][死亡之勾] 勾爪發射！方向 {aimDirection}，速度 {hookSpeed}，射程 {hookRange}</color>");
@@ -307,6 +314,7 @@ namespace Tether.Boss
             hookedRb = target.GetComponent<Rigidbody2D>() ?? target.GetComponentInParent<Rigidbody2D>();
             hookVisual?.AttachTo(target.transform);
             phase = HarpoonPhase.PullingTarget;
+            Cue("hook_pull");
             timer = 0f;
 
             if (cachedSwitchManager == null)
@@ -367,6 +375,7 @@ namespace Tether.Boss
             hookedTarget = null;
             hookedRb = null;
             phase = HarpoonPhase.MissRecovery;
+            Cue("hook_miss");
             timer = 0f;
             Debug.Log($"<color=purple>[Boss][死亡之勾] 未命中／受阻，進入後搖（{missRecoveryDuration:F1}s）</color>");
         }

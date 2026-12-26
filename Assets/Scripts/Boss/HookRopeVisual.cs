@@ -24,6 +24,11 @@ namespace Tether.Boss
         private SpriteRenderer headRenderer;
         private SpriteRenderer ropeRenderer;
         private float headLength;
+        private float launchAge;
+
+        // 剛射出時從槍口的位置與大小，很快過渡到判定位置與原尺寸（槍上的勾爪約為飛行時的六成大）
+        private const float LaunchBlendDuration = 0.08f;
+        private const float LaunchScale = 0.6f;
 
         /// <summary>sprites 未設定時回傳 null（維持原本無外觀的行為）。</summary>
         public static HookRopeVisual Spawn(BossController boss, Transform anchor, float originOffset)
@@ -86,6 +91,7 @@ namespace Tether.Boss
                 Destroy(gameObject);
                 return;
             }
+            launchAge += Time.deltaTime;
             UpdatePose();
         }
 
@@ -102,20 +108,33 @@ namespace Tether.Boss
             float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
             Quaternion rot = Quaternion.Euler(0f, 0f, angle);
 
+            float blend = originOffset > 0f ? 1f : Mathf.Clamp01(launchAge / LaunchBlendDuration);
+            float scale = Mathf.Lerp(LaunchScale, 1f, blend);
+            if (blend < 1f)
+            {
+                // 沿著飛行方向的距離不變，只把高低差從槍口平滑拉到判定線上
+                Vector2 side = new Vector2(-dir.y, dir.x);
+                tip += side * (Vector2.Dot(anchorPos - tip, side) * (1f - blend));
+            }
+
             // 勾爪：pivot 在尖端
             headRenderer.transform.SetPositionAndRotation(tip, rot);
+            headRenderer.transform.localScale = new Vector3(scale, scale, 1f);
             // 往左時上下翻轉，避免勾爪倒置後掛環的明暗顛倒
             headRenderer.flipY = dir.x < 0f;
 
             // 繩子：從發射點拉到掛環
             Vector2 origin = anchorPos + dir * originOffset;
-            Vector2 ringPos = tip - dir * (headLength * (1f - RingFractionFromTail));
-            float ropeLength = Vector2.Dot(ringPos - origin, dir);
+            Vector2 ringPos = tip - dir * (headLength * scale * (1f - RingFractionFromTail));
+            Vector2 toRing = ringPos - origin;
+            float ropeLength = Vector2.Dot(toRing, dir) > 0f ? toRing.magnitude : 0f;
             bool showRope = ropeLength > 0.01f;
             ropeRenderer.enabled = showRope;
             if (showRope)
             {
-                ropeRenderer.transform.SetPositionAndRotation(origin, rot);
+                // 槍口與勾爪不一定同高，繩子直接連兩端
+                float ropeAngle = Mathf.Atan2(toRing.y, toRing.x) * Mathf.Rad2Deg;
+                ropeRenderer.transform.SetPositionAndRotation(origin, Quaternion.Euler(0f, 0f, ropeAngle));
                 ropeRenderer.size = new Vector2(ropeLength, ropeRenderer.sprite.bounds.size.y);
             }
         }

@@ -1,0 +1,216 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Tether.Visual
+{
+    /// <summary>
+    /// 綁骨角色外觀層的共同部分。掛在原本的角色物件上，執行時生出綁骨角色並藏起原本的測試圖。
+    /// 遊戲邏輯照舊讀寫原本的 SpriteRenderer（翻面、變色、閃爍、顯示），這裡每格把結果同步到綁骨角色。
+    /// 沒有指定 rigSet 時什麼都不做，畫面維持原本的測試圖。
+    /// </summary>
+    [DefaultExecutionOrder(200)]
+    public abstract class RigVisual : MonoBehaviour
+    {
+        [Header("綁骨外觀")]
+        [SerializeField] protected CharacterRigSet rigSet;
+        [Tooltip("原本的測試圖；執行時不顯示，但翻面與顏色仍以它為準")]
+        [SerializeField] protected SpriteRenderer sourceRenderer;
+        [Tooltip("一併藏起來的測試用圖（眼睛、槍口方塊等）")]
+        [SerializeField] protected SpriteRenderer[] placeholders = new SpriteRenderer[0];
+        [Tooltip("角色大小倍率；1 = 綁骨的原始大小（約 2.1～2.3 unit 高）")]
+        [SerializeField] protected float visualScale = 1f;
+        [Tooltip("腳底相對角色物件中心的高度（碰撞框底部）")]
+        [SerializeField] protected float footOffset = -0.5f;
+        [SerializeField] protected int sortingOrder = 0;
+        [Tooltip("翻面過渡秒數；0 = 立刻翻面")]
+        [SerializeField] protected float flipDuration = 0f;
+
+        private readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
+        private SpriteRenderer[] parts = new SpriteRenderer[0];
+        private Color lastColor = Color.white;
+        private bool lastVisible = true;
+        private float facingBlend = 1f;
+        private string actionClip;
+        private float actionCommit;
+
+        protected Transform Pivot { get; private set; }
+        protected RigAnimator Rig { get; private set; }
+        protected Transform Muzzle { get; private set; }
+        protected bool Ready => Rig != null;
+
+        protected virtual void Awake()
+        {
+            if (rigSet == null || rigSet.prefab == null)
+            {
+                Debug.LogWarning($"[角色外觀] {name} 沒有指定綁骨資料，維持原本的圖", this);
+                enabled = false;
+                return;
+            }
+
+            if (sourceRenderer == null) sourceRenderer = GetComponent<SpriteRenderer>();
+            Spawn();
+        }
+
+        protected virtual void OnDestroy()
+        {
+            Rig?.Destroy();
+        }
+
+        private void Spawn()
+        {
+            Pivot = new GameObject("RigVisual").transform;
+            Pivot.SetParent(transform, false);
+            Pivot.localPosition = new Vector3(0f, footOffset, 0f);
+
+            GameObject body = Instantiate(rigSet.prefab, Pivot, false);
+            body.name = rigSet.prefab.name;
+            body.transform.localPosition = Vector3.zero;
+            body.transform.localRotation = Quaternion.identity;
+            body.transform.localScale = Vector3.one;
+
+            foreach (Transform t in body.GetComponentsInChildren<Transform>(true))
+            {
+                if (t != body.transform && !bones.ContainsKey(t.name)) bones.Add(t.name, t);
+            }
+
+            // 讓腳底落在 Pivot 上
+            Transform root = Bone(rigSet.rootBone);
+            if (root != null)
+            {
+                Vector3 local = Pivot.InverseTransformPoint(root.position);
+                body.transform.localPosition = new Vector3(-local.x, rigSet.rootHeight - local.y, 0f);
+            }
+
+            foreach (string layer in rigSet.hiddenLayers)
+            {
+                Transform t = Bone(layer);
+                if (t != null && t.TryGetComponent(out SpriteRenderer sr)) sr.enabled = false;
+            }
+
+            if (!string.IsNullOrEmpty(rigSet.muzzleBone) && Bone(rigSet.muzzleBone) != null)
+            {
+                Muzzle = new GameObject("Muzzle").transform;
+                Muzzle.SetParent(Bone(rigSet.muzzleBone), false);
+                Muzzle.localPosition = rigSet.muzzleOffset;
+            }
+
+            SortingGroup group = Pivot.gameObject.AddComponent<SortingGroup>();
+            group.sortingOrder = sortingOrder;
+            parts = body.GetComponentsInChildren<SpriteRenderer>(true);
+
+            // 用 forceRenderingOff 而不是 enabled：遊戲邏輯會自己開關 enabled
+            if (sourceRenderer != null) sourceRenderer.forceRenderingOff = true;
+            foreach (SpriteRenderer sr in placeholders)
+            {
+                if (sr != null) sr.forceRenderingOff = true;
+            }
+
+            Animator animator = body.GetComponent<Animator>();
+            if (animator == null) animator = body.AddComponent<Animator>();
+            animator.runtimeAnimatorController = null;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Rig = new RigAnimator(animator, rigSet, $"{name} Rig");
+            Rig.Play("idle");
+            Pivot.localScale = new Vector3(visualScale, visualScale, 1f);
+        }
+
+        // 在遊戲邏輯的 Update 之後、Animator 計算之前決定動作，同一格就會反映
+        private void Update()
+        {
+            if (!Ready || Time.deltaTime <= 0f) return;
+            Drive(Time.deltaTime);
+            Rig.Tick(Time.deltaTime);
+        }
+
+        protected virtual void LateUpdate()
+        {
+            if (!Ready) return;
+            ApplyFacing(Time.deltaTime);
+            SyncAppearance();
+        }
+
+        /// <summary>1 面向右、-1 面向左。</summary>
+        protected abstract float FacingSign { get; }
+
+        private void ApplyFacing(float dt)
+        {
+            float target = FacingSign >= 0f ? 1f : -1f;
+            facingBlend = flipDuration > 0f ? Mathf.MoveTowards(facingBlend, target, dt * 2f / flipDuration) : target;
+            // 不讓寬度變成 0，骨骼矩陣才不會失效
+            float x = Mathf.Abs(facingBlend) < 0.1f ? 0.1f * target : facingBlend;
+            // 角色物件本身可能已經用負的 scale.x 翻面，先抵銷
+            float parent = transform.lossyScale.x < 0f ? -1f : 1f;
+            Pivot.localScale = new Vector3(visualScale * x * parent, visualScale, 1f);
+        }
+
+        /// <summary>播放一次性動作。commit 秒（動作時間）之後，有移動等需求就可以打斷；否則播到結束。</summary>
+        protected void PlayAction(string clip, float commit = float.PositiveInfinity, float speed = 1f, float startTime = 0f, float fade = 0.05f)
+        {
+            if (!Rig.Has(clip)) return;
+            Rig.Play(clip, speed, fade, startTime, true);
+            actionClip = clip;
+            actionCommit = commit;
+        }
+
+        /// <summary>一次性動作是否還要繼續播。</summary>
+        protected bool ActionHolds(bool wantsInterrupt)
+        {
+            if (actionClip == null) return false;
+            if (Rig.Current == actionClip && !Rig.Finished && !(wantsInterrupt && Rig.Time >= actionCommit)) return true;
+            actionClip = null;
+            return false;
+        }
+
+        protected bool IsPlayingAction(string clip) => actionClip == clip && Rig.Current == clip;
+
+        /// <summary>每格讀取遊戲狀態，決定要播的動作。</summary>
+        protected abstract void Drive(float dt);
+
+        protected virtual bool IsVisible => sourceRenderer == null || sourceRenderer.enabled;
+
+        protected virtual Color CurrentColor => sourceRenderer != null ? sourceRenderer.color : Color.white;
+
+        protected Transform Bone(string boneName) =>
+            !string.IsNullOrEmpty(boneName) && bones.TryGetValue(boneName, out Transform t) ? t : null;
+
+        /// <summary>骨骼目前的方向，以角色面向為準（面向左時鏡像），單位度。</summary>
+        protected float AngleInPivot(Transform bone)
+        {
+            // 用 Vector 版本才會算進鏡像縮放
+            Vector3 dir = Pivot.InverseTransformVector(bone.TransformVector(Vector3.right));
+            return Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>移動動作的播放速度：讓腳步跟實際速度對得上。</summary>
+        protected float FootSpeed(string clip, float actualSpeed)
+        {
+            float authored = Rig.ClipSpeed(clip) * visualScale;
+            return authored > 0.01f ? Mathf.Clamp(Mathf.Abs(actualSpeed) / authored, 0.4f, 1.8f) : 1f;
+        }
+
+        private void SyncAppearance()
+        {
+            Color color = CurrentColor;
+            if (color != lastColor)
+            {
+                lastColor = color;
+                foreach (SpriteRenderer sr in parts)
+                {
+                    if (sr != null) sr.color = color;
+                }
+            }
+
+            bool visible = IsVisible;
+            if (visible != lastVisible)
+            {
+                lastVisible = visible;
+                foreach (SpriteRenderer sr in parts)
+                {
+                    if (sr != null) sr.forceRenderingOff = !visible;
+                }
+            }
+        }
+    }
+}

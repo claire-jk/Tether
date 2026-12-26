@@ -61,6 +61,7 @@ namespace Tether.Boss
 
             boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
+            Cue("bolt", 0f, 0.3f / Mathf.Max(0.05f, settings.chargeDuration));
 
             Debug.Log($"<color=cyan>[Boss][OC_Bolt] 蓄力開始 ({settings.chargeDuration:F1}s)，判定 {settings.activeDuration:F1}s，後搖 {settings.recoveryDuration:F2}s，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}，傷害 {settings.boltDamage}</color>");
         }
@@ -74,6 +75,7 @@ namespace Tether.Boss
             {
                 currentPhase = BoltPhase.Active;
                 phaseTimer = 0f;
+                Cue("bolt", 0.3f);
                 Debug.Log($"<color=cyan>[Boss][OC_Bolt] 進入判定階段 ({settings.activeDuration:F1}s)，中心 {GetBoltBoxCenter()}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}</color>");
                 PerformBoltHitCheck();
             }
@@ -84,6 +86,7 @@ namespace Tether.Boss
                 {
                     currentPhase = BoltPhase.Recovery;
                     phaseTimer = 0f;
+                    Cue("bolt_recover");
                 }
             }
             else if (currentPhase == BoltPhase.Recovery && phaseTimer >= settings.recoveryDuration)

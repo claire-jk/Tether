@@ -31,6 +31,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("overcharge_start");
             skill.StartOverchargeSequence();
             wasRunning = true;
         }
@@ -91,6 +92,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartDuckGame();
             wasRunning = true;
         }
@@ -151,6 +153,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartDuck2();
             wasRunning = true;
         }
@@ -212,6 +215,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartBecomeMaterial();
             wasRunning = true;
         }
@@ -272,6 +276,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartWholesaleSettlement();
             wasRunning = true;
         }
@@ -332,6 +337,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartFullPowerWorkshop();
             wasRunning = true;
         }
@@ -392,6 +398,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Cue("operate");
             skill.StartCorpseDisposal();
             wasRunning = true;
         }

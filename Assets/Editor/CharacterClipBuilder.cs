@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Tether.Visual;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,7 +10,7 @@ using UnityEngine;
 /// 把 .anims.json（anim.py 產生）轉成 AnimationClip，存到角色資料夾的 Animations/。
 /// 用法：先套用角色綁骨，再選取 .psb（或 .anims.json），執行 Tether > 角色動畫 > 產生選取角色的動畫。
 /// 會覆蓋同名 AnimationClip 的曲線，但保留檔案本身（Animator 的引用不會斷）與動畫事件。
-/// Animator 元件要放在 PSB 產生的角色根物件上，曲線路徑才對得到骨骼。
+/// 同時產生 <角色>_RigSet.asset（Prefab、動作、腳底與槍口位置），遊戲中的角色外觀元件只需要引用它。
 /// </summary>
 public static class CharacterClipBuilder
 {
@@ -20,6 +21,12 @@ public static class CharacterClipBuilder
         public int version;
         public string name;
         public float frameRate;
+        public float pixelsPerUnit;
+        public string rootBone;
+        public float rootHeight;         // 像素：靜止時根骨骼離腳底的高度
+        public string[] hidden;          // 平常不顯示的圖層
+        public string muzzleBone;
+        public float muzzleX, muzzleY;   // 像素：槍口在該骨骼座標內的位置
         public Clip[] clips;
     }
 
@@ -29,6 +36,7 @@ public static class CharacterClipBuilder
         public string name;
         public float seconds;
         public bool loop;
+        public float speed;      // 走跑對齊地面的速度（unit/s）
         public bool additive;    // 疊加動作（後座力）：以第一格為基準
         public Layer[] layers;   // 平常隱藏的圖層何時顯示（閉眼）
         public Track[] tracks;
@@ -84,6 +92,12 @@ public static class CharacterClipBuilder
         .Where(p => p.EndsWith(".psb", StringComparison.OrdinalIgnoreCase) && File.Exists(p) && File.Exists(Path.ChangeExtension(p, null) + AnimExt))
         .Distinct().ToList();
 
+    public static string RigSetPath(string psbPath)
+    {
+        string name = Path.GetFileNameWithoutExtension(psbPath);
+        return $"{Path.GetDirectoryName(psbPath).Replace('\\', '/')}/Animations/{name}_RigSet.asset";
+    }
+
     public static void Build(string psbPath)
     {
         var file = JsonUtility.FromJson<AnimFile>(File.ReadAllText(Path.ChangeExtension(psbPath, null) + AnimExt));
@@ -108,6 +122,7 @@ public static class CharacterClipBuilder
         if (!AssetDatabase.IsValidFolder(folder + "/Animations"))
             AssetDatabase.CreateFolder(folder, "Animations");
 
+        var entries = new List<CharacterRigSet.Entry>();
         foreach (Clip src in file.clips)
         {
             string path = $"{folder}/Animations/{file.name}_{src.name}.anim";
@@ -160,7 +175,26 @@ public static class CharacterClipBuilder
                 EditorUtility.SetDirty(clip);
             if (src.additive)
                 AnimationUtility.SetAdditiveReferencePose(clip, clip, 0f);
+            entries.Add(new CharacterRigSet.Entry { name = src.name, clip = clip, speed = src.speed });
         }
+
+        string setPath = RigSetPath(psbPath);
+        var set = AssetDatabase.LoadAssetAtPath<CharacterRigSet>(setPath);
+        bool newSet = set == null;
+        if (newSet)
+            set = ScriptableObject.CreateInstance<CharacterRigSet>();
+        float ppu = importer.spritePixelsPerUnit;
+        set.prefab = prefab;
+        set.rootBone = file.rootBone;
+        set.rootHeight = file.rootHeight / ppu;
+        set.muzzleBone = file.muzzleBone;
+        set.muzzleOffset = new Vector2(file.muzzleX, file.muzzleY) / ppu;
+        set.hiddenLayers = file.hidden ?? Array.Empty<string>();
+        set.clips = entries.ToArray();
+        if (newSet)
+            AssetDatabase.CreateAsset(set, setPath);
+        else
+            EditorUtility.SetDirty(set);
 
         AssetDatabase.SaveAssets();
         Debug.Log($"[角色動畫] {file.name} 完成：{string.Join("、", file.clips.Select(c => c.name))}");

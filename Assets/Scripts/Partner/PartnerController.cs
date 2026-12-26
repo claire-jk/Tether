@@ -60,6 +60,10 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float maxUnreachableTime = 3f;      // 無法到達 3s 暫時排除
     [SerializeField] private float unreachableExcludeDuration = 3f;// 排除保底時長（若重新可到達會立即恢復）
     [SerializeField] private float deployAttackStartDelay = 0.5f; // 展開後攻擊延遲 0.5s
+    [Tooltip("普攻從起手到砸中的秒數（對齊諾拉的 attack 動作）；普攻間隔短於 1 秒時會等比縮短")]
+    [SerializeField] private float attackImpactDelay = 0.4f;
+    [Tooltip("砸中後多久可以移動或接下一個動作")]
+    [SerializeField] private float attackCommitAfterImpact = 0.21f;
 
     [Header("過載與不可被指定設定 (23 規格)")]
     [SerializeField] private bool isOvercharged = false;
@@ -191,6 +195,12 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsPursuitDashing => isPursuitDashing;
     public bool IsOvercharged => isOvercharged;
     public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
+
+    /// <summary>普攻起手（參數為動作播放速度）／砸中／格擋反擊，供角色外觀使用。</summary>
+    public event Action<float> OnAttackStarted;
+    public event Action OnAttackImpact;
+    public event Action OnParryCounter;
+    public Vector2 Velocity => rb != null ? rb.linearVelocity : Vector2.zero;
 
     public bool IsAttackMode => !IsRecalledOrRecalling &&
         (isAttacking || isPursuitDashing || currentState == PartnerAIState.AttackTarget || currentState == PartnerAIState.ChaseTarget);
@@ -1143,6 +1153,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         );
 
         CombatHitUtility.SendHit(target.gameObject, counterHit);
+        OnParryCounter?.Invoke();
     }
 
     #endregion
@@ -1725,10 +1736,43 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (currentTarget == null) return;
 
         Vector3 attackDir = (currentTarget.position - transform.position).normalized;
-        StartPunchAnimation(attackDir * 0.6f, 0.15f);
 
+        // 有綁骨外觀時由動作表現，砸中那一刻才扣血；沒有外觀時維持原本的位移表現
+        if (OnAttackStarted != null)
+        {
+            if (punchCoroutine != null) StopCoroutine(punchCoroutine);
+            punchCoroutine = StartCoroutine(HeavyAttackRoutine(currentTarget, attackDir));
+            return;
+        }
+
+        StartPunchAnimation(attackDir * 0.6f, 0.15f);
+        ApplyDirectAttackDamage(currentTarget, attackDir);
+    }
+
+    private IEnumerator HeavyAttackRoutine(Transform target, Vector3 attackDir)
+    {
+        isAttacking = true;
+        if (rb != null) rb.linearVelocity = Vector2.zero;
+
+        float speed = attackInterval > 0.01f ? Mathf.Max(1f, 1f / attackInterval) : 1f;
+        OnAttackStarted?.Invoke(speed);
+        yield return new WaitForSeconds(attackImpactDelay / speed);
+
+        if (!IsRecalledOrRecalling)
+        {
+            if (IsValidPursuitTargetTransform(target)) ApplyDirectAttackDamage(target, attackDir);
+            OnAttackImpact?.Invoke();
+            yield return new WaitForSeconds(attackCommitAfterImpact / speed);
+        }
+
+        isAttacking = false;
+        punchCoroutine = null;
+    }
+
+    private void ApplyDirectAttackDamage(Transform target, Vector3 attackDir)
+    {
         float rawDamage = RollNoraAttackDamage();
-        float finalDamage = ApplyMarkBonusToDamage(currentTarget.gameObject, rawDamage);
+        float finalDamage = ApplyMarkBonusToDamage(target.gameObject, rawDamage);
         float finalPoise = CalculatePoiseFromDamage(finalDamage);
         CombatHitInfo hitInfo = new CombatHitInfo(
             damage: finalDamage,
@@ -1740,7 +1784,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             canBeParried: false
         );
 
-        string detail = $"Target={currentTarget.name},Damage={finalDamage:F1},Poise={finalPoise:F2},Interval={attackInterval:F2}s";
+        string detail = $"Target={target.name},Damage={finalDamage:F1},Poise={finalPoise:F2},Interval={attackInterval:F2}s";
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "04_Partner",
             "BasicAttack",
@@ -1748,7 +1792,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         );
         Debug.Log($"<color=cyan>[04_Partner][BasicAttack] {detail}</color>");
 
-        CombatHitUtility.SendHit(currentTarget.gameObject, hitInfo);
+        CombatHitUtility.SendHit(target.gameObject, hitInfo);
     }
 
     public void TriggerCoopAttack(GameObject hitTarget, PursuitTriggerSource source)

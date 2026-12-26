@@ -1,0 +1,130 @@
+using Tether.Boss;
+using UnityEngine;
+
+namespace Tether.Visual
+{
+    /// <summary>
+    /// 老卡爾的外觀。招式動作由各 BossState 的 Cue 指定；沒有 Cue 的狀態（待機、逼近）依移動與高度判斷。
+    /// </summary>
+    public class BossRigVisual : RigVisual
+    {
+        [Header("老卡爾")]
+        [SerializeField] private BossController boss;
+        [SerializeField] private BossBerserkTimeline berserkTimeline;
+        [SerializeField] private MX_Overcharge overcharge;
+        [Tooltip("狂暴時間軸中，物件中心比地面基準高這麼多就算在半空")]
+        [SerializeField] private float airborneHeight = 1f;
+
+        // enter 動作裡腳碰到地面的時間；落地那一刻從這裡播
+        private const float EnterTouchdown = 0.12f;
+
+        private BossState lastState;
+        private int lastSerial;
+        private Vector3 lastPosition;
+        private float smoothSpeed;
+        private bool wasAirborne;
+        private bool wasKneeling;
+
+        protected override float FacingSign => boss.GetFacingSignX();
+
+        protected override void Awake()
+        {
+            if (boss == null) boss = GetComponent<BossController>();
+            if (sourceRenderer == null && boss != null) sourceRenderer = boss.SpriteRenderer;
+            if (berserkTimeline == null) berserkTimeline = FindAnyObjectByType<BossBerserkTimeline>();
+            if (overcharge == null) overcharge = FindAnyObjectByType<MX_Overcharge>();
+            base.Awake();
+            if (!Ready) return;
+
+            boss.HookMuzzle = Muzzle;
+            lastPosition = transform.position;
+            if (overcharge != null) overcharge.OnShockwaveTriggered += HandleShockwave;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (overcharge != null) overcharge.OnShockwaveTriggered -= HandleShockwave;
+            base.OnDestroy();
+        }
+
+        private void HandleShockwave() => PlayAction("overcharge_blast", 0.6f);
+
+        protected override void Drive(float dt)
+        {
+            float speed = (transform.position.x - lastPosition.x) / dt;
+            lastPosition = transform.position;
+            smoothSpeed = Mathf.Lerp(smoothSpeed, speed, 1f - Mathf.Exp(-dt * 15f));
+
+            if (!boss.IsAlive)
+            {
+                // 擊敗動作尚未製作，先跪地不起
+                if (Rig.Current != "kneel_start" && Rig.Current != "kneel_loop") Rig.Play("kneel_start");
+                else if (Rig.Finished) Rig.Play("kneel_loop");
+                return;
+            }
+
+            if (boss.IsStunned)
+            {
+                Rig.Play("overcharge_stun");
+                return;
+            }
+
+            BossState state = boss.StateMachine != null ? boss.StateMachine.CurrentState : null;
+            bool kneeling = state is BossBreakdownState;
+            if (wasKneeling && !kneeling) PlayAction("kneel_rise", 0.5f);
+            wasKneeling = kneeling;
+
+            if (state != null && state.CueClip != null)
+            {
+                wasAirborne = false;
+                DriveCue(state);
+                return;
+            }
+
+            lastState = state;
+            lastSerial = state != null ? state.CueSerial : 0;
+            DriveLocomotion();
+        }
+
+        private void DriveCue(BossState state)
+        {
+            if (state != lastState || state.CueSerial != lastSerial)
+            {
+                lastState = state;
+                lastSerial = state.CueSerial;
+                // 同一個動作只差一點點時間就不重播，只校正速度，避免跳格
+                bool resync = Rig.Current != state.CueClip || Mathf.Abs(Rig.Time - state.CueTime) > 0.05f;
+                if (resync) Rig.Play(state.CueClip, state.CueSpeed, 0.06f, state.CueTime, true);
+                else Rig.SetSpeed(state.CueSpeed);
+                return;
+            }
+
+            if (!Rig.Finished) return;
+            switch (Rig.Current)
+            {
+                case "kneel_start": Rig.Play("kneel_loop"); break;
+                case "hook_fire": Rig.Play("hook_hold"); break;
+                case "overcharge_start": Rig.Play("overcharge_loop"); break;
+            }
+        }
+
+        private void DriveLocomotion()
+        {
+            float ground = berserkTimeline != null ? berserkTimeline.GroundReferenceY : float.NegativeInfinity;
+            bool airborne = boss.IsHalfAir || (berserkTimeline != null && berserkTimeline.IsBerserkActive && transform.position.y > ground + airborneHeight);
+            if (wasAirborne && !airborne) PlayAction("enter", 0.6f, 1f, EnterTouchdown);
+            wasAirborne = airborne;
+
+            if (airborne)
+            {
+                Rig.Play("midair_idle", 1f, 0.2f);
+                return;
+            }
+
+            bool moving = Mathf.Abs(smoothSpeed) > 0.3f;
+            if (ActionHolds(moving)) return;
+            if (moving) Rig.Play("walk", FootSpeed("walk", smoothSpeed), 0.15f);
+            else Rig.Play("idle", 1f, 0.15f);
+        }
+    }
+}

@@ -57,6 +57,13 @@ namespace Tether.Boss
             boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
 
+            // 轉身攻擊：進招就轉過去；判定仍用進招前的方向計算，範圍維持在原本的身後
+            if (boss.SpriteRenderer != null)
+            {
+                boss.SpriteRenderer.flipX = facingDirX < 0f;
+            }
+            Cue("backhand", 0f, 0.3f / Mathf.Max(0.05f, settings.warningDuration));
+
             Debug.Log($"<color=orange>[Boss][OC_Backhand] 預警開始 ({settings.warningDuration:F1}s)，判定 {settings.activeDuration:F1}s（範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}），後搖 {settings.recoveryDuration:F1}s，傷害 {settings.backhandDamage}</color>");
         }
 
@@ -69,6 +76,7 @@ namespace Tether.Boss
             {
                 currentPhase = BackhandPhase.Active;
                 phaseTimer = 0f;
+                Cue("backhand", 0.3f);
                 Debug.Log($"<color=orange>[Boss][OC_Backhand] 進入判定階段 ({settings.activeDuration:F1}s)，中心 {GetBackHitBoxCenter()}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}</color>");
                 PerformBackhandHitCheck();
             }

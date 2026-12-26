@@ -2,6 +2,7 @@
  "name": "Penelope",
  "ground": 1858,
  "soles": {"foot_R": {"heel": [-93, -118], "ball": [75, -118], "toe": [117, -118]}, "foot_L": {"heel": [-72, -118], "ball": [110, -118], "toe": [161, -118]}},
+ "muzzle": ["hand_R", 1305, 1335],
  "titles": {
   "idle":          "待機",
   "run":           "跑步",

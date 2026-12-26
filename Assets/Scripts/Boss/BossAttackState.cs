@@ -53,6 +53,7 @@ namespace Tether.Boss
             phaseTimer = 0f;
             damagedTargets.Clear();
             facingDirX = ResolveFacingDirectionX();
+            Cue("swing", 0f, 0.6f / Mathf.Max(0.05f, settings.telegraphDuration));
 
             Debug.Log($"<color=orange>[Boss][OC_Swing] 預警開始 ({settings.telegraphDuration:F1}s)，朝向 {(facingDirX >= 0f ? "右" : "左")}，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y}，傷害 {settings.swingDamage}</color>");
         }
@@ -69,6 +70,7 @@ namespace Tether.Boss
                     {
                         currentPhase = SwingPhase.ActiveHit;
                         phaseTimer = 0f;
+                        Cue("swing", 0.6f);
                         Debug.Log($"<color=red>[Boss][OC_Swing] 進入傷害判定 ({settings.activeDuration:F1}s)，範圍 {settings.hitBoxSize.x}x{settings.hitBoxSize.y} 造成 {settings.swingDamage} 傷害</color>");
                         PerformSwingHitCheck();
                     }

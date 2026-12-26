@@ -213,6 +213,8 @@ namespace Tether.Boss
         public Transform PlayerTransform => playerTransform;
         public Transform PartnerTransform => partnerTransform;
         public SpriteRenderer SpriteRenderer => spriteRenderer;
+        /// <summary>死亡之勾的槍口，由角色外觀設定；沒有外觀時為 null。</summary>
+        public Transform HookMuzzle { get; set; }
 
         public void NotifyPlayerEnteredArena()
         {

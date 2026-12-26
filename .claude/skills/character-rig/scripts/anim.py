@@ -305,7 +305,7 @@ def bake(rig, name, clip, spring=None, moved=()):
             tr["x"] = [[t, *(c_ * u + s_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
             tr["y"] = [[t, *(-s_ * u + c_ * v for u, v in zip(x, y))] for t, (x, y) in zip(ts, q)]
     layers = [dict(layer=q, keys=[dict(t=round(t * dur, 4), v=v) for t, v in k]) for q, k in clip.get("show", {}).items()]
-    return dict(name=name, seconds=dur, loop=loop, additive=clip.get("additive", False), layers=layers, tracks=[
+    return dict(name=name, seconds=dur, loop=loop, speed=abs(clip.get("speed", 0)), additive=clip.get("additive", False), layers=layers, tracks=[
         dict(bone=b, **{c: [dict(zip("tvs", (round(q, 4) for q in k))) for k in tr[c]] for c in CH if c in tr}) for b, tr in tracks.items()])
 
 
@@ -405,6 +405,19 @@ def render(name, rig, clips, out, height, fps0, spec):
             print(f"✔ {base}.gif / .mp4 / _poses.png")
 
 
+def rig_info(rig, spec):
+    """給遊戲端掛角色用：根骨骼離地高度、槍口位置（該骨骼的座標，像素）、平常隱藏的圖層。"""
+    b = rig["bones"]
+    o = dict(pixelsPerUnit=rig["pixelsPerUnit"], rootBone=b[0]["name"], rootHeight=round(b[0]["y"] - (rig["canvasH"] - spec["ground"]), 1),
+             hidden=sorted({q for c in spec["clips"].values() for q in c.get("show", {})}), muzzleBone="", muzzleX=0, muzzleY=0)
+    if "muzzle" in spec:
+        bone, x, y = spec["muzzle"]
+        i = [q["name"] for q in b].index(bone)
+        p = np.linalg.inv(preview.fk(b, {})[i]) @ [x, rig["canvasH"] - y, 1]
+        o.update(muzzleBone=bone, muzzleX=round(p[0], 1), muzzleY=round(p[1], 1))
+    return o
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("name"); ap.add_argument("--clip", nargs="*"); ap.add_argument("--preview")
@@ -415,7 +428,7 @@ def main():
     spec = json.load(open(f"{ROOT}/ArtSource/Characters/{a.name}/{a.name}.animspec.json"))
     clips = bake_all(rig, spec)
     with open(base + ".anims.json", "w") as f:
-        f.write('{"version":1,"name":%s,"frameRate":%d,"clips":[\n' % (json.dumps(a.name), FPS))
+        f.write('{"version":1,"name":%s,"frameRate":%d,%s,"clips":[\n' % (json.dumps(a.name), FPS, json.dumps(rig_info(rig, spec), ensure_ascii=False)[1:-1]))
         f.write(",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in clips) + "\n]}\n")
     print(f"✔ {base}.anims.json（{len(clips)} 個動作）")
     if a.preview:

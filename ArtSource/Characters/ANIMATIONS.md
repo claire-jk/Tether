@@ -100,19 +100,29 @@
 - ☑ `roar` 轉場怒吼　2.5 秒
 
 ## Unity 使用
-1. 選取 PSB → Tether > 角色綁骨 > 套用選取的角色 → Tether > 角色動畫 > 產生選取角色的動畫。
-2. Animator 放在 PSB 產生的角色根物件上。
-3. 佩妮洛普建議三個圖層：全身（Override）→ 瞄準與 formation_draw（Override）→ shoot_（Additive）。
-4. aim_ 的角度是相對胸口。跑步等動作胸口會前傾，程式要把前傾角加回瞄準角度，槍口才會對準滑鼠。朝正上方（aim_up90）時，手臂比頭短，槍會擋到一部分臉。
-5. Boss 的「閉眼」和「勾爪」圖層請先在場景角色上關掉 SpriteRenderer；每個動作都有控制它們的曲線，只在需要時打開。
+1. 開啟要用的場景 → Tether > 角色動畫 > 一鍵全部：綁骨 → 動畫 → 接到目前場景。
+2. 看 Console 沒有紅字後按播放測試；沒問題再存檔場景。
+3. 之後只改了動畫：選取 PSB → 產生選取角色的動畫即可，場景不用重接。
 
-## 接進遊戲前要處理（程式）
-- 死亡之勾外觀在 `feature/mechanic-icon` 分支（HookRopeVisual），繩子目前從 Boss 中心往外 0.6 unit 開始；要改成從槍口（gun 骨骼）開始。飛行勾爪是槍上勾爪的約 1.6 倍大，建議發射後 0.08 秒內由 0.6 倍放大到 1 倍。
-- 轉身攻擊：BossBackhandState 進入時先翻面（建議 0.1 秒內以 scale.x 過渡），攻擊範圍維持在原本的身後，也就是翻面後的前方。
-- 諾拉普攻目前一出手就扣血、並用 0.15 秒的位移當動畫。要改成動畫 0.40 秒砸中時才扣血（Animation Event），並移除 AttackPunchAnimation 的位移。
-- 諾拉攻擊命中時建議加命中停頓約 0.08 秒與鏡頭震動（CameraShakeAndTilt）。
-- 防禦模式（Recalled）目前由 PlayerController 直接移動佩妮洛普物件、切換圖片。要改成顯示諾拉的綁骨角色與她的 Animator，隱藏佩妮洛普的；普通模式再換回來。
-- Boss 以 `SpriteRenderer.flipX` 轉向，對多圖層綁骨角色無效，且假設原圖朝左；實際圖朝右，要改用根物件的 scale.x。
-- 佩妮洛普的無敵閃爍與變色只作用在單一 SpriteRenderer。
-- `PartnerController.SetPartnerActive` 會打開所有子 SpriteRenderer；若 Boss 也用類似寫法，「閉眼」會被誤開。
-- 角色身高：Boss 規格書暫定 1.5 unit，綁骨約 2.16 unit。
+## 程式架構
+- `Assets/Scripts/Visual/`：角色外觀層，只讀遊戲狀態、不影響操作與判定。用 Playables 直接播 AnimationClip，不需要 Animator Controller。
+  - `PlayerRigVisual` 佩妮洛普（普通模式）、`PartnerRigVisual` 諾拉（普通模式的夥伴＋防禦模式的操控角色）、`BossRigVisual` 老卡爾。
+  - `CharacterRigSet`：由工具產生的 `<角色>_RigSet.asset`，存 Prefab、動作、腳底與槍口位置。
+- 原本的 SpriteRenderer 保留（只是不畫出來），翻面、變色、閃爍照舊寫它，外觀層同步到全部圖層。沒有接上外觀時，遊戲維持原本的測試圖與行為。
+- Boss 招式用 `BossState.Cue("動作名稱", 起始秒數, 速度)` 指定動作；新增招式時在換階段的地方呼叫它。
+- 角色大小：外觀元件的 `Visual Scale`，不影響碰撞框。
+
+## 接上外觀後改變的遊戲行為
+- 諾拉普攻：砸中（0.4 秒）才扣血，攻擊間隔不變；揮到一半被收回時，那一下不會命中。
+- 諾拉跟隨高度由 1 改成 0，站在地上。
+- 子彈從畫面上的槍口射出（`Muzzle Follows Gun` 可關）。
+- 死亡之勾的繩子從槍口拉出；判定不變。
+
+以下不論有沒有接外觀都會生效：
+- 轉身攻擊（回手掏）進招就翻面；判定範圍不變。
+
+## 已知限制
+- 跑步或滑步時瞄準超過約 60 度的高處，槍身會比滑鼠方向低約 10～30 度（子彈方向正確）。需要補一個手臂更高的瞄準動作才能解決。
+- 死亡、擊敗動作尚未製作：佩妮洛普與諾拉停在受擊姿勢，老卡爾跪地。
+- 場景的 `BossBerserkTimeline.groundReferenceY` 是 0，但老卡爾站在地面時中心約在 0.5；狂暴時間軸把老卡爾放回地面時可能陷進地板，需在 Unity 確認。
+- 角色身高約 2.1～2.3 unit，碰撞框仍是 1×1。Boss 規格書暫定 1.5 unit。
