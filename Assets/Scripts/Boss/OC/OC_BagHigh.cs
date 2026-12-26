@@ -4,8 +4,12 @@ using UnityEngine;
 
 namespace Tether.Boss
 {
-    public class OC_BagHigh : MonoBehaviour, IDamageable, IExplodable
+    public class OC_BagHigh : MonoBehaviour, IDamageable, IExplodable, IDestructible
     {
+        // B1.10：高空屍袋只能被普攻彈、炸藥彈破壞
+        private const DestructionSourceFlags AllowedBreakSources =
+            DestructionSourceFlags.NormalBullet | DestructionSourceFlags.ExplosiveBullet;
+
         [Header("場地寬度統一設定（B1.1 寬 17.8）")]
         [SerializeField] private BossController bossController;
         [SerializeField] private bool useArenaWidth = true;
@@ -41,14 +45,46 @@ namespace Tether.Boss
         private float lifeTimer = 0f;
         private Coroutine preExplosionCoroutine;
         private Coroutine dropCoroutine;
+        private bool externallyControlled = false;
+        private bool brokenReported = false;
 
         public bool IsAlive => !isExploded;
         public bool IsDescending => isDescending;
         public float LaneWidth => Mathf.Max(0.5f, GetEffectiveArenaWidth() / 3f);
 
+        /// <summary>被破壞時發出（外部控制模式下由擁有者負責閃爍與直條爆炸）。</summary>
+        public event System.Action<OC_BagHigh> Broken;
+
         public void SetDisableSelfFuse(bool disabled)
         {
             disableSelfFuse = disabled;
+        }
+
+        /// <summary>
+        /// 交由混合機制（MX_Duck／MX_Duck2）控制：關閉自身引信，被打破時只發出 Broken，
+        /// 不自行閃爍與爆炸，避免與共用引信重複結算。
+        /// </summary>
+        public void SetExternalControl(bool external)
+        {
+            externallyControlled = external;
+            if (external) disableSelfFuse = true;
+        }
+
+        public bool TryBreak(DestructionSourceFlags source, GameObject instigator = null, Vector2 hitPoint = default)
+        {
+            if (isExploded || isDetonating || brokenReported) return false;
+            if (isDescending) return false;
+            if ((AllowedBreakSources & source) == 0) return false;
+
+            Debug.Log($"<color=cyan>[OC_BagHigh] 高空屍袋被來源（{source}）打破</color>");
+
+            brokenReported = true;
+            Broken?.Invoke(this);
+            if (!externallyControlled)
+            {
+                preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate());
+            }
+            return true;
         }
 
         public void ConfigureArenaBounds(float width, float height, float centerY)
@@ -320,9 +356,12 @@ namespace Tether.Boss
                                 attackIdUpper.Contains("BULLET") ||
                                 attackIdUpper.Contains("SHOT");
 
-            if (isProjectile)
+            if (isProjectile || hitInfo.SourceType == DamageSourceType.PlayerBullet)
             {
-                Debug.Log("<color=yellow>[OC_BagHigh] 高空屍袋僅阻擋子彈</color>");
+                DestructionSourceFlags source = attackIdUpper.Contains("EXPLOSIVE")
+                    ? DestructionSourceFlags.ExplosiveBullet
+                    : DestructionSourceFlags.NormalBullet;
+                TryBreak(source, hitInfo.Attacker, hitInfo.HitPosition);
                 return;
             }
 

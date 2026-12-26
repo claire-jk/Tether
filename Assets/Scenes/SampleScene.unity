@@ -1425,6 +1425,8 @@ MonoBehaviour:
   spriteRenderer: {fileID: 235213629}
   inventoryData: {fileID: 11400000, guid: 1cf7d14d3c428e24c950040cb0fe51ab, type: 2}
   berserkTimeline: {fileID: 235213635}
+  hookHeadSprite: {fileID: 21300000, guid: dc3eef7ad9994584984d6f86e0d8e6b6, type: 3}
+  hookRopeSprite: {fileID: 21300000, guid: dcde6a61149943f2bffd5bd2f5a808c0, type: 3}
   requirePlayerEnterArena: 1
   arenaTriggerZone: {fileID: 0}
   useArenaBoundsFallback: 0
@@ -1588,6 +1590,7 @@ MonoBehaviour:
   leftWallTransform: {fileID: 0}
   rightWallTransform: {fileID: 0}
   defaultArenaHalfWidth: 8.9
+  bossWallInset: 1.2
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -2617,6 +2620,64 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2086360766}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &477748337
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 477748339}
+  - component: {fileID: 477748338}
+  m_Layer: 0
+  m_Name: ArenaBoundsForRestart
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &477748338
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 477748337}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e466acf59f729464d9834b1a15eaf3f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Core.ArenaBounds
+  width: 17.8
+  height: 10
+  centerX: 0
+  wallBottomY: -6
+  wallThickness: 1
+  wallVisualWidth: 4
+  wallColor: {r: 0.18, g: 0.16, b: 0.2, a: 1}
+  wallEdgeColor: {r: 0.55, g: 0.5, b: 0.45, a: 1}
+  wallEdgeWidth: 0.12
+  wallSortingOrder: 5
+  clampBoss: 1
+  clampPlayer: 1
+  clampPartner: 1
+  fallbackHalfExtent: 0.5
+--- !u!4 &477748339
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 477748337}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.43699, y: 14.83159, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &513827812
 GameObject:
   m_ObjectHideFlags: 0
@@ -2930,6 +2991,7 @@ MonoBehaviour:
   enableVerticalPan: 1
   verticalMoveSpeed: 6
   maxVerticalOffset: 3.5
+  maxDownwardOffset: 0
   returnToCenterWhenReleased: 1
   returnSpeed: 8
 --- !u!1 &521197813
@@ -3849,6 +3911,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CameraVerticalLook
   maxVerticalOffset: 2.5
+  maxDownwardOffset: 0
   lookMoveSpeed: 6
   returnSpeed: 8
   holdDelay: 0
@@ -5057,7 +5120,7 @@ Transform:
   m_GameObject: {fileID: 968430589}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -5.3, y: 5.02, z: 0}
+  m_LocalPosition: {x: -5.3, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5713,7 +5776,7 @@ Transform:
   m_GameObject: {fileID: 1175748489}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 5.3, y: 5.97, z: 0}
+  m_LocalPosition: {x: 5.3, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5928,6 +5991,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CombatInputBuffer
   preInputDuration: 0.15
   cooldownBufferDuration: 0.15
+  postSwitchBlockDuration: 0.15
+  isDefensiveAerialAttackUnlocked: 0
   isExternalPaused: 0
 --- !u!1 &1318795995
 GameObject:
@@ -8174,7 +8239,7 @@ Transform:
   m_GameObject: {fileID: 1837491446}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.78, z: 0}
+  m_LocalPosition: {x: 0, y: 4.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9378,53 +9443,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66c43eb6046c7dd45a5b7d7429e51b91, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Duck2
-  bossController: {fileID: 235213632}
-  useArenaWidth: 1
-  arenaWidth: 17.8
-  arenaCenterX: 0
-  sawEdgeInset: 0
-  alignSideMinionsToArena: 1
-  minionEdgeInset: 0.4
-  dropDuration: 1
-  sharedFuseDuration: 8
-  breakFlashDuration: 0.5
-  flashInterval: 0.08
-  simultaneousExplodeTime: 9
-  sawSweepTime: 9.5
-  laneCount: 3
-  bagPrefab: {fileID: 627293371017821010, guid: 574323e3c8e65f049857ee04d8f3e3b7, type: 3}
-  laneTopAnchors: []
-  laneGroundAnchors: []
-  laneExplosionWidth: 5.9
-  laneExplosionHeight: 20
-  laneExplosionDamage: 30
-  sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}
-  leftSawStartX: -8.9
-  rightSawStartX: 8.9
-  lowerSawY: 1.5
-  minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
-  leftMinionX: -8.5
-  rightMinionX: 8.5
-  minionSpawnY: 0
-  bossController: {fileID: 235213632}
-  deathHookTriggerTime: 3
-  hookPullSpeed: 15
-  hookStopDistance: 1.5
-  hookSlashDamage: 20
-  hookStunDuration: 0.8
---- !u!114 &2049437902
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2049437892}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2cc2161658d032d4f9e442abd9be1fb8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Duck
-  bossController: {fileID: 0}
   useArenaWidth: 1
   arenaWidth: 17.8
   arenaCenterX: 0
@@ -9442,8 +9460,56 @@ MonoBehaviour:
   laneTopAnchors: []
   laneGroundAnchors: []
   laneExplosionWidth: 5.9
-  laneExplosionHeight: 20
   laneExplosionDamage: 30
+  bagExplosionRadius: 7.6
+  highBagRestWorldY: 7
+  highBagDropStartOffset: 2.5
+  sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}
+  leftSawStartX: -8.9
+  rightSawStartX: 8.9
+  lowerSawY: 1.5
+  minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
+  leftMinionX: -8.5
+  rightMinionX: 8.5
+  minionSpawnY: 0
+  deathHookTriggerTime: 3
+  hookPullSpeed: 15
+  hookStopDistance: 1.5
+  hookSlashDamage: 20
+  hookStunDuration: 0.8
+--- !u!114 &2049437902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2049437892}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2cc2161658d032d4f9e442abd9be1fb8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.MX_Duck
+  useArenaWidth: 1
+  arenaWidth: 17.8
+  arenaCenterX: 0
+  sawEdgeInset: 0
+  alignSideMinionsToArena: 1
+  minionEdgeInset: 0.4
+  dropDuration: 1
+  sharedFuseDuration: 8
+  breakFlashDuration: 0.5
+  flashInterval: 0.08
+  simultaneousExplodeTime: 9
+  sawSweepTime: 9.5
+  laneCount: 3
+  bagPrefab: {fileID: 627293371017821010, guid: 4bb9a5f9db0b52548ad73ade107e9346, type: 3}
+  laneTopAnchors: []
+  laneGroundAnchors: []
+  laneExplosionWidth: 5.9
+  laneExplosionDamage: 30
+  bagExplosionRadius: 7.6
+  highBagRestWorldY: 7
+  highBagDropStartOffset: 2.5
   sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}
   leftSawStartX: -8.9
   rightSawStartX: 8.9
@@ -9720,3 +9786,4 @@ SceneRoots:
   - {fileID: 221599674}
   - {fileID: 779602055}
   - {fileID: 2086360766}
+  - {fileID: 477748339}

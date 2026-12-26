@@ -176,10 +176,11 @@ namespace Tether.Boss
                 if (!debrisLaunched && elapsed >= debrisLaunchTime)
                 {
                     debrisLaunched = true;
-                    if (debrisComp != null)
+                    // 刮板在 2.0s 生成時已開始自身 1 秒預警（含從天花板掉落），3.0s 預警結束即自動放出，
+                    // 不再重新 Initialize（否則預警會重算，延到 4.0s 才放出）
+                    if (debrisComp != null && !debrisComp.enabled)
                     {
                         debrisComp.enabled = true;
-                        debrisComp.Initialize(sweepDir, owner);
                     }
                     OnWorkshopStageTriggered?.Invoke("DebrisLaunch_3.0s");
                     Debug.Log("<color=red>[MX_Workshop] 3.0s 障礙物放出！</color>");
@@ -241,7 +242,6 @@ namespace Tether.Boss
             if (debris != null)
             {
                 debris.Initialize(dir, owner);
-                debris.enabled = false;
             }
             return debris;
         }

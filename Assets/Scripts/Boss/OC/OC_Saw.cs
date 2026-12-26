@@ -32,6 +32,19 @@ namespace Tether.Boss
         [SerializeField] private GameObject warningVisual;
         [SerializeField] private GameObject sawBladeVisual;
         [SerializeField] private float spinSpeed = 720f;
+        [Tooltip("鋸片圖在 scale 1 時的半徑（unit）。OC_Saw.png 為直徑 2 unit")]
+        [SerializeField] private float bladeSpriteRadius = 1f;
+        [Tooltip("上半場鋸片的顯示半徑（只影響外觀，判定仍為整個高度帶）。最低點固定在高度帶下緣 2.5；設為 7.5 時圓心在場地頂端、上半圓藏在場外")]
+        [SerializeField] private float upperBladeRadius = 3f;
+        [Tooltip("原圖鋸齒朝順時針＝往右移動的外觀；往左時水平翻轉")]
+        [SerializeField] private bool spriteFacesRight = true;
+        [Tooltip("預警期間閃紅光（B1.10 圓鋸預警）")]
+        [SerializeField] private Color warningFlashColor = new Color(1f, 0.25f, 0.25f, 1f);
+        [SerializeField] private float warningFlashInterval = 0.1f;
+
+        private SpriteRenderer bladeRenderer;
+        private Transform bladeMask;
+        private static Sprite maskSprite;
 
         private Vector2 moveDirection = Vector2.left;
         private GameObject ownerObject;
@@ -70,6 +83,63 @@ namespace Tether.Boss
             float clampedY = Mathf.Clamp(rawY, minY, maxY);
 
             transform.position = new Vector3(transform.position.x, clampedY, transform.position.z);
+            ApplyBladeVisual(minY, maxY);
+        }
+
+        /// <summary>
+        /// 上下半場共用同一張鋸片，往左移動時水平翻轉。
+        /// 下半場：圓心在地面、半徑＝高度帶高度（3），以遮罩只顯示地面以上的半圓。
+        /// 上半場：顯示半徑由 upperBladeRadius 決定（判定不變），最低點對齊高度帶下緣；
+        /// 遮罩只顯示高度帶內的部分，超出場地頂端的部分藏起來。
+        /// </summary>
+        private void ApplyBladeVisual(float minY, float maxY)
+        {
+            if (sawBladeVisual == null) return;
+            if (bladeRenderer == null)
+            {
+                bladeRenderer = sawBladeVisual.GetComponent<SpriteRenderer>();
+            }
+
+            bool isUpper = laneBand == SawLaneBand.UpperLane_2_5_to_10;
+            float bandHeight = Mathf.Max(0.1f, maxY - minY);
+            float radius = isUpper ? Mathf.Clamp(upperBladeRadius, 0.1f, bandHeight) : bandHeight;
+            float centerY = isUpper ? minY + radius : minY;
+            float scale = radius / Mathf.Max(0.01f, bladeSpriteRadius);
+
+            Transform blade = sawBladeVisual.transform;
+            blade.position = new Vector3(transform.position.x, centerY, blade.position.z);
+            blade.localScale = new Vector3(scale, scale, 1f);
+
+            if (bladeRenderer != null)
+            {
+                bool movingRight = moveDirection.x >= 0f;
+                bladeRenderer.flipX = movingRight != spriteFacesRight;
+                bladeRenderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+            }
+
+            // 遮罩：只露出場內那一半（不隨鋸片旋轉）
+            if (bladeMask == null)
+            {
+                GameObject maskObj = new GameObject("BladeMask");
+                maskObj.transform.SetParent(transform, false);
+                SpriteMask mask = maskObj.AddComponent<SpriteMask>();
+                mask.sprite = GetMaskSprite();
+                bladeMask = maskObj.transform;
+            }
+            float visibleCenterY = isUpper ? (minY + maxY) * 0.5f : minY + radius * 0.5f;
+            float visibleHeight = isUpper ? bandHeight : radius;
+            bladeMask.position = new Vector3(transform.position.x, visibleCenterY, transform.position.z);
+            bladeMask.localScale = new Vector3(radius * 2f + 0.2f, visibleHeight, 1f);
+        }
+
+        private static Sprite GetMaskSprite()
+        {
+            if (maskSprite == null)
+            {
+                Texture2D tex = Texture2D.whiteTexture;
+                maskSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
+            }
+            return maskSprite;
         }
 
         private void GetLaneRangeY(SawLaneBand band, out float minY, out float maxY)
@@ -100,7 +170,23 @@ namespace Tether.Boss
 
             GetLaneRangeY(laneBand, out float minY, out float maxY);
             Debug.Log($"<color=yellow>[OC_Saw] 圓鋸預警 {warningDuration:F1}s（高度帶：{laneBand} [{minY:F2}~{maxY:F2}]，Y={transform.position.y:F2}，速度={moveSpeed}，互碰={collideWithOtherSaw}）</color>");
-            yield return new WaitForSeconds(Mathf.Max(0f, warningDuration));
+            float warnTimer = 0f;
+            float flashTimer = 0f;
+            bool flashOn = true;
+            if (bladeRenderer != null) bladeRenderer.color = warningFlashColor;
+            while (warnTimer < warningDuration)
+            {
+                warnTimer += Time.deltaTime;
+                flashTimer += Time.deltaTime;
+                if (flashTimer >= Mathf.Max(0.02f, warningFlashInterval))
+                {
+                    flashTimer = 0f;
+                    flashOn = !flashOn;
+                    if (bladeRenderer != null) bladeRenderer.color = flashOn ? warningFlashColor : Color.white;
+                }
+                yield return null;
+            }
+            if (bladeRenderer != null) bladeRenderer.color = Color.white;
 
             if (warningVisual != null) warningVisual.SetActive(false);
             isActiveMoving = true;

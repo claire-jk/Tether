@@ -51,6 +51,8 @@ namespace Tether.Boss
         private Vector2 lockedAimDir = Vector2.right;
         private Vector2 slashHitPosition;
         private HookShot activeHook;
+        private HookRopeVisual hookVisual;
+        private HookAimLine aimLine;
         private Rigidbody2D hookedRb;
         private GameObject hookedTarget;
         private SwitchManager cachedSwitchManager;
@@ -146,6 +148,8 @@ namespace Tether.Boss
                 Destroy(activeHook.gameObject);
                 activeHook = null;
             }
+            ReleaseHookVisual();
+            ReleaseAimLine();
 
             StopPullVelocity();
             ReleaseHookControl();
@@ -180,6 +184,10 @@ namespace Tether.Boss
             float lockStartTime = Mathf.Max(0f, effectiveAimDuration - Mathf.Max(0f, lockRemainingDuration));
             bool directionLocked = false;
 
+            ReleaseAimLine();
+            aimLine = HookAimLine.Spawn(bossTransform != null ? bossTransform : transform, 0.6f, hookRange);
+            aimLine?.SetAim(aimDir, false);
+
             while (aimTimer < effectiveAimDuration)
             {
                 float dt = Time.deltaTime;
@@ -197,10 +205,12 @@ namespace Tether.Boss
                     aimDir = ResolveAimDirection();
                     lockedAimDir = aimDir;
                 }
+                aimLine?.SetAim(lockedAimDir, directionLocked);
 
                 yield return null;
             }
 
+            ReleaseAimLine();
             LaunchHookToward(lockedAimDir);
 
             float pullTimer = 0f;
@@ -234,6 +244,7 @@ namespace Tether.Boss
                 yield return null;
             }
 
+            ReleaseHookVisual();
             if (hookHitTarget && hookedTarget != null)
             {
                 ExecuteSlashAndStun();
@@ -323,6 +334,28 @@ namespace Tether.Boss
                 hitCallback: HandleHookHit,
                 missCallback: HandleHookMiss
             );
+
+            ReleaseHookVisual();
+            hookVisual = HookRopeVisual.Spawn(bossController, bossTransform != null ? bossTransform : transform, 0.6f);
+            hookVisual?.FollowHook(hook.transform, dir.normalized);
+        }
+
+        private void ReleaseAimLine()
+        {
+            if (aimLine != null)
+            {
+                aimLine.Release();
+            }
+            aimLine = null;
+        }
+
+        private void ReleaseHookVisual()
+        {
+            if (hookVisual != null)
+            {
+                hookVisual.Release();
+            }
+            hookVisual = null;
         }
 
         private void HandleHookHit(GameObject target, Vector2 hitPoint)
@@ -345,6 +378,7 @@ namespace Tether.Boss
             hookedTarget = target;
             hookedRb = target.GetComponent<Rigidbody2D>() ?? target.GetComponentInParent<Rigidbody2D>();
             hookHitTarget = true;
+            hookVisual?.AttachTo(target.transform);
 
             if (cachedSwitchManager == null)
             {
@@ -363,6 +397,7 @@ namespace Tether.Boss
         private void HandleHookMiss()
         {
             activeHook = null;
+            ReleaseHookVisual();
             cachedSwitchManager?.SetHarpoonLock(false);
             hookFinished = true;
 

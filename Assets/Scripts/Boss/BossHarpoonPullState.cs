@@ -37,6 +37,8 @@ namespace Tether.Boss
         private Vector2 slashHitPosition;
         private bool slashApplied;
         private HookShot activeHook;
+        private HookRopeVisual hookVisual;
+        private HookAimLine aimLine;
         private SwitchManager cachedSwitchManager;
 
         public bool IsFinished => phase == HarpoonPhase.Finished;
@@ -74,6 +76,10 @@ namespace Tether.Boss
             boss.SetFacingLocked(true);
             UpdateAimDirection(force: true);
 
+            ReleaseAimLine();
+            aimLine = HookAimLine.Spawn(boss.transform, 0.6f, hookRange);
+            aimLine?.SetAim(aimDirection, false);
+
             Debug.Log("<color=purple>[Boss][死亡之勾] 開始瞄準（0.8s，最後 0.2s 鎖定）</color>");
         }
 
@@ -92,6 +98,7 @@ namespace Tether.Boss
                     {
                         UpdateAimDirection(force: false);
                     }
+                    aimLine?.SetAim(aimDirection, isLockedWindow);
 
                     if (timer >= aimDuration)
                     {
@@ -116,6 +123,7 @@ namespace Tether.Boss
                     if (!slashApplied)
                     {
                         slashApplied = true;
+                        ReleaseHookVisual();
                         ExecuteSlashAndStun();
                     }
 
@@ -209,6 +217,8 @@ namespace Tether.Boss
                 Object.Destroy(activeHook.gameObject);
                 activeHook = null;
             }
+            ReleaseHookVisual();
+            ReleaseAimLine();
             boss.SetFacingLocked(false);
             phase = HarpoonPhase.Finished;
         }
@@ -248,6 +258,7 @@ namespace Tether.Boss
         {
             phase = HarpoonPhase.HookFlying;
             timer = 0f;
+            ReleaseAimLine();
 
             float sign = aimDirection.x >= 0f ? 1f : -1f;
             ApplyFacingVisual(sign);
@@ -268,6 +279,10 @@ namespace Tether.Boss
                 hitCallback: OnHookHitTarget,
                 missCallback: OnHookMissOrBlocked
             );
+
+            ReleaseHookVisual();
+            hookVisual = HookRopeVisual.Spawn(boss, boss.transform, 0.6f);
+            hookVisual?.FollowHook(hook.transform, aimDirection);
 
             Debug.Log($"<color=purple>[Boss][死亡之勾] 勾爪發射！方向 {aimDirection}，速度 {hookSpeed}，射程 {hookRange}</color>");
         }
@@ -290,6 +305,7 @@ namespace Tether.Boss
 
             hookedTarget = target;
             hookedRb = target.GetComponent<Rigidbody2D>() ?? target.GetComponentInParent<Rigidbody2D>();
+            hookVisual?.AttachTo(target.transform);
             phase = HarpoonPhase.PullingTarget;
             timer = 0f;
 
@@ -324,8 +340,28 @@ namespace Tether.Boss
             }
         }
 
+        private void ReleaseHookVisual()
+        {
+            if (hookVisual != null)
+            {
+                hookVisual.Release();
+            }
+            hookVisual = null;
+        }
+
+        private void ReleaseAimLine()
+        {
+            if (aimLine != null)
+            {
+                aimLine.Release();
+            }
+            aimLine = null;
+        }
+
         private void EnterMissRecovery()
         {
+            ReleaseHookVisual();
+            ReleaseAimLine();
             StopPullVelocity();
             cachedSwitchManager?.SetHarpoonLock(false);
             hookedTarget = null;
