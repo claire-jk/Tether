@@ -34,6 +34,8 @@ namespace Tether.Boss
         [SerializeField] private GameObject weakPointVisual;
         [SerializeField] private SpriteRenderer weakPointRenderer;
 
+        private static readonly Vector2 WeakPointOffset = new Vector2(0f, 0.6f);   // 物件中心在小腿高度，弱點移到身體中段
+        private PartnerController cachedPartner;
         private bool isCharging = false;
         private bool isWeakPointBroken = false;
         private bool hasLoggedOverchargeResult = false;
@@ -42,6 +44,8 @@ namespace Tether.Boss
         private readonly List<GameObject> spawnedMinions = new List<GameObject>();
 
         public bool IsCharging => isCharging;
+        /// <summary>整招還沒結束：包含衝擊波後搖，或被中斷後的僵直。</summary>
+        public bool IsSequenceRunning => chargeCoroutine != null;
         public float ChargeProgress => chargeDuration > 0f ? Mathf.Clamp01(chargeTimer / chargeDuration) : 0f;
 
         public event Action OnChargeStarted;
@@ -97,6 +101,8 @@ namespace Tether.Boss
 
             SpawnMinionsOnBothSides();
             SetWeakPointActive(true);
+            // 弱點標示：圈起老卡爾，黃色由中心填滿的瞬間放出衝擊波
+            if (weakPointTransform != null) ExplosionRangeVisual.WeakPoint(weakPointTransform, WeakPointOffset, weakPointRadius, chargeDuration);
             OnChargeStarted?.Invoke();
             Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），場地寬 {GetEffectiveArenaWidth():F2}（半寬 {GetResolvedArenaHalfWidth():F2}）左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
 
@@ -164,6 +170,7 @@ namespace Tether.Boss
 
         private void SetWeakPointActive(bool active)
         {
+            if (!active) ExplosionRangeVisual.Clear(weakPointTransform);
             if (weakPointVisual != null)
             {
                 weakPointVisual.SetActive(active);
@@ -220,6 +227,19 @@ namespace Tether.Boss
             }
         }
 
+        /// <summary>弱點在老卡爾身上，這個腳本所在的物件沒有碰撞框，收不到碰撞事件，所以用距離判斷。</summary>
+        private bool IsPartnerBallAtWeakPoint(out GameObject ball)
+        {
+            ball = null;
+            if (cachedPartner == null) cachedPartner = UnityEngine.Object.FindAnyObjectByType<PartnerController>();
+            if (cachedPartner == null || !cachedPartner.IsBallFlying) return false;
+
+            Vector2 center = (Vector2)(weakPointTransform != null ? weakPointTransform.position : transform.position) + WeakPointOffset;
+            if (Vector2.Distance(cachedPartner.transform.position, center) > weakPointRadius) return false;
+            ball = cachedPartner.gameObject;
+            return true;
+        }
+
         private static bool IsPartnerBallSource(GameObject obj, DestructionSourceFlags sourceFlag)
         {
             if ((sourceFlag & DestructionSourceFlags.PartnerBallFlight) != 0)
@@ -246,6 +266,7 @@ namespace Tether.Boss
             while (chargeTimer < chargeDuration)
             {
                 if (isWeakPointBroken) yield break;
+                if (IsPartnerBallAtWeakPoint(out GameObject ball) && TryHitWeakPoint(ball)) yield break;
 
                 chargeTimer += Time.deltaTime;
                 if (weakPointRenderer != null)

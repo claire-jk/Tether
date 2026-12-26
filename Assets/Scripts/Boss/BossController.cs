@@ -215,6 +215,8 @@ namespace Tether.Boss
         public Transform PlayerTransform => playerTransform;
         public Transform PartnerTransform => partnerTransform;
         public SpriteRenderer SpriteRenderer => spriteRenderer;
+        /// <summary>目前決定動作的狀態。混合機制會在自己之內另外跑死亡之勾、材料採集，這時動作要跟著那一招，做完再回到機制本身。</summary>
+        public BossState CueOwner { get; set; }
         /// <summary>死亡之勾的槍口，由角色外觀設定；沒有外觀時為 null。</summary>
         public Transform HookMuzzle { get; set; }
 
@@ -934,6 +936,9 @@ namespace Tether.Boss
 
             if (spriteRenderer != null)
             {
+                // 幾乎重疊時不換邊，否則會每格來回翻面
+                if (Mathf.Abs(playerTransform.position.x - transform.position.x) < 0.25f) return;
+
                 if (playerTransform.position.x > transform.position.x)
                 {
                     spriteRenderer.flipX = true;

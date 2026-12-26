@@ -49,12 +49,19 @@ namespace Tether.Boss
             CueTime = time;
             CueSpeed = speed;
             CueSerial++;
+            boss.CueOwner = this;
         }
 
-        public virtual void Enter() { }
+        /// <summary>給不是 BossState 的混合機制腳本使用。</summary>
+        public void CueFromSkill(string clip, float time = 0f, float speed = 1f) => Cue(clip, time, speed);
+
+        public virtual void Enter() { boss.CueOwner = null; }
         public virtual void LogicUpdate() { }
         public virtual void PhysicsUpdate() { }
-        public virtual void Exit() { }
+        public virtual void Exit()
+        {
+            if (boss.CueOwner == this) boss.CueOwner = null;
+        }
     }
 
     /// <summary>

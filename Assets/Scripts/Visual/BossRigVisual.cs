@@ -57,7 +57,9 @@ namespace Tether.Visual
 
             if (!boss.IsAlive)
             {
-                Rig.Play("defeat");
+                // 爆條跪著時被擊敗，直接從動作裡跪下之後的部分接，不要先站起來
+                bool onKnees = Rig.Current == "kneel_loop" || Rig.Current == "kneel_start";
+                Rig.Play("defeat", 1f, 0.12f, onKnees ? 0.9f : 0f);
                 return;
             }
 
@@ -67,7 +69,7 @@ namespace Tether.Visual
                 return;
             }
 
-            BossState state = boss.StateMachine != null ? boss.StateMachine.CurrentState : null;
+            BossState state = boss.CueOwner ?? boss.StateMachine?.CurrentState;
             bool kneeling = state is BossBreakdownState;
             if (wasKneeling && !kneeling) PlayAction("kneel_rise", 0.5f);
             wasKneeling = kneeling;

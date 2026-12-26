@@ -62,9 +62,14 @@ namespace Tether.Boss
             }
         }
 
+        /// <summary>由混合機制（批發屍塊）代為執行：做完只標記完成，不回報也不切換狀態。</summary>
+        public bool RunAsSubStep { get; set; }
+        public bool IsFinished { get; private set; }
+
         public override void Enter()
         {
             base.Enter();
+            IsFinished = false;
             timer = 0f;
             dashTimer = 0f;
             dashDamagedTargets.Clear();
@@ -128,6 +133,8 @@ namespace Tether.Boss
             }
             else if (phase == HarvestPhase.Recovery && timer >= settings.recoveryDuration)
             {
+                IsFinished = true;
+                if (RunAsSubStep) return;
                 boss.NotifyAttackCompleted(this);
                 if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
                 {

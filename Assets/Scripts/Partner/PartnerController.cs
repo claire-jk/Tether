@@ -125,6 +125,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     private float targetUnreachableTimer = 0f;
     private float bestDistanceToCurrentTarget = Mathf.Infinity;
     private float nextAttackTime = 0f;
+    private const float StandHeight = 0.5f;    // 站立時物件中心離地高度（與佩妮洛普相同）
+    private const float SettleSpeed = 14f;
     private readonly Dictionary<Transform, float> excludedTargets = new Dictionary<Transform, float>();
 
     // 追擊衝刺與排隊狀態
@@ -1221,6 +1223,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             }
 
             SearchAndSelectTarget();
+            if (isAttacking || currentState != PartnerAIState.FollowPlayer) SettleToGround();
 
             if (!isAttacking)
             {
@@ -1660,6 +1663,25 @@ public class PartnerController : MonoBehaviour, IDamageable
     #endregion
 
     #region AI 追速、獨立普攻與追擊衝刺 (4.2 / 4.3 削韌與格擋追擊)
+
+    /// <summary>
+    /// 諾拉是 Kinematic，不受重力影響；從空中放出或追擊後會停在半空追敵、揮刀。
+    /// 追敵與攻擊時讓她落到地面（跟隨時的高度由 FollowPlayer 控制）。
+    /// </summary>
+    private void SettleToGround()
+    {
+        LayerMask mask = groundLayer.value != 0 ? groundLayer : (playerController != null ? playerController.GroundLayer : groundLayer);
+        if (mask.value == 0) return;
+
+        Vector3 pos = transform.position;
+        RaycastHit2D hit = Physics2D.Raycast(new Vector2(pos.x, pos.y + 2f), Vector2.down, 30f, mask);
+        if (hit.collider == null) return;
+
+        float standY = hit.point.y + StandHeight;
+        if (Mathf.Abs(pos.y - standY) < 0.005f) return;
+        pos.y = Mathf.MoveTowards(pos.y, standY, SettleSpeed * Time.deltaTime);
+        transform.position = pos;
+    }
 
     private void HandleChaseTargetAI()
     {

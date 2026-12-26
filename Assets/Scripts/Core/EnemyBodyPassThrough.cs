@@ -22,6 +22,7 @@ namespace Tether.Core
         private readonly List<Collider2D> playerCols = new List<Collider2D>();
         private readonly List<Collider2D> partnerCols = new List<Collider2D>();
         private readonly List<Collider2D> enemyCols = new List<Collider2D>();
+        private readonly List<Collider2D> bagCols = new List<Collider2D>();
         private PartnerController partner;
         private float nextRescanTime;
 
@@ -44,6 +45,11 @@ namespace Tether.Core
             ApplyIgnore(playerCols, true);
             bool partnerPassThrough = partner == null || !partner.IsBallFlying;
             ApplyIgnore(partnerCols, partnerPassThrough);
+
+            // B1.10：屍袋只擋子彈與勾爪，不擋角色、老卡爾與小怪移動
+            ApplyIgnore(bagCols, playerCols, true);
+            ApplyIgnore(bagCols, partnerCols, true);
+            ApplyIgnore(bagCols, enemyCols, true);
         }
 
         private void Rescan()
@@ -65,13 +71,19 @@ namespace Tether.Core
             {
                 CollectEnemySolid(minion.gameObject, enemyCols);
             }
+
+            bagCols.Clear();
+            foreach (OC_Bag bag in FindObjectsByType<OC_Bag>(FindObjectsSortMode.None)) CollectCharacter(bag.gameObject, bagCols);
+            foreach (OC_BagHigh bag in FindObjectsByType<OC_BagHigh>(FindObjectsSortMode.None)) CollectCharacter(bag.gameObject, bagCols);
         }
 
-        private void ApplyIgnore(List<Collider2D> characterCols, bool ignore)
+        private void ApplyIgnore(List<Collider2D> characterCols, bool ignore) => ApplyIgnore(enemyCols, characterCols, ignore);
+
+        private static void ApplyIgnore(List<Collider2D> bodies, List<Collider2D> characterCols, bool ignore)
         {
-            for (int e = 0; e < enemyCols.Count; e++)
+            for (int e = 0; e < bodies.Count; e++)
             {
-                Collider2D enemy = enemyCols[e];
+                Collider2D enemy = bodies[e];
                 if (enemy == null) continue;
                 for (int c = 0; c < characterCols.Count; c++)
                 {

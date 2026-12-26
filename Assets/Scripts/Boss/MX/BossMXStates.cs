@@ -41,7 +41,7 @@ namespace Tether.Boss
             base.LogicUpdate();
             if (completedReported || skill == null) return;
 
-            if (wasRunning && !skill.IsCharging)
+            if (wasRunning && !skill.IsSequenceRunning)
             {
                 wasRunning = false;
                 completedReported = true;

@@ -187,6 +187,7 @@ namespace Tether.Boss
             ReleaseAimLine();
             aimLine = HookAimLine.Spawn(bossTransform != null ? bossTransform : transform, 0.6f, hookRange);
             aimLine?.SetAim(aimDir, false);
+            CueBoss("hook_aim", 0.8f / Mathf.Max(0.05f, effectiveAimDuration));
 
             while (aimTimer < effectiveAimDuration)
             {
@@ -212,12 +213,19 @@ namespace Tether.Boss
 
             ReleaseAimLine();
             LaunchHookToward(lockedAimDir);
+            CueBoss("hook_fire");
+            bool pullCued = false;
 
             float pullTimer = 0f;
             while (!hookFinished)
             {
                 if (hookHitTarget && hookedTarget != null)
                 {
+                    if (!pullCued)
+                    {
+                        pullCued = true;
+                        CueBoss("hook_pull");
+                    }
                     pullTimer += Time.deltaTime;
                     StepHookPullFixedLike();
 
@@ -247,6 +255,7 @@ namespace Tether.Boss
             ReleaseHookVisual();
             if (hookHitTarget && hookedTarget != null)
             {
+                CueBoss("hook_slash");
                 ExecuteSlashAndStun();
 
                 float stunElapsed = 0f;
@@ -264,6 +273,11 @@ namespace Tether.Boss
                 hookedTarget = null;
             }
 
+            else
+            {
+                CueBoss("hook_miss");
+            }
+
             RefreshDirectionContextFromPulledOrCurrentTarget();
 
             if (elapsed < saw1SpawnTime)
@@ -271,6 +285,7 @@ namespace Tether.Boss
                 yield return new WaitForSeconds(saw1SpawnTime - elapsed);
                 elapsed = saw1SpawnTime;
             }
+            CueBoss("operate");
             SpawnLowerSawForSide(RelativeSide.Near, 1);
 
             if (elapsed < saw2SpawnTime)
@@ -293,6 +308,11 @@ namespace Tether.Boss
             isActive = false;
             routine = null;
             OnBecomeMaterialEnded?.Invoke();
+        }
+
+        private void CueBoss(string clip, float speed = 1f)
+        {
+            if (bossController != null) bossController.StateMachine?.CurrentState?.CueFromSkill(clip, 0f, speed);
         }
 
         private Vector2 ResolveAimDirection()
@@ -336,7 +356,9 @@ namespace Tether.Boss
             );
 
             ReleaseHookVisual();
-            hookVisual = HookRopeVisual.Spawn(bossController, bossTransform != null ? bossTransform : transform, 0.6f);
+            hookVisual = bossController != null && bossController.HookMuzzle != null
+                ? HookRopeVisual.Spawn(bossController, bossController.HookMuzzle, 0f)
+                : HookRopeVisual.Spawn(bossController, bossTransform != null ? bossTransform : transform, 0.6f);
             hookVisual?.FollowHook(hook.transform, dir.normalized);
         }
 

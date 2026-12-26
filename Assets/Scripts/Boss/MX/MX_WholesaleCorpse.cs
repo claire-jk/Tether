@@ -24,7 +24,7 @@ namespace Tether.Boss
         {
             if (bossController == null || !bossController.IsAlive) yield break;
 
-            BossHarvestState harvest = new BossHarvestState(bossController);
+            BossHarvestState harvest = new BossHarvestState(bossController) { RunAsSubStep = true };
             bool entered = false;
 
             try
@@ -37,20 +37,16 @@ namespace Tether.Boss
                 {
                     harvest.LogicUpdate();
 
-                    if (bossController.StateMachine == null || bossController.StateMachine.CurrentState != harvest)
-                    {
-                        break;
-                    }
+                    // 這裡的 CurrentState 是批發屍塊本身，不能拿來判斷，要看材料採集做完了沒
+                    if (harvest.IsFinished || bossController.IsInBreakdown) break;
 
                     yield return new WaitForFixedUpdate();
 
                     if (bossController == null || !bossController.IsAlive) break;
                     harvest.PhysicsUpdate();
 
-                    if (bossController.StateMachine == null || bossController.StateMachine.CurrentState != harvest)
-                    {
-                        break;
-                    }
+                    // 這裡的 CurrentState 是批發屍塊本身，不能拿來判斷，要看材料採集做完了沒
+                    if (harvest.IsFinished || bossController.IsInBreakdown) break;
 
                     elapsed += Time.fixedDeltaTime;
                 }

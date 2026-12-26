@@ -17,15 +17,17 @@ namespace Tether.Boss
         private const float BurstDuration = 0.35f;
 
         private static readonly Color DangerColor = new Color(1f, 0.22f, 0.15f, 1f);
+        private static readonly Color WeakPointColor = new Color(1f, 0.85f, 0.2f, 1f);
         private static readonly Color BurstColor = new Color(1f, 0.75f, 0.35f, 1f);
         private static readonly Dictionary<Transform, ExplosionRangeVisual> Active = new Dictionary<Transform, ExplosionRangeVisual>();
         private static readonly Dictionary<int, Sprite> RingSprites = new Dictionary<int, Sprite>();
         private static Sprite discSprite;
 
-        private enum Mode { Idle, Warn, Burst }
+        private enum Mode { Idle, Warn, Burst, WeakPoint }
 
         private Mode mode;
         private Transform target;
+        private Vector2 offset;
         private float radius;
         private float duration;
         private float age;
@@ -47,6 +49,9 @@ namespace Tether.Boss
         /// <summary>爆炸預警，seconds 秒後會爆。同一個 target 已有提示時會取代。</summary>
         public static void Warn(Transform target, float radius, float seconds) => Follow(target, radius, seconds, Mode.Warn);
 
+        /// <summary>過載弱點：黃色，跟爆炸的紅色區別；seconds 為蓄力時間。</summary>
+        public static void WeakPoint(Transform target, Vector2 offset, float radius, float seconds) => Follow(target, radius, seconds, Mode.WeakPoint, offset);
+
         /// <summary>爆炸瞬間；不需要 target。</summary>
         public static void Burst(Vector3 center, float radius)
         {
@@ -62,12 +67,13 @@ namespace Tether.Boss
             if (target != null && Active.TryGetValue(target, out ExplosionRangeVisual v) && v != null) Destroy(v.gameObject);
         }
 
-        private static void Follow(Transform target, float radius, float seconds, Mode mode)
+        private static void Follow(Transform target, float radius, float seconds, Mode mode, Vector2 offset = default)
         {
             if (target == null || radius <= 0f) return;
             Clear(target);
             ExplosionRangeVisual v = Create(radius, mode);
             v.target = target;
+            v.offset = offset;
             v.duration = Mathf.Max(0.01f, seconds);
             Active[target] = v;
             v.Refresh();
@@ -129,7 +135,7 @@ namespace Tether.Boss
 
         private void Refresh()
         {
-            if (target != null) transform.position = new Vector3(target.position.x, target.position.y, 0f);
+            if (target != null) transform.position = new Vector3(target.position.x + offset.x, target.position.y + offset.y, 0f);
 
             float t = Mathf.Clamp01(age / Mathf.Max(0.01f, duration));
             float areaScale = 1f, fillScale = 0f, areaAlpha, fillAlpha = 0f, ringAlpha;
@@ -146,6 +152,13 @@ namespace Tether.Boss
                     fillScale = t;
                     fillAlpha = 0.24f;
                     ringAlpha = 0.95f;
+                    break;
+                case Mode.WeakPoint:
+                    color = WeakPointColor;
+                    areaAlpha = 0.1f;
+                    fillScale = t;
+                    fillAlpha = 0.22f;
+                    ringAlpha = 0.75f + 0.25f * Mathf.Sin(age * 10f);
                     break;
                 default:
                     color = Color.Lerp(BurstColor, DangerColor, t);
