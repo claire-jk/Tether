@@ -1,6 +1,6 @@
 {
  "name": "Nora",
- "displayScale": 1.07,
+ "displayScale": 1.068,
  "ground": 2006,
  "soles": {"foot_R": {"heel": [-81, -124], "ball": [95, -124], "toe": [139, -124]}, "foot_L": {"heel": [-72, -111], "ball": [105, -111], "toe": [149, -111]}},
  "titles": {

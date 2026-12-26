@@ -112,7 +112,9 @@ namespace Tether.Boss
             Quaternion rot = Quaternion.Euler(0f, 0f, angle);
 
             float blend = originOffset > 0f ? 1f : Mathf.Clamp01(launchAge / LaunchBlendDuration);
-            float scale = Mathf.Lerp(LaunchScale, 1f, blend);
+            // 槍上的勾爪會隨角色大小縮放，起始大小要一致
+            float launchScale = originOffset > 0f ? 1f : LaunchScale * Mathf.Abs(anchor.lossyScale.y);
+            float scale = Mathf.Lerp(launchScale, 1f, blend);
             if (blend < 1f)
             {
                 // 沿著飛行方向的距離不變，只把高低差從槍口平滑拉到判定線上
