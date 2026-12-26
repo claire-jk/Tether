@@ -311,6 +311,8 @@ namespace Tether.Boss
                 if (col == null || col.isTrigger) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
                 if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+                // 角色站地用的碰撞框沒有標籤，也不能當成牆
+                if (col.gameObject.layer == Tether.Visual.CharacterHurtbox.IgnoreRaycastLayer) continue;
                 return true;
             }
             return false;
@@ -331,6 +333,8 @@ namespace Tether.Boss
                 if (col == null || col.isTrigger) continue;
                 if (col.gameObject == boss.gameObject || col.transform.IsChildOf(boss.transform)) continue;
                 if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+                // 角色站地用的碰撞框沒有標籤，也不能當成牆
+                if (col.gameObject.layer == Tether.Visual.CharacterHurtbox.IgnoreRaycastLayer) continue;
 
                 float maxSafe = Mathf.Max(0f, hits[i].distance - settings.wallCheckDistance);
                 if (maxSafe < allowed)
