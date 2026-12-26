@@ -41,6 +41,8 @@ namespace Tether.Visual
         public bool HasHurtRect => rigSet != null && rigSet.hurtSize.x > 0f && rigSet.hurtSize.y > 0f;
         /// <summary>方框受擊範圍（角色物件座標）。</summary>
         public Vector2 HurtCenter => new Vector2(0f, footOffset + rigSet.hurtCenterY * Scale);
+        /// <summary>頭頂相對角色物件中心的高度；沒有外觀資料時為 0。</summary>
+        public float HeadTopY => rigSet != null && rigSet.bodyHeight > 0f ? footOffset + rigSet.bodyHeight * Scale : 0f;
         public Vector2 HurtSize => rigSet.hurtSize * Scale;
         protected bool Ready => Rig != null;
         private float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
@@ -106,7 +108,12 @@ namespace Tether.Visual
             parts = body.GetComponentsInChildren<SpriteRenderer>(true);
 
             // 用 forceRenderingOff 而不是 enabled：遊戲邏輯會自己開關 enabled
-            if (sourceRenderer != null) sourceRenderer.forceRenderingOff = true;
+            if (sourceRenderer != null)
+            {
+                sourceRenderer.forceRenderingOff = true;
+                // 測試方塊用顏色區分角色，不能染到正式的圖上；之後遊戲邏輯改的顏色（閃爍、紅光）照常同步
+                sourceRenderer.color = Color.white;
+            }
             foreach (SpriteRenderer sr in placeholders)
             {
                 if (sr != null) sr.forceRenderingOff = true;

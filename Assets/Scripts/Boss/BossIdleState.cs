@@ -22,7 +22,7 @@ namespace Tether.Boss
         {
             base.LogicUpdate();
 
-            if (!boss.HasPlayerEnteredArena) return;
+            if (!boss.HasPlayerEnteredArena || boss.IsBerserkTimelineActive) return;
             if (boss.HasPendingPhaseTransition || boss.IsInBreakdown || boss.IsStunned) return;
 
             if (boss.CurrentForm == BossFormType.Angry)
@@ -52,7 +52,7 @@ namespace Tether.Boss
         {
             base.PhysicsUpdate();
 
-            if (!boss.HasPlayerEnteredArena) return;
+            if (!boss.HasPlayerEnteredArena || boss.IsBerserkTimelineActive) return;
             if (boss.PlayerTransform == null || boss.HasPendingPhaseTransition || boss.IsInBreakdown || boss.IsStunned) return;
             if (boss.CurrentForm == BossFormType.Angry) return;
 

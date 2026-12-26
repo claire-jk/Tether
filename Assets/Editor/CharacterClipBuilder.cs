@@ -25,6 +25,7 @@ public static class CharacterClipBuilder
         public float displayScale;       // 角色之間的身高比例
         public string rootBone;
         public float rootHeight;         // 像素：靜止時根骨骼離腳底的高度
+        public float bodyHeight;         // 像素：腳底到頭頂
         public string[] hidden;          // 平常不顯示的圖層
         public string muzzleBone;
         public float muzzleX, muzzleY;   // 像素：槍口在該骨骼座標內的位置
@@ -198,6 +199,7 @@ public static class CharacterClipBuilder
         set.displayScale = file.displayScale > 0f ? file.displayScale : 1f;
         set.rootBone = file.rootBone;
         set.rootHeight = file.rootHeight / ppu;
+        set.bodyHeight = file.bodyHeight / ppu;
         set.muzzleBone = file.muzzleBone;
         set.muzzleOffset = new Vector2(file.muzzleX, file.muzzleY) / ppu;
         set.hurtCenterY = file.hurtCenterY / ppu;

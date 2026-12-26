@@ -429,6 +429,7 @@ def rig_info(rig, spec):
     """給遊戲端掛角色用：根骨骼離地高度、槍口位置（該骨骼的座標，像素）、平常隱藏的圖層。"""
     b = rig["bones"]
     o = dict(pixelsPerUnit=rig["pixelsPerUnit"], displayScale=spec.get("displayScale", 1), rootBone=b[0]["name"], rootHeight=round(b[0]["y"] - (rig["canvasH"] - spec["ground"]), 1),
+             bodyHeight=round(max(max(p["verts"][1::2]) for p in rig["parts"] if not p.get("hidden")) - (rig["canvasH"] - spec["ground"]), 1),
              hidden=sorted({q for c in spec["clips"].values() for q in c.get("show", {})}), muzzleBone="", muzzleX=0, muzzleY=0)
     if "muzzle" in spec:
         bone, x, y = spec["muzzle"]

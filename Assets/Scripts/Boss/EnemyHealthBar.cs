@@ -18,7 +18,9 @@ public class EnemyHealthBar : MonoBehaviour
     [SerializeField] private Image hudAngerFillImage;
     [SerializeField] private string overrideTargetName = "";
 
+    private const float HeadGap = 0.2f;
     private Transform targetEnemy;
+    private Tether.Visual.RigVisual targetVisual;
     private float currentAngerRatio;
 
     /// <summary>
@@ -27,6 +29,7 @@ public class EnemyHealthBar : MonoBehaviour
     public void Setup(Transform enemyTransform, float maxHealth, float widthMultiplier = 1.5f)
     {
         targetEnemy = enemyTransform;
+        targetVisual = enemyTransform != null ? enemyTransform.GetComponent<Tether.Visual.RigVisual>() : null;
 
         if (healthSlider != null)
         {
@@ -147,7 +150,10 @@ public class EnemyHealthBar : MonoBehaviour
         // 實時跟隨目標位置
         if (targetEnemy != null)
         {
-            transform.position = targetEnemy.position + offset;
+            Vector3 barOffset = offset;
+            // 有綁骨外觀時貼在頭頂上方，角色大小改了也不用重調
+            if (targetVisual != null && targetVisual.HeadTopY > 0f) barOffset.y = targetVisual.HeadTopY + HeadGap;
+            transform.position = targetEnemy.position + barOffset;
 
             // 確保血條不隨目標翻轉 (保持水平與正向)
             transform.rotation = Quaternion.identity;

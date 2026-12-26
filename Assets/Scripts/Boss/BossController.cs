@@ -200,6 +200,8 @@ namespace Tether.Boss
         public bool IsStunned => bossStunTimer > 0f;
         public bool HasPendingPhaseTransition => pendingPhaseTransition;
         public bool IsInBreakdown => isBreakdownActive || currentForm == BossFormType.Breakdown;
+        /// <summary>狂暴時間軸進行中：老卡爾的位置與行動全由時間軸控制，不走路、不出招。</summary>
+        public bool IsBerserkTimelineActive => berserkTimeline != null && berserkTimeline.IsBerserkActive;
         public bool IsHalfAir => berserkTimeline != null && berserkTimeline.IsHalfAir;
         public Bounds ArenaBounds => arenaBounds;
         public bool HasCalmEnded => calmEndedTriggered;
@@ -449,6 +451,8 @@ namespace Tether.Boss
             HandleFacing();
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // 狂暴時間軸進行中不接受單獨出招，避免在半空做出地面招式
+            if (IsBerserkTimelineActive) return;
             if (Input.GetKeyDown(KeyCode.Alpha1)) StartSequenceSkill(ButcherState);
             if (Input.GetKeyDown(KeyCode.Alpha2)) StartSequenceSkill(HarvestState);
             if (Input.GetKeyDown(KeyCode.Alpha3) && isPhase2) StartSequenceSkill(BloodSeekState);
@@ -573,7 +577,7 @@ namespace Tether.Boss
 
         public void StartOpeningCombo()
         {
-            if (!IsAlive || isBreakdownActive || IsStunned) return;
+            if (!IsAlive || isBreakdownActive || IsStunned || IsBerserkTimelineActive) return;
 
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
@@ -588,7 +592,8 @@ namespace Tether.Boss
 
         public void ChainIntoBackhandFromOpeningCombo()
         {
-            isRunningOpeningCombo = false;
+            // 回手掏也是開場連招的一段：旗標要留到它做完，NotifyAttackCompleted 才會記為「已完成」，
+            // 否則每次回到待機都會重播開場連招
             activeSequenceIndex = -1;
             BoltState.SetChainToBackhand(false);
             activeSequenceAttackState = BackhandState;
@@ -1544,6 +1549,13 @@ namespace Tether.Boss
 
             pendingBerserkAfterAttack = false;
             berserkTimelineStarted = true;
+
+            // B1.2：平靜時間到進入狂暴時韌性補滿，否則可能一開始就低於門檻，直接跳過屍袋
+            if (maxPoise > 0f)
+            {
+                currentPoise = maxPoise;
+                RefreshPoiseUI();
+            }
             SetForm(BossFormType.Berserk, forceNotify: false, reason: "CalmTimeout");
 
             if (berserkTimeline != null)
@@ -1731,7 +1743,7 @@ namespace Tether.Boss
                 rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
             }
 
-            float groundY = berserkTimeline != null ? berserkTimeline.GroundReferenceY : 0f;
+            float groundY = berserkTimeline != null ? berserkTimeline.BossGroundY : 0f;
             if (transform.position.y > groundY + 0.01f)
             {
                 transform.position = new Vector3(transform.position.x, groundY, transform.position.z);

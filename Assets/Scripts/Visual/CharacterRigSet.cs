@@ -32,6 +32,8 @@ namespace Tether.Visual
         public string rootBone;
         [Tooltip("靜止姿勢時，根骨骼離腳底的高度（unit）")]
         public float rootHeight;
+        [Tooltip("靜止姿勢從腳底到頭頂的高度（unit，未乘 Display Scale）")]
+        public float bodyHeight;
         [Tooltip("槍口所在的骨骼；沒有槍的角色留空")]
         public string muzzleBone;
         public Vector2 muzzleOffset;

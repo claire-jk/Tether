@@ -186,9 +186,11 @@ namespace Tether.Boss
             preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate(activeFlashDelay));
         }
 
-        public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false)
+        /// <param name="startHeight">從落點上方多高開始落下；負值表示使用 Prefab 的設定</param>
+        public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false, float startHeight = -1f)
         {
             if (isExploded) return;
+            if (startHeight >= 0f) dropStartHeightOffset = startHeight;
 
             if (dropCoroutine != null)
             {

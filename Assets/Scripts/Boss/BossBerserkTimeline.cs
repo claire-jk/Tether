@@ -107,6 +107,11 @@ namespace Tether.Boss
             new PostureThresholdEntry { label = "門檻 600 -> M6 盡頭出場", postureThreshold = 600f, targetMilestone = BerserkMilestone.M6_ArenaEndReentry }
         };
 
+        [Header("畫面內高度")]
+        [Tooltip("半空時從腳底到畫面上緣至少保留的高度（身高＋血條），避免老卡爾超出畫面")]
+        [SerializeField] private float halfAirVisibleHeight = 2.9f;
+
+        private float bossFootToCenter = 0.5f;
         private bool isBerserkActive = false;
         private bool isHalfAir = false;
         private bool hasTriggeredZeroPostureBreak = false;
@@ -131,6 +136,8 @@ namespace Tether.Boss
         public float TimelineElapsed => timelineElapsed;
         public BerserkMilestone CurrentMilestone => currentMilestone;
         public float GroundReferenceY => groundReferenceY;
+        /// <summary>老卡爾站在地面時，物件中心的高度（地面＋碰撞框底到中心的距離）。</summary>
+        public float BossGroundY => groundReferenceY + bossFootToCenter;
 
         public event Action<BerserkMilestone> OnMilestoneReached;
         public event Action OnBerserkStarted;
@@ -155,7 +162,28 @@ namespace Tether.Boss
                 bossTransform = bossController != null ? bossController.transform : transform;
             }
 
+            BoxCollider2D body = bossTransform.GetComponent<BoxCollider2D>();
+            if (body != null)
+            {
+                bossFootToCenter = (body.size.y * 0.5f - body.offset.y) * Mathf.Abs(bossTransform.lossyScale.y);
+            }
+
             CachePlatformInitialPositions();
+        }
+
+        /// <summary>半空位置：設定高度若會讓老卡爾超出畫面，就降到剛好看得到全身。</summary>
+        private float ResolveHalfAirY()
+        {
+            return Mathf.Min(groundReferenceY + halfAirHeight, GetScreenTopY() - halfAirVisibleHeight + bossFootToCenter);
+        }
+
+        /// <summary>畫面上緣的高度（扣掉玩家按 W 往上看的位移）。</summary>
+        private float GetScreenTopY()
+        {
+            Camera cam = Camera.main;
+            if (cam == null || !cam.orthographic) return float.PositiveInfinity;
+            float pan = Tether.Core.CameraShakeAndTilt.Instance != null ? Tether.Core.CameraShakeAndTilt.Instance.VerticalPanOffset : 0f;
+            return cam.transform.position.y - pan + cam.orthographicSize;
         }
 
         private void Update()
@@ -251,7 +279,7 @@ namespace Tether.Boss
             if (targetTf == null) return;
 
             float targetX = preserveCurrentX ? targetTf.position.x : GetArenaEndPosition().x;
-            targetTf.position = new Vector3(targetX, groundReferenceY, targetTf.position.z);
+            targetTf.position = new Vector3(targetX, BossGroundY, targetTf.position.z);
 
             Rigidbody2D rb = targetTf.GetComponent<Rigidbody2D>();
             if (rb != null)
@@ -436,7 +464,7 @@ namespace Tether.Boss
             {
                 Vector3 endPos = GetArenaEndPosition();
                 SetHalfAirState(false);
-                bossTransform.position = new Vector3(endPos.x, groundReferenceY, bossTransform.position.z);
+                bossTransform.position = new Vector3(endPos.x, BossGroundY, bossTransform.position.z);
             }
             else
             {
@@ -573,6 +601,7 @@ namespace Tether.Boss
 
             SetHalfAirState(false);
             bossController?.SetAttackableByPlayerAndPartner(false);
+            SuspendBossGravity();
             MovePlatforms(raise: true);
             MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, exitSec);
 
@@ -604,6 +633,7 @@ namespace Tether.Boss
                 EnterMilestone(BerserkMilestone.M1_PlatformRaise);
                 bossController?.SetAttackableByPlayerAndPartner(false);
                 MovePlatforms(raise: false);
+                SuspendBossGravity();
                 MoveBossToHeightOverDuration(groundReferenceY + offscreenRiseHeight, carlRiseDuration);
             }
 
@@ -626,7 +656,12 @@ namespace Tether.Boss
                 EnterMilestone(BerserkMilestone.M3_CarlMidAir);
                 bossController?.SetAttackableByPlayerAndPartner(false);
                 SetHalfAirState(true);
-                MoveBossToHeightOverDuration(groundReferenceY + halfAirHeight, carlMidAirDropDuration);
+                // B1.6：半空位置在場地中央。此時還在畫面外，直接對齊水平位置
+                if (bossTransform != null)
+                {
+                    bossTransform.position = new Vector3(ResolveArenaCenterXFallback(), bossTransform.position.y, bossTransform.position.z);
+                }
+                MoveBossToHeightOverDuration(ResolveHalfAirY(), carlMidAirDropDuration);
                 StopM3AttackableCoroutine();
                 m3AttackableCoroutine = StartCoroutine(EnableAttackableAfterM3DelayRoutine(m3AttackableDelaySec));
             }
@@ -835,6 +870,15 @@ namespace Tether.Boss
             }
         }
 
+        /// <summary>升出畫面後要停在畫面外，不能被重力拉回來。回到地面時由 SetHalfAirState(false) 恢復。</summary>
+        private void SuspendBossGravity()
+        {
+            Rigidbody2D bossRb = bossTransform != null ? bossTransform.GetComponent<Rigidbody2D>() : null;
+            if (bossRb == null) return;
+            bossRb.gravityScale = 0f;
+            bossRb.linearVelocity = Vector2.zero;
+        }
+
         private void MoveBossToHeightOverDuration(float targetY, float durationSec)
         {
             if (bossTransform == null) return;
@@ -935,10 +979,18 @@ namespace Tether.Boss
                 Vector3 targetPos = dropPoint.position;
 
                 GameObject bagObj = Instantiate(bagPrefab, targetPos, Quaternion.identity);
+                // 候選點只決定水平位置：這種屍袋沒有剛體，要直接降到地面
+                BoxCollider2D bagBox = bagObj.GetComponentInChildren<BoxCollider2D>();
+                float bagHalfHeight = bagBox != null
+                    ? (bagBox.size.y * 0.5f - bagBox.offset.y) * Mathf.Abs(bagBox.transform.lossyScale.y)
+                    : 0.75f;
+                targetPos.y = groundReferenceY + bagHalfHeight;
                 OC_Bag bag = bagObj.GetComponent<OC_Bag>();
                 if (bag != null)
                 {
-                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false);
+                    // 從候選點上方（畫面外）落下
+                    float dropHeight = Mathf.Max(2.5f, dropPoint.position.y + 2.5f - targetPos.y);
+                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false, startHeight: dropHeight);
                 }
                 spawnedBags.Add(bagObj);
             }
@@ -1141,15 +1193,21 @@ namespace Tether.Boss
             if (bossTransform != null)
             {
                 Vector3 endPos = GetArenaEndPosition();
-                Vector3 targetPos = new Vector3(endPos.x, groundReferenceY, bossTransform.position.z);
+                Vector3 targetPos = new Vector3(endPos.x, BossGroundY, bossTransform.position.z);
                 float faceDir = targetPos.x >= ResolveArenaCenterXFallback() ? -1f : 1f;
 
-                Vector3 scale = bossTransform.localScale;
-                scale.x = Mathf.Abs(scale.x) * faceDir;
-                bossTransform.localScale = scale;
+                if (bossController != null && bossController.SpriteRenderer != null)
+                {
+                    bossController.SpriteRenderer.flipX = faceDir > 0f;
+                }
 
                 float duration = Mathf.Max(0.05f, m6ReentryDuration);
                 Vector3 startPos = bossTransform.position;
+                // 已在畫面外時先移到場地盡頭上方再落下；還在畫面內（韌性提前推進）就直接移動過去
+                if (startPos.y - bossFootToCenter > GetScreenTopY())
+                {
+                    startPos.x = targetPos.x;
+                }
                 float elapsed = 0f;
 
                 while (bossTransform != null && elapsed < duration)

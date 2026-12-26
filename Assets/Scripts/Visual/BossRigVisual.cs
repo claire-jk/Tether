@@ -12,8 +12,8 @@ namespace Tether.Visual
         [SerializeField] private BossController boss;
         [SerializeField] private BossBerserkTimeline berserkTimeline;
         [SerializeField] private MX_Overcharge overcharge;
-        [Tooltip("狂暴時間軸中，物件中心比地面基準高這麼多就算在半空")]
-        [SerializeField] private float airborneHeight = 1f;
+        [Tooltip("狂暴時間軸中，離地這麼高就算在半空")]
+        [SerializeField] private float airborneHeight = 0.3f;
 
         // enter 動作裡腳碰到地面的時間；落地那一刻從這裡播
         private const float EnterTouchdown = 0.12f;
@@ -110,7 +110,7 @@ namespace Tether.Visual
 
         private void DriveLocomotion()
         {
-            float ground = berserkTimeline != null ? berserkTimeline.GroundReferenceY : float.NegativeInfinity;
+            float ground = berserkTimeline != null ? berserkTimeline.BossGroundY : float.NegativeInfinity;
             bool airborne = boss.IsHalfAir || (berserkTimeline != null && berserkTimeline.IsBerserkActive && transform.position.y > ground + airborneHeight);
             if (wasAirborne && !airborne) PlayAction("enter", 0.6f, 1f, EnterTouchdown);
             wasAirborne = airborne;
