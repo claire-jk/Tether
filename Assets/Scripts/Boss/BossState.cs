@@ -341,6 +341,7 @@ namespace Tether.Boss
             if (go == null) return true;
             if (boss != null && (go == boss.gameObject || go.transform.IsChildOf(boss.transform))) return true;
             if (go.GetComponentInParent<PlayerController>() != null) return true;
+            if (go.GetComponentInParent<PartnerController>() != null) return true;
 
             string lower = go.name.ToLowerInvariant();
             string tag = string.Empty;

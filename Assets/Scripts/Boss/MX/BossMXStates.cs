@@ -446,6 +446,17 @@ namespace Tether.Boss
             return lowerName.Contains("minion") || go.name.Contains("小怪");
         }
 
+        /// <summary>老卡爾、佩妮洛普、諾拉本身與底下的所有子物件（外觀、碰撞框）一律不清除。</summary>
+        private static bool IsPartOfCharacter(object item)
+        {
+            GameObject go = item as GameObject;
+            if (go == null && item is Component comp && comp != null) go = comp.gameObject;
+            if (go == null) return false;
+            return go.GetComponentInParent<BossController>(true) != null
+                || go.GetComponentInParent<PlayerController>(true) != null
+                || go.GetComponentInParent<PartnerController>(true) != null;
+        }
+
         public static void CleanupSpawnedObjects(Component source, string tagPrefix)
         {
             if (source == null) return;
@@ -455,11 +466,17 @@ namespace Tether.Boss
 
             for (int i = 0; i < fields.Length; i++)
             {
+                // Inspector 指定的欄位（老卡爾、落點錨點、機台）是場景物件，不是招式生成的
+                if (fields[i].IsPublic || fields[i].IsDefined(typeof(SerializeField), true)) continue;
+
                 object val = fields[i].GetValue(source);
+                // Transform 也是 IEnumerable，列舉出來的是子物件；不排除的話會把老卡爾的外觀與碰撞框刪掉
+                if (val is Transform) continue;
                 if (val is IEnumerable enumerable && !(val is string))
                 {
                     foreach (object item in enumerable)
                     {
+                        if (IsPartOfCharacter(item)) continue;
                         if (item is GameObject go && go != null && !IsPreservedMinion(go))
                         {
                             Object.Destroy(go);
@@ -476,7 +493,7 @@ namespace Tether.Boss
             for (int i = 0; i < allObjects.Length; i++)
             {
                 GameObject go = allObjects[i];
-                if (go == null || go == source.gameObject || IsPreservedMinion(go)) continue;
+                if (go == null || go == source.gameObject || IsPreservedMinion(go) || IsPartOfCharacter(go)) continue;
                 if (go.name.Contains(tagPrefix) && (go.name.Contains("(Clone)") || go.name.Contains("Spawn") || go.name.Contains("Prop") || go.name.Contains("Corpse") || go.name.Contains("Debris") || go.name.Contains("Bag")))
                 {
                     Object.Destroy(go);
