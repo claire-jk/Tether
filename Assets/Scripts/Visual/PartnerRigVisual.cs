@@ -135,7 +135,7 @@ namespace Tether.Visual
             bool doubleJumpStarted = doubleJump && !wasDoubleJump;
             wasDoubleJump = doubleJump;
 
-            if (player.IsDead) { Rig.Play("hit"); return; }
+            if (player.IsDead) { Rig.Play("death"); return; }
             if (player.IsForcedPulling) { Rig.Play("pulled"); return; }
             if (player.IsStunned) { Rig.Play("stun"); return; }
             if (hitStarted) PlayAction("hit", 0.15f);

@@ -57,9 +57,7 @@ namespace Tether.Visual
 
             if (!boss.IsAlive)
             {
-                // 擊敗動作尚未製作，先跪地不起
-                if (Rig.Current != "kneel_start" && Rig.Current != "kneel_loop") Rig.Play("kneel_start");
-                else if (Rig.Finished) Rig.Play("kneel_loop");
+                Rig.Play("defeat");
                 return;
             }
 

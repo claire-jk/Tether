@@ -112,8 +112,7 @@ namespace Tether.Visual
 
             if (player.IsDead)
             {
-                // 死亡動作尚未製作，先停在受擊姿勢
-                Rig.Play("hit");
+                Rig.Play("death");
                 return false;
             }
             if (player.IsForcedPulling) { Rig.Play("pulled"); return false; }
