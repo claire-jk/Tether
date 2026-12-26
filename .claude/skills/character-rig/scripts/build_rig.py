@@ -158,13 +158,17 @@ def mesh_weights(v, pv, tri, pw):
     return out
 
 
-def trim_mesh(v, tri, w, line):
-    """裁掉折線 line [[x, y], ...] 以上的網格（藏在褲管裡、永遠不該露出來的部分）；只動網格，不動原圖。"""
+def trim_mesh(v, tri, w, line, sign=1, only=None):
+    """裁掉折線 line [[x, y], ...] 以上的網格（藏在褲管裡、永遠不該露出來的部分）；只動網格，不動原圖。
+    sign=-1 改裁以下；only：只裁這些三角形。"""
     line = np.array(line, float)
-    f = lambda p: p[1] - np.interp(p[0], line[:, 0], line[:, 1])
+    f = lambda p: sign * (p[1] - np.interp(p[0], line[:, 0], line[:, 1]))
     v, w, out, made = list(v), list(w), [], {}
     d = [f(p) for p in v]
-    for t in tri.tolist():
+    for n, t in enumerate(tri.tolist()):
+        if only is not None and not only[n]:
+            out.append(t)
+            continue
         poly = []
         for k in range(3):
             i, j = t[k], t[(k + 1) % 3]
@@ -293,7 +297,8 @@ def main():
         raise SystemExit(f"rigspec 與 PSB 圖層不一致。未設定：{missing}　PSB 沒有：{sorted(extra)}")
 
     parts, driven, done = [], {}, {}
-    for n, vis in layers:
+    # 要照抄別層權重的圖層最後算；輸出仍照圖層順序
+    for n, vis in sorted(layers, key=lambda q: "copy" in spec["layers"].get(q[0].name, {})):
         cfg = spec["layers"].get(n.name)
         if cfg is None:
             continue
@@ -310,6 +315,11 @@ def main():
         if "copy" in cfg:
             c = cfg["copy"]
             v, tri, side = cut_mesh(v, tri, np.array(c["seam"], float) - [n.x, n.y, 0], c["apex"] - n.y)
+            if "only" in c:                         # 只有一條褲管的圖層：開口以下不留另一側的網格
+                tri = tri[~(side[tri] == (-1 if c["only"] == "right" else 1)).any(1)]
+                used = np.unique(tri)
+                re = np.full(len(v), -1); re[used] = np.arange(len(used))
+                v, tri, side = v[used], re[tri], side[used]
         vc = v + [n.x, n.y]                                            # 畫布座標 y 向下
         if rigid:
             wt = np.ones((len(v), 1))
@@ -323,6 +333,11 @@ def main():
         done[n.name] = vc, tri, wt, bl
         if "trim" in cfg:
             vc, tri, wt = trim_mesh(vc, tri, wt, cfg["trim"])
+            v = vc - [n.x, n.y]
+        if "drop" in cfg:                           # 分界線右側、這個 y 以下讓給獨立圖層（左褲管）
+            s = np.array(cfg["copy"]["seam"], float)
+            m = vc[tri].mean(1)
+            vc, tri, wt = trim_mesh(vc, tri, wt, [[0, cfg["drop"]], [W, cfg["drop"]]], -1, m[:, 0] > np.interp(m[:, 1], s[:, 1], s[:, 0]))
             v = vc - [n.x, n.y]
         idx, val = top4(wt)
         # Unity：y 向上、順時針
@@ -346,6 +361,9 @@ def main():
         dead = [b for j, b in enumerate(bl) if not ((idx == j) & (val > .5)).any()]
         note += f"  ⚠ {dead} 對此圖層沒有主導區域" if dead else ""
         print(f"  [{n.name}] {len(v)} 頂點 {len(tri)} 三角形  {'剛性' if rigid else '平滑'} → {', '.join(bl)}{note}")
+
+    rank = {n.name: i for i, (n, _) in enumerate(layers)}
+    parts.sort(key=lambda p: rank[p["layer"]])
 
     # 關節覆蓋檢查：換圖層的關節處，兩邊都要有圖，否則旋轉會露縫
     def alpha_at(n, x, y):
