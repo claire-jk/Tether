@@ -67,7 +67,6 @@ namespace Tether.Boss
 
         [Header("屍袋閃爍爆炸設定（M4 / 開始預警同時引爆、閃爍 0.5 秒）")]
         [SerializeField] private float bagFlashDuration = 0.5f;
-        [SerializeField] private float bagFlashInterval = 0.08f;
 
         [Header("M2：小怪 2 隻（狂暴結束後留場、遠離玩家側生成）")]
         [SerializeField] private GameObject minionPrefab;             // 掛有 MinionController 的 Prefab
@@ -179,7 +178,7 @@ namespace Tether.Boss
             return Mathf.Min(groundReferenceY + halfAirHeight, GetScreenTopY() - halfAirVisibleHeight + bossFootToCenter);
         }
 
-        /// <summary>半空的水平位置：場地中央；中央還吊著屍袋時，移到旁邊沒有屍袋的空檔，才不會疊在一起、擋住子彈。</summary>
+        /// <summary>半空的水平位置：場地中央；同高度的中央還有屍袋時，移到旁邊沒有屍袋的空檔，才不會疊在一起、擋住子彈。</summary>
         private float ResolveHalfAirX()
         {
             float center = ResolveArenaCenterXFallback();
@@ -192,7 +191,7 @@ namespace Tether.Boss
                 bool blocked = false;
                 foreach (GameObject bag in spawnedBags)
                 {
-                    if (bag != null && Mathf.Abs(bag.transform.position.x - x) < halfAirSideOffset * 0.8f)
+                    if (bag != null && Mathf.Abs(bag.transform.position.y - ResolveHalfAirY()) < 2.5f && Mathf.Abs(bag.transform.position.x - x) < halfAirSideOffset * 0.8f)
                     {
                         blocked = true;
                         break;
@@ -829,43 +828,27 @@ namespace Tether.Boss
             float flashSec = Mathf.Max(0.05f, bagFlashDuration);
             Debug.Log($"<color=red>[BossBerserkTimeline][M4] {activeBags.Count} 個屍袋開始預警（{flashSec:F2}s）並同時引爆！</color>");
 
+            // 先閃爍並顯示範圍，時間到才爆炸（已經在閃的屍袋照自己的時間爆）
             for (int i = 0; i < activeBags.Count; i++)
             {
                 GameObject bag = activeBags[i];
-                if (bag == null) continue;
-                TryTriggerBagExplosion(bag);
-            }
-
-            float elapsed = 0f;
-            bool toggle = false;
-            float interval = Mathf.Max(0.02f, bagFlashInterval);
-            Vector3 baseScale = bagPrefab != null ? bagPrefab.transform.localScale : Vector3.one;
-
-            while (elapsed < flashSec)
-            {
-                toggle = !toggle;
-                for (int i = 0; i < activeBags.Count; i++)
+                OC_Bag ocBag = bag != null ? bag.GetComponent<OC_Bag>() : null;
+                if (ocBag != null)
                 {
-                    GameObject bag = activeBags[i];
-                    if (bag == null) continue;
-
-                    SpriteRenderer sr = bag.GetComponentInChildren<SpriteRenderer>();
-                    if (sr != null)
-                    {
-                        sr.color = toggle ? Color.red : Color.white;
-                    }
-                    bag.transform.localScale = toggle ? baseScale * 1.18f : baseScale;
+                    ocBag.TriggerDelayedExplosion(flashSec, "BerserkM4");
                 }
-
-                yield return new WaitForSeconds(interval);
-                elapsed += interval;
+                else if (bag != null)
+                {
+                    TryTriggerBagExplosion(bag);
+                }
             }
 
-            for (int i = 0; i < activeBags.Count; i++)
+            // 等到全部爆完再放圓鋸，圓鋸與屍袋不同時存在；另留上限避免卡住
+            float waited = 0f;
+            while (waited < flashSec + 0.5f && activeBags.Exists(b => b != null))
             {
-                GameObject bag = activeBags[i];
-                if (bag == null) continue;
-                Destroy(bag);
+                waited += Time.deltaTime;
+                yield return null;
             }
 
             spawnedBags.RemoveAll(b => b == null);
@@ -1006,11 +989,18 @@ namespace Tether.Boss
                 Vector3 targetPos = dropPoint.position;
 
                 GameObject bagObj = Instantiate(bagPrefab, targetPos, Quaternion.identity);
+                // 候選點只決定水平位置，屍袋要落到地面，爆炸才炸得到人
+                BoxCollider2D bagBox = bagObj.GetComponentInChildren<BoxCollider2D>();
+                float bagHalfHeight = bagBox != null
+                    ? (bagBox.size.y * 0.5f - bagBox.offset.y) * Mathf.Abs(bagBox.transform.lossyScale.y)
+                    : 1.1f;
+                targetPos.y = groundReferenceY + bagHalfHeight;
                 OC_Bag bag = bagObj.GetComponent<OC_Bag>();
                 if (bag != null)
                 {
-                    // 屍袋吊在高空的候選點，只能被子彈打破
-                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false);
+                    // 從候選點上方（畫面外）落下
+                    float dropHeight = Mathf.Max(2.5f, dropPoint.position.y + 2.5f - targetPos.y);
+                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false, startHeight: dropHeight);
                 }
                 spawnedBags.Add(bagObj);
             }

@@ -195,6 +195,11 @@ namespace Tether.Boss
 
             if (totalDamage > 0f)
             {
+                // 結算是全場傷害，爆炸閃光也蓋滿整個場地
+                foreach (OC_Bag bag in trackedBags)
+                {
+                    if (bag != null && bag.IsAlive) ExplosionRangeVisual.Burst(bag.transform.position, 10f);
+                }
                 ApplyArenaWideDamage(totalDamage);
             }
 

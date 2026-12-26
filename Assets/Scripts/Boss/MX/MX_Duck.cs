@@ -44,6 +44,7 @@ namespace Tether.Boss
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
         [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 7.6：屍袋停在約 7 的高度時，圓在地面的寬度約等於原本一條直條（5.9）")]
         [SerializeField] private float bagExplosionRadius = 7.6f;
+        private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時顯示爆炸範圍
         [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
         [SerializeField] private float highBagRestWorldY = 7.0f;
         [Tooltip("高空屍袋從停留位置上方多高開始降下")]
@@ -286,9 +287,20 @@ namespace Tether.Boss
 
             // 1.0s ~ 9.0s：共用引信 8 秒
             remainingFuse = sharedFuseDuration;
+            bool finalWarningShown = false;
             while (remainingFuse > 0f)
             {
                 remainingFuse = Mathf.Max(0f, remainingFuse - Time.deltaTime);
+                // 引信快到底時，顯示剩下的屍袋會炸到哪裡
+                if (!finalWarningShown && remainingFuse <= FinalWarningSec)
+                {
+                    finalWarningShown = true;
+                    foreach (DuckLane lane in lanes)
+                    {
+                        if (lane.activeBag != null && !lane.isTriggered && !lane.isExploded)
+                            ExplosionRangeVisual.Warn(lane.activeBag.transform, bagExplosionRadius, remainingFuse);
+                    }
+                }
                 yield return null;
             }
 
@@ -353,6 +365,7 @@ namespace Tether.Boss
 
             if (flashDuration > 0f && bagObj != null)
             {
+                ExplosionRangeVisual.Warn(bagObj.transform, bagExplosionRadius, flashDuration);
                 float timer = 0f;
                 bool dim = false;
                 float interval = Mathf.Max(0.03f, flashInterval);
@@ -406,6 +419,7 @@ namespace Tether.Boss
         /// <summary>以屍袋為中心的圓形爆炸（半徑 bagExplosionRadius）：操控角色受傷、小怪直接擊殺。</summary>
         private void ExplodeAroundBag(int laneIndex, Vector2 center)
         {
+            ExplosionRangeVisual.Burst(center, bagExplosionRadius);
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, bagExplosionRadius);
 
             HashSet<GameObject> hitRoots = new HashSet<GameObject>();

@@ -186,9 +186,11 @@ namespace Tether.Boss
             preExplosionCoroutine = StartCoroutine(PreExplosionFlashAndDetonate(activeFlashDelay));
         }
 
-        public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false)
+        /// <param name="startHeight">從落點上方多高開始落下；負值表示使用 Prefab 的設定</param>
+        public void BeginDropSequence(Vector3 targetLandingPos, float durationSec = 1.0f, bool allowDamageWhileDropping = false, float startHeight = -1f)
         {
             if (isExploded) return;
+            if (startHeight >= 0f) dropStartHeightOffset = startHeight;
 
             if (dropCoroutine != null)
             {
@@ -242,10 +244,22 @@ namespace Tether.Boss
 
             isDescending = false;
             dropCoroutine = null;
+
+            // 會自己爆的屍袋落定後先顯示範圍；由混合機制控制的屍袋由該機制顯示
+            if (!disableSelfFuse && !externallyControlled && !isDetonating) ShowRange(0f);
+        }
+
+        /// <param name="warnSeconds">大於 0 為爆炸預警，0 為平常的範圍提示</param>
+        private void ShowRange(float warnSeconds)
+        {
+            if (explosionShape == ExplosionShape.StraightBeam) return;
+            if (warnSeconds > 0f) ExplosionRangeVisual.Warn(transform, radialRadius, warnSeconds);
+            else ExplosionRangeVisual.Idle(transform, radialRadius);
         }
 
         public void ForceClearWithoutExplosion()
         {
+            ExplosionRangeVisual.Clear(transform);
             isExploded = true;
             isDetonating = false;
             isDescending = false;
@@ -281,6 +295,7 @@ namespace Tether.Boss
         private IEnumerator PreExplosionFlashAndDetonate(float flashDuration)
         {
             isDetonating = true;
+            ShowRange(flashDuration);
             if (warningIndicator != null)
             {
                 warningIndicator.SetActive(true);
@@ -340,6 +355,7 @@ namespace Tether.Boss
             }
             else
             {
+                ExplosionRangeVisual.Burst(transform.position, radialRadius);
                 Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, radialRadius);
                 ApplyBlastDamage(hits, radialDamage, Vector2.zero);
                 Debug.Log($"<color=red>[OC_Bag] 半徑 {radialRadius} 爆炸完成！傷害 {radialDamage}</color>");
