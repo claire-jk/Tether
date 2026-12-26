@@ -30,6 +30,9 @@ namespace Tether.Boss
         private const float LaunchBlendDuration = 0.08f;
         private const float LaunchScale = 0.6f;
 
+        // 繩索粗細（連同花紋等比例縮放，長度不受影響）
+        private const float RopeScale = 0.5f;
+
         /// <summary>sprites 未設定時回傳 null（維持原本無外觀的行為）。</summary>
         public static HookRopeVisual Spawn(BossController boss, Transform anchor, float originOffset)
         {
@@ -135,7 +138,8 @@ namespace Tether.Boss
                 // 槍口與勾爪不一定同高，繩子直接連兩端
                 float ropeAngle = Mathf.Atan2(toRing.y, toRing.x) * Mathf.Rad2Deg;
                 ropeRenderer.transform.SetPositionAndRotation(origin, Quaternion.Euler(0f, 0f, ropeAngle));
-                ropeRenderer.size = new Vector2(ropeLength, ropeRenderer.sprite.bounds.size.y);
+                ropeRenderer.transform.localScale = new Vector3(RopeScale, RopeScale, 1f);
+                ropeRenderer.size = new Vector2(ropeLength / RopeScale, ropeRenderer.sprite.bounds.size.y);
             }
         }
     }

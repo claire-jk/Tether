@@ -133,6 +133,7 @@ $PY $S/anim.py <Name> --clip idle --preview DIR
 
 其他欄位：
 - 最外層 `"springs"`：頭髮、裙襬等的慣性 `[頻率Hz, 阻尼比, 風阻, 慣性, 最大角度]`，沒寫 tracks 的骨骼自動計算；跳躍、衝刺用動作的 `"vel": {"x","y"}`（unit/秒）提供風向。
+- 最外層 `"trousers": {布骨骼: {"leg": 腿骨, "bend": 0–1, "sway": 0–1}}`：褲管等包著腿的布，自動黏著腿走（範例見 Boss）。rigspec 該圖層要用 `regions` 把上下段分界放在膝蓋高度、`band` 固定腰帶、`front` 指定交錯時畫在上面的骨骼。
 - `"follow": {"hand_L": {"bone": "scythe", "slide": 沿握柄滑動px, "weight": 0–1}}`：另一隻手握住武器。
 - `"show": {"閉眼": [[時間,1],[時間,0]]}`：短暫顯示隱藏圖層。
 - `"partial": true` 只輸出寫到的骨骼（疊在全身動作上）；`"additive": true` 疊加動作。

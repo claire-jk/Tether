@@ -62,8 +62,10 @@ class Rig:
             bi = np.array(p["bones"])[np.array(p["boneIndex"]).reshape(-1, 4)]
             bw = np.array(p["weights"]).reshape(-1, 4)
             uv = np.stack([(v[:, 0] - n.x) * tw / n.size[0], (self.H - v[:, 1] - n.y) * th / n.size[1]], 1)
-            self.parts.append(dict(hidden=p["layer"] if p.get("hidden") else None, tex=tex, v=np.c_[v, np.ones(len(v))], tri=np.array(p["tris"]).reshape(-1, 3),
-                                   bi=bi, bw=bw, uv=uv, col=(self.cols[bi] * bw[..., None]).sum(1)))
+            tri, k = np.array(p["tris"]).reshape(-1, 3), p.get("frontTris", 0)
+            for tr in ([tri[:-k], tri[-k:]] if k else [tri]):       # 同圖層自我重疊：後畫的部分疊在上面
+                self.parts.append(dict(hidden=p["layer"] if p.get("hidden") else None, layer=p["layer"], tex=tex, v=np.c_[v, np.ones(len(v))], tri=tr,
+                                       bi=bi, bw=bw, uv=uv, col=(self.cols[bi] * bw[..., None]).sum(1)))
 
     def screen(self, p):
         return np.stack([(p[..., 0] + self.m) * self.s, (self.H - p[..., 1] + self.m) * self.s], -1)

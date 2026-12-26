@@ -121,9 +121,13 @@ def heat_weights(v, tri, segs, stiffness, bones=(), regions=()):
 
 def apply_overrides(w, v, bones, ovs):
     for o in ovs:
-        x, y, r = o["circle"]
-        f = max(o.get("feather", r * .4), 1e-3)
-        k = np.clip((r - np.linalg.norm(v - [x, y], axis=1)) / f, 0, 1)[:, None]
+        if "band" in o:                             # 橫帶（腰帶等）：[上緣 y, 下緣 y]，feather = [往上, 往下] 的過渡距離
+            (y0, y1), (f0, f1) = o["band"], o["feather"]
+            k = np.minimum(np.clip(1 - (y0 - v[:, 1]) / f0, 0, 1), np.clip(1 - (v[:, 1] - y1) / f1, 0, 1))[:, None]
+        else:
+            x, y, r = o["circle"]
+            f = max(o.get("feather", r * .4), 1e-3)
+            k = np.clip((r - np.linalg.norm(v - [x, y], axis=1)) / f, 0, 1)[:, None]
         k = k * k * (3 - 2 * k)
         target = np.zeros(len(bones))
         for b, val in (o["weights"] if "weights" in o else {o["bone"]: 1}).items():
@@ -216,10 +220,15 @@ def main():
         t0 = vc[tri]
         area = np.cross(np.pad(t0[:, 1] - t0[:, 0], ((0, 0), (0, 1))), np.pad(t0[:, 2] - t0[:, 0], ((0, 0), (0, 1))))[:, 2]
         tri = np.where((area < 0)[:, None], tri[:, ::-1], tri)
+        front = 0
+        if "front" in cfg:                          # 同一圖層內重疊時（兩條褲管交錯），這些骨骼的部分畫在上面
+            fw = wt[:, [bl.index(b) for b in cfg["front"]]].sum(1)[tri].mean(1)
+            hi = fw > .5
+            tri, front = np.concatenate([tri[~hi], tri[hi]]), int(hi.sum())
         e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
         ue, cnt = np.unique(e, axis=0, return_counts=True)
         vu = np.stack([vc[:, 0], H - vc[:, 1]], 1)
-        parts.append(dict(layer=n.name, **({"hidden": True} if n.name in spec.get("hidden", []) else {}), bones=[names.index(b) for b in bl],
+        parts.append(dict(layer=n.name, **({"hidden": True} if n.name in spec.get("hidden", []) else {}), **({"frontTris": front} if front else {}), bones=[names.index(b) for b in bl],
                           verts=vu.round(3).ravel().tolist(), tris=tri.ravel().tolist(), edges=ue[cnt == 1].ravel().tolist(),
                           boneIndex=idx.ravel().tolist(), weights=val.round(5).ravel().tolist()))
         for b in bl:

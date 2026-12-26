@@ -239,7 +239,29 @@ def springs(bones, tracks, cfg, dur, loop, vel, n):
     return out
 
 
-def bake(rig, name, clip, spring=None, moved=()):
+def trouser_pose(bones, idx, rest, pose, cfg, sway):
+    """褲管：每段布的骨骼黏在對應的腿骨上，一起轉、一起移動，腿才不會穿出來。
+    cfg {布骨骼: {"leg": 腿骨, "bend": 0–1}}；bend = 跟隨這一節關節彎曲的比例（小腿彎 60°、bend .8 → 布彎 48°）。"""
+    p = dict(pose)
+    M = preview.fk(bones, p)
+    for b, c in cfg.items():
+        i, l = idx[b], idx[c["leg"]]
+        up = bones[l]["parent"]
+        turn = lambda k: ang(M[k][:2, 0]) - ang(rest[k][:2, 0])
+        a = turn(up) + wrap180(turn(l) - turn(up)) * c.get("bend", 1)
+        r = math.radians(a)
+        d = rest[i][:2, 2] - rest[l][:2, 2]
+        pos = M[l][:2, 2] + [d[0] * math.cos(r) - d[1] * math.sin(r), d[0] * math.sin(r) + d[1] * math.cos(r)]
+        q = bones[i]["parent"]
+        off = M[q][:2, :2].T @ (pos - M[q][:2, 2]) - [bones[i]["x"], bones[i]["y"]]     # 父骨骼座標
+        w = math.radians(bones[q]["worldRot"])
+        p[b] = (wrap180(a + ang(rest[i][:2, 0]) - ang(M[q][:2, 0]) - bones[i]["rot"]) + sway.get(b, 0),
+                off[0] * math.cos(w) - off[1] * math.sin(w), off[0] * math.sin(w) + off[1] * math.cos(w))
+        M = preview.fk(bones, p)
+    return {b: p[b] for b in cfg}
+
+
+def bake(rig, name, clip, spring=None, moved=(), trousers=None):
     bones = rig["bones"]
     idx = {b["name"]: i for i, b in enumerate(bones)}
     dur, loop = clip["seconds"], clip.get("loop", False)
@@ -288,6 +310,22 @@ def bake(rig, name, clip, spring=None, moved=()):
                 v = [q - e * i / n for i, q in enumerate(v)]
             s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
             tracks[b] = {"rot": [[i * dt, v[i], s[i]] for i in range(n + 1)]}
+    if trousers and not clip.get("partial"):
+        rest = preview.fk(bones, {})
+        n = max(2, round(dur * max(FPS, clip.get("sample", FPS))))
+        dt = dur / n
+        sway = {b: tracks.pop(b)["rot"] for b in trousers if b in tracks}
+        got = {b: {c: [] for c in CH} for b in trousers}
+        for i in range(n + 1):
+            sw = {b: hermite(k, i * dt)[0] * trousers[b].get("sway", 0) for b, k in sway.items()}
+            for b, v in trouser_pose(bones, idx, rest, pose_at(tracks, i * dt), trousers, sw).items():
+                for c, q in zip(CH, v):
+                    got[b][c].append(q)
+        for b, tr in got.items():
+            tracks[b] = {}
+            for c, v in tr.items():
+                s = [((v[(i + 1) % n] - v[i - 1 if i else n - 1]) if loop else (v[min(i + 1, n)] - v[max(i - 1, 0)])) / (2 * dt) for i in range(n + 1)]
+                tracks[b][c] = [[i * dt, v[i], s[i]] for i in range(n + 1)]
     if not clip.get("partial"):             # 全身動作每根骨骼都要有曲線，切換動作時才不會殘留上一個姿勢
         flat = [[0, 0, 0], [dur, 0, 0]]
         for b in bones:
@@ -321,7 +359,7 @@ def bake_all(rig, spec):
     for n, c in clips.items():
         if hidden and not c.get("partial"):
             c = {**c, "show": {**{q: [[0, 0]] for q in hidden}, **c.get("show", {})}}
-        out.append(bake(rig, n, c, spec.get("springs"), moved))
+        out.append(bake(rig, n, c, spec.get("springs"), moved, spec.get("trousers")))
     return out
 
 
