@@ -165,6 +165,11 @@ namespace Tether.Boss
 
         private bool IsIgnoredCollider(Collider2D col)
         {
+            // 角色站地用的碰撞框不算身體，勾爪只認受擊框
+            if (col.gameObject.layer == Tether.Visual.CharacterHurtbox.IgnoreRaycastLayer)
+            {
+                return true;
+            }
             if (ownerObject != null && (col.gameObject == ownerObject || col.transform.IsChildOf(ownerObject.transform)))
             {
                 return true;

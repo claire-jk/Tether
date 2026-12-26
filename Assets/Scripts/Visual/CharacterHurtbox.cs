@@ -11,7 +11,8 @@ namespace Tether.Visual
     /// </summary>
     public class CharacterHurtbox : MonoBehaviour
     {
-        private const int IgnoreRaycastLayer = 2;
+        /// <summary>站地用的碰撞框所在圖層；會偵測所有圖層的攻擊要略過它。</summary>
+        public const int IgnoreRaycastLayer = 2;
         private const float OutlineInterval = 0.1f;       // 外框最多每 0.1 秒更新一次
         private const float OutlineThreshold = 0.06f;     // 變化小於這個距離就不更新
 
