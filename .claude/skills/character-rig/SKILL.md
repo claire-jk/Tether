@@ -83,6 +83,7 @@ $PY $S/build_rig.py Assets/Characters/<Name>/<Name>.psb ArtSource/Characters/<Na
 
 骨骼 head 放在**旋轉樞紐**（肩窩、手肘中心），不是圖層邊緣。命名用英文、左右用 `_L`/`_R`（角色自身的左右）或 `_F`/`_B`（前／後）；命名一旦有動畫就不要改，AnimationClip 以路徑綁定。
 軀幹標準三節 `hip`（骨盆，短）→ `spine`（腹，腰線到肋骨下緣）→ `chest`（胸，比腹短或相近），手臂與頭接 `chest`、腿與下襬接 `hip`；預覽時 `spine`、`chest` 同向一起彎也要檢查。
+包著肢體的布（褲管、袖子）不要給它獨立骨骼，直接綁在肢體骨骼上：該圖層用 `"copy"` 照抄底下圖層同位置的權重（兩層完全同步就不會穿模），`seam`／`apex` 把網格從兩管之間剪開，`front` 指定交錯時畫在上面的骨骼，`overrides` 的 `band` 固定腰帶；底下的圖層要在這層之前。範例見 Boss 的「身體」。
 頭髮、裙襬、披風、尾巴用 2–4 節骨骼鏈；五官與頭飾剛性綁頭。腳本的每個 ⚠ 都要處理或說明。
 
 ## 4. 預覽並請使用者確認
@@ -133,7 +134,6 @@ $PY $S/anim.py <Name> --clip idle --preview DIR
 
 其他欄位：
 - 最外層 `"springs"`：頭髮、裙襬等的慣性 `[頻率Hz, 阻尼比, 風阻, 慣性, 最大角度]`，沒寫 tracks 的骨骼自動計算；跳躍、衝刺用動作的 `"vel": {"x","y"}`（unit/秒）提供風向。
-- 最外層 `"trousers": {布骨骼: {"leg": 腿骨, "bend": 0–1, "sway": 0–1}}`：褲管等包著腿的布，自動黏著腿走（範例見 Boss）。rigspec 該圖層要用 `regions` 把上下段分界放在膝蓋高度、`band` 固定腰帶、`front` 指定交錯時畫在上面的骨骼。
 - `"follow": {"hand_L": {"bone": "scythe", "slide": 沿握柄滑動px, "weight": 0–1}}`：另一隻手握住武器。
 - `"show": {"閉眼": [[時間,1],[時間,0]]}`：短暫顯示隱藏圖層。
 - `"partial": true` 只輸出寫到的骨骼（疊在全身動作上）；`"additive": true` 疊加動作。

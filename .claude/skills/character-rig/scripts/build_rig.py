@@ -138,6 +138,79 @@ def apply_overrides(w, v, bones, ovs):
     return w
 
 
+def mesh_weights(v, pv, tri, pw):
+    """網格上任意點的權重；網格外的點取最近的邊緣（布比腿寬的部分）。"""
+    e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    a, d = pv[e[:, 0]], pv[e[:, 1]] - pv[e[:, 0]]
+    T = pv[tri]
+    m = np.linalg.inv(np.stack([T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]], 2))
+    out = np.empty((len(v), pw.shape[1]))
+    for i, p in enumerate(v):
+        uv = np.einsum("nij,nj->ni", m, p - T[:, 0])
+        bc = np.c_[1 - uv.sum(1), uv]
+        k = bc.min(1).argmax()
+        if bc[k].min() >= -1e-6:
+            out[i] = bc[k] @ pw[tri[k]]
+        else:
+            t = np.clip(((p - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+            k = np.linalg.norm(a + d * t[:, None] - p, axis=1).argmin()
+            out[i] = pw[e[k, 0]] * (1 - t[k]) + pw[e[k, 1]] * t[k]
+    return out
+
+
+def cut_mesh(v, tri, seam, apex):
+    """沿 seam 折線把網格切開；apex 以下左右各用自己的頂點（褲襠開口），兩條褲管才能分開。
+    回傳 頂點、三角形、每個頂點的側別（-1 左、1 右、0 共用）。"""
+    v, side, out, made = [tuple(p) for p in v], [0] * len(v), [], {}
+    f = lambda p: p[0] - np.interp(p[1], seam[:, 1], seam[:, 0])
+
+    def vert(key, p, s):
+        s = s if p[1] > apex else 0
+        if s == 0 and isinstance(key, int):
+            return key
+        if (key, s) not in made:
+            made[key, s] = len(v); v.append(tuple(p)); side.append(s)
+        return made[key, s]
+    for t in tri.tolist():
+        d = [f(v[i]) for i in t]
+        for s in (-1, 1):
+            poly = []
+            for k in range(3):
+                i, j, a, b = t[k], t[(k + 1) % 3], d[k] * s, d[(k + 1) % 3] * s
+                if a >= 0:
+                    poly.append(vert(i, v[i], s))
+                if a * b < 0:
+                    lo, hi = min(i, j), max(i, j)
+                    q = f(v[lo]) / (f(v[lo]) - f(v[hi]))
+                    poly.append(vert((lo, hi), np.array(v[lo]) + (np.array(v[hi]) - v[lo]) * q, s))
+            if len(poly) >= 3 and max(d[k] * s for k in range(3)) > 0:
+                out += [[poly[0], poly[k], poly[k + 1]] for k in range(1, len(poly) - 1)]
+    out = np.array(out)
+    used = np.unique(out)
+    re = np.full(len(v), -1); re[used] = np.arange(len(used))
+    return np.array(v)[used], re[out], np.array(side)[used]
+
+
+def copy_weights(w, v, side_of, bones, cfg, done):
+    """包著肢體的布（褲管、袖子）：直接照抄底下圖層同一位置的權重，兩層完全同步就不會穿模。
+    cfg {"below": y, "seam": [[x, y, 半寬], ...], "apex": 開口頂端 y, "part": 開口往下多長內完全分開, "left"/"right": 圖層}
+    seam 是左右兩管的分界線，半寬內平滑混合。"""
+    seam = np.array(cfg["seam"], float)
+    sx, sw = (np.interp(v[:, 1], seam[:, 1], seam[:, k]) for k in (0, 2))
+    k = np.clip((v[:, 0] - sx) / np.maximum(sw, .5) * .5 + .5, 0, 1)
+    k = k * k * (3 - 2 * k)
+    keep = 1 - np.clip((v[:, 1] - cfg["apex"]) / cfg["part"], 0, 1)      # 開口以下逐漸只跟自己那條腿
+    left = np.where(side_of != 0, side_of < 0, v[:, 0] < sx)
+    k = np.where(left, k * keep, 1 - (1 - k) * keep)
+    got = np.zeros_like(w)
+    for side, mix in ((cfg["left"], 1 - k), (cfg["right"], k)):
+        *mesh, pb = done[side]
+        q = mesh_weights(v, *mesh)
+        for j, b in enumerate(pb):
+            got[:, bones.index(b)] += q[:, j] * mix
+    return np.where((v[:, 1] >= cfg["below"])[:, None], got, w)
+
+
 def top4(w):
     w = np.where(w < .01, 0, w)
     if w.shape[1] > 4:
@@ -193,7 +266,7 @@ def main():
     if missing or extra:
         raise SystemExit(f"rigspec 與 PSB 圖層不一致。未設定：{missing}　PSB 沒有：{sorted(extra)}")
 
-    parts, driven = [], {}
+    parts, driven, done = [], {}, {}
     for n, vis in layers:
         cfg = spec["layers"].get(n.name)
         if cfg is None:
@@ -207,6 +280,10 @@ def main():
         rigid = len(bl) == 1
         grid = cfg.get("grid") or float(np.clip(max(w, h) / (6 if rigid else 12), 8, 200))
         v, tri, cover = make_mesh(n.rgba[..., 3], grid)
+        side = np.zeros(len(v))
+        if "copy" in cfg:
+            c = cfg["copy"]
+            v, tri, side = cut_mesh(v, tri, np.array(c["seam"], float) - [n.x, n.y, 0], c["apex"] - n.y)
         vc = v + [n.x, n.y]                                            # 畫布座標 y 向下
         if rigid:
             wt = np.ones((len(v), 1))
@@ -214,7 +291,10 @@ def main():
             sp = {b["name"]: b for b in spec["bones"]}
             segs = [(np.array(sp[b]["head"], float), np.array(sp[b]["tail"], float)) for b in bl]
             wt = heat_weights(vc, tri, segs, cfg.get("stiffness", 1.0), bl, cfg.get("regions", []))
+        if "copy" in cfg:
+            wt = copy_weights(wt, vc, side, bl, cfg["copy"], done)
         wt = apply_overrides(wt, vc, bl, cfg.get("overrides", []))
+        done[n.name] = vc, tri, wt, bl
         idx, val = top4(wt)
         # Unity：y 向上、順時針
         t0 = vc[tri]
