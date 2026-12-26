@@ -95,6 +95,13 @@ namespace Tether.Visual
 
         protected override void Drive(float dt)
         {
+            if (Hurtbox != null)
+            {
+                // 飛出途中用原本的框，碰到地形、弱點的時機才不會改變
+                if (partner.IsBallFlying) Hurtbox.RestoreBox();
+                else Hurtbox.SetBox(HurtCenter, HurtSize);
+            }
+
             bool recalled = Recalled;
             if (recalled != wasRecalled)
             {

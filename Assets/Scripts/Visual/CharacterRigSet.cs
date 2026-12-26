@@ -18,6 +18,14 @@ namespace Tether.Visual
             public float speed;
         }
 
+        [Serializable]
+        public class OutlinePoint
+        {
+            public string bone;
+            [Tooltip("該骨骼座標內的位置（unit）")]
+            public Vector2 point;
+        }
+
         public GameObject prefab;
         [Tooltip("角色之間的身高比例；由 animspec 的 displayScale 產生")]
         public float displayScale = 1f;
@@ -29,6 +37,11 @@ namespace Tether.Visual
         public Vector2 muzzleOffset;
         [Tooltip("平常不顯示、由動作控制的圖層")]
         public string[] hiddenLayers = Array.Empty<string>();
+        [Tooltip("方框受擊範圍：中心離腳底的高度與大小（unit，未乘 Display Scale）；大小為 0 代表不使用")]
+        public float hurtCenterY;
+        public Vector2 hurtSize;
+        [Tooltip("貼合外型的受擊外框；有設定時優先於方框")]
+        public OutlinePoint[] hurtOutline = Array.Empty<OutlinePoint>();
         public Entry[] clips = Array.Empty<Entry>();
     }
 }

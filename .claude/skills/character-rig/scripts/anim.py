@@ -13,6 +13,7 @@ import multiprocessing as mp
 import os
 import subprocess
 
+import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
 
@@ -405,6 +406,25 @@ def render(name, rig, clips, out, height, fps0, spec):
             print(f"✔ {base}.gif / .mp4 / _poses.png")
 
 
+def outline(rig, layers, eps=9):
+    """受擊外框：指定圖層的網格頂點依主導骨骼分組，各取凸包，換成該骨骼的座標。遊戲中再合成一個凸包。"""
+    b, M = rig["bones"], preview.fk(rig["bones"], {})
+    group = {}
+    for p in rig["parts"]:
+        if p["layer"] in layers:
+            v = np.array(p["verts"]).reshape(-1, 2)
+            bi = np.array(p["bones"])[np.array(p["boneIndex"]).reshape(-1, 4)]
+            for q, i in zip(v, bi[np.arange(len(v)), np.array(p["weights"]).reshape(-1, 4).argmax(1)]):
+                group.setdefault(int(i), []).append(q)
+    out = []
+    for i, pts in sorted(group.items()):
+        h = cv2.approxPolyDP(cv2.convexHull(np.array(pts, np.float32)), eps, True)[:, 0]
+        for q in h:
+            x, y, _ = np.linalg.inv(M[i]) @ [q[0], q[1], 1]
+            out.append(dict(bone=b[i]["name"], x=round(float(x), 1), y=round(float(y), 1)))
+    return out
+
+
 def rig_info(rig, spec):
     """給遊戲端掛角色用：根骨骼離地高度、槍口位置（該骨骼的座標，像素）、平常隱藏的圖層。"""
     b = rig["bones"]
@@ -415,6 +435,10 @@ def rig_info(rig, spec):
         i = [q["name"] for q in b].index(bone)
         p = np.linalg.inv(preview.fk(b, {})[i]) @ [x, rig["canvasH"] - y, 1]
         o.update(muzzleBone=bone, muzzleX=round(p[0], 1), muzzleY=round(p[1], 1))
+    if "hurtBox" in spec:                       # [中心離腳底, 寬, 高]：主角用的方框受擊範圍
+        o.update(zip(("hurtCenterY", "hurtWidth", "hurtHeight"), spec["hurtBox"]))
+    if "hurtOutline" in spec:
+        o["outline"] = outline(rig, spec["hurtOutline"])
     return o
 
 

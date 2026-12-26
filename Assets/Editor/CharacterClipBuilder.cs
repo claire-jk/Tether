@@ -28,7 +28,16 @@ public static class CharacterClipBuilder
         public string[] hidden;          // 平常不顯示的圖層
         public string muzzleBone;
         public float muzzleX, muzzleY;   // 像素：槍口在該骨骼座標內的位置
+        public float hurtCenterY, hurtWidth, hurtHeight;   // 像素：方框受擊範圍
+        public Point[] outline;          // 貼合外型的受擊外框
         public Clip[] clips;
+    }
+
+    [Serializable]
+    class Point
+    {
+        public string bone;
+        public float x, y;   // 像素，該骨骼座標
     }
 
     [Serializable]
@@ -191,6 +200,10 @@ public static class CharacterClipBuilder
         set.rootHeight = file.rootHeight / ppu;
         set.muzzleBone = file.muzzleBone;
         set.muzzleOffset = new Vector2(file.muzzleX, file.muzzleY) / ppu;
+        set.hurtCenterY = file.hurtCenterY / ppu;
+        set.hurtSize = new Vector2(file.hurtWidth, file.hurtHeight) / ppu;
+        set.hurtOutline = (file.outline ?? Array.Empty<Point>())
+            .Select(p => new CharacterRigSet.OutlinePoint { bone = p.bone, point = new Vector2(p.x, p.y) / ppu }).ToArray();
         set.hiddenLayers = file.hidden ?? Array.Empty<string>();
         set.clips = entries.ToArray();
         if (newSet)

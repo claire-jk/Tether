@@ -37,6 +37,11 @@ namespace Tether.Visual
         protected Transform Pivot { get; private set; }
         protected RigAnimator Rig { get; private set; }
         protected Transform Muzzle { get; private set; }
+        protected CharacterHurtbox Hurtbox { get; private set; }
+        public bool HasHurtRect => rigSet != null && rigSet.hurtSize.x > 0f && rigSet.hurtSize.y > 0f;
+        /// <summary>方框受擊範圍（角色物件座標）。</summary>
+        public Vector2 HurtCenter => new Vector2(0f, footOffset + rigSet.hurtCenterY * Scale);
+        public Vector2 HurtSize => rigSet.hurtSize * Scale;
         protected bool Ready => Rig != null;
         private float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
 
@@ -115,6 +120,38 @@ namespace Tether.Visual
             Rig = new RigAnimator(animator, rigSet, $"{name} Rig");
             Rig.Play("idle");
             Pivot.localScale = new Vector3(Scale, Scale, 1f);
+            SetupHurtbox();
+        }
+
+        private void SetupHurtbox()
+        {
+            bool useOutline = rigSet.hurtOutline != null && rigSet.hurtOutline.Length >= 3;
+            if (!useOutline && !HasHurtRect) return;
+            Hurtbox = CharacterHurtbox.Create(gameObject);
+            if (Hurtbox == null) return;
+
+            if (useOutline)
+            {
+                var outlineBones = new Transform[rigSet.hurtOutline.Length];
+                var outlinePoints = new Vector2[rigSet.hurtOutline.Length];
+                for (int i = 0; i < outlineBones.Length; i++)
+                {
+                    outlineBones[i] = Bone(rigSet.hurtOutline[i].bone);
+                    outlinePoints[i] = rigSet.hurtOutline[i].point;
+                }
+                ApplyFacing(0f);
+                Hurtbox.UseOutline(outlineBones, outlinePoints, footOffset);
+            }
+            else
+            {
+                Hurtbox.SetBox(HurtCenter, HurtSize);
+            }
+        }
+
+        private void FixedUpdate()
+        {
+            // 翻面過渡中寬度會被壓扁，等翻完再更新
+            if (Hurtbox != null && Mathf.Abs(facingBlend) >= 1f) Hurtbox.UpdateOutline();
         }
 
         // 在遊戲邏輯的 Update 之後、Animator 計算之前決定動作，同一格就會反映

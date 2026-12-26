@@ -28,6 +28,7 @@ namespace Tether.Visual
         private bool wasDashing;
         private bool wasStepping;
         private FormationState lastFormation;
+        private PartnerRigVisual partnerVisual;
 
         private bool Shown => switchManager == null || switchManager.currentState == GameControlState.Deployed;
 
@@ -68,6 +69,7 @@ namespace Tether.Visual
         protected override void Drive(float dt)
         {
             airTime = player.IsGrounded ? 0f : airTime + dt;
+            UpdateHurtbox();
             if (!Shown)
             {
                 wasHit = wasDashing = wasStepping = false;
@@ -81,6 +83,15 @@ namespace Tether.Visual
 
             bool canAim = DriveBody();
             DriveUpperBody(dt, canAim);
+        }
+
+        /// <summary>防禦模式畫面上是諾拉，受擊框也換成諾拉的身形。</summary>
+        private void UpdateHurtbox()
+        {
+            if (Hurtbox == null) return;
+            if (partnerVisual == null) partnerVisual = FindAnyObjectByType<PartnerRigVisual>();
+            RigVisual shape = !Shown && partnerVisual != null && partnerVisual.HasHurtRect ? partnerVisual : (RigVisual)this;
+            Hurtbox.SetBox(shape.HurtCenter, shape.HurtSize);
         }
 
         /// <returns>這個動作期間右手能不能瞄準</returns>
