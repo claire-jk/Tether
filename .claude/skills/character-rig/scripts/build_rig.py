@@ -158,6 +158,32 @@ def mesh_weights(v, pv, tri, pw):
     return out
 
 
+def trim_mesh(v, tri, w, line):
+    """裁掉折線 line [[x, y], ...] 以上的網格（藏在褲管裡、永遠不該露出來的部分）；只動網格，不動原圖。"""
+    line = np.array(line, float)
+    f = lambda p: p[1] - np.interp(p[0], line[:, 0], line[:, 1])
+    v, w, out, made = list(v), list(w), [], {}
+    d = [f(p) for p in v]
+    for t in tri.tolist():
+        poly = []
+        for k in range(3):
+            i, j = t[k], t[(k + 1) % 3]
+            if d[i] >= 0:
+                poly.append(i)
+            if d[i] * d[j] < 0:
+                e = (min(i, j), max(i, j))
+                if e not in made:
+                    q = d[e[0]] / (d[e[0]] - d[e[1]])
+                    made[e] = len(v)
+                    v.append(v[e[0]] * (1 - q) + v[e[1]] * q); w.append(w[e[0]] * (1 - q) + w[e[1]] * q)
+                poly.append(made[e])
+        out += [[poly[0], poly[k], poly[k + 1]] for k in range(1, len(poly) - 1)]
+    out = np.array(out)
+    used = np.unique(out)
+    re = np.full(len(v), -1); re[used] = np.arange(len(used))
+    return np.array(v)[used], re[out], np.array(w)[used]
+
+
 def cut_mesh(v, tri, seam, apex):
     """沿 seam 折線把網格切開；apex 以下左右各用自己的頂點（褲襠開口），兩條褲管才能分開。
     回傳 頂點、三角形、每個頂點的側別（-1 左、1 右、0 共用）。"""
@@ -295,6 +321,9 @@ def main():
             wt = copy_weights(wt, vc, side, bl, cfg["copy"], done)
         wt = apply_overrides(wt, vc, bl, cfg.get("overrides", []))
         done[n.name] = vc, tri, wt, bl
+        if "trim" in cfg:
+            vc, tri, wt = trim_mesh(vc, tri, wt, cfg["trim"])
+            v = vc - [n.x, n.y]
         idx, val = top4(wt)
         # Unity：y 向上、順時針
         t0 = vc[tri]

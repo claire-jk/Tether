@@ -32,10 +32,10 @@
   {"name":"apron_L2","parent":"apron_L1","head":[1175,1450],"tail":[1205,1690],"rom":[-15,15]}
  ],
  "layers": {
-  "左腳":{"bones":["hip","thigh_L","shin_L","foot_L"],"grid":36,
+  "左腳":{"bones":["hip","thigh_L","shin_L","foot_L"],"grid":36,"trim":[[0,1738],[1062,1738],[1076,1700],[1188,1675],[1342,1652]],
    "regions":[{"poly":[[0,0],[2048,0],[2048,2048],[0,2048]],"bones":["thigh_L","shin_L","foot_L"]}],
    "overrides":[{"band":[1080,1205],"bone":"hip","feather":[60,100]}]},
-  "右腳":{"bones":["hip","thigh_R","shin_R","foot_R"],"grid":36,
+  "右腳":{"bones":["hip","thigh_R","shin_R","foot_R"],"grid":36,"trim":[[0,1650],[674,1652],[865,1674],[1006,1702],[2048,1702]],
    "regions":[{"poly":[[0,0],[2048,0],[2048,2048],[0,2048]],"bones":["thigh_R","shin_R","foot_R"]}],
    "overrides":[{"band":[1080,1205],"bone":"hip","feather":[60,100]}]},
   "軟管":{"bones":["hose_1","hose_2","hose_3","gun"],"grid":30,"stiffness":2,"overrides":[{"circle":[1590,1465,28],"bone":"gun","feather":12}]},
