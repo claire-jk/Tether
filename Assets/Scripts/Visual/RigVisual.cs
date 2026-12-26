@@ -18,7 +18,7 @@ namespace Tether.Visual
         [SerializeField] protected SpriteRenderer sourceRenderer;
         [Tooltip("一併藏起來的測試用圖（眼睛、槍口方塊等）")]
         [SerializeField] protected SpriteRenderer[] placeholders = new SpriteRenderer[0];
-        [Tooltip("角色大小倍率；1 = 綁骨的原始大小（約 2.1～2.3 unit 高）")]
+        [Tooltip("額外的大小倍率，播放中可即時調整；角色本身的身高比例在 RigSet 的 Display Scale")]
         [SerializeField] protected float visualScale = 1f;
         [Tooltip("腳底相對角色物件中心的高度（碰撞框底部）")]
         [SerializeField] protected float footOffset = -0.5f;
@@ -38,6 +38,7 @@ namespace Tether.Visual
         protected RigAnimator Rig { get; private set; }
         protected Transform Muzzle { get; private set; }
         protected bool Ready => Rig != null;
+        private float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
 
         protected virtual void Awake()
         {
@@ -113,7 +114,7 @@ namespace Tether.Visual
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             Rig = new RigAnimator(animator, rigSet, $"{name} Rig");
             Rig.Play("idle");
-            Pivot.localScale = new Vector3(visualScale, visualScale, 1f);
+            Pivot.localScale = new Vector3(Scale, Scale, 1f);
         }
 
         // 在遊戲邏輯的 Update 之後、Animator 計算之前決定動作，同一格就會反映
@@ -142,7 +143,7 @@ namespace Tether.Visual
             float x = Mathf.Abs(facingBlend) < 0.1f ? 0.1f * target : facingBlend;
             // 角色物件本身可能已經用負的 scale.x 翻面，先抵銷
             float parent = transform.lossyScale.x < 0f ? -1f : 1f;
-            Pivot.localScale = new Vector3(visualScale * x * parent, visualScale, 1f);
+            Pivot.localScale = new Vector3(Scale * x * parent, Scale, 1f);
         }
 
         /// <summary>播放一次性動作。commit 秒（動作時間）之後，有移動等需求就可以打斷；否則播到結束。</summary>
@@ -186,7 +187,7 @@ namespace Tether.Visual
         /// <summary>移動動作的播放速度：讓腳步跟實際速度對得上。</summary>
         protected float FootSpeed(string clip, float actualSpeed)
         {
-            float authored = Rig.ClipSpeed(clip) * visualScale;
+            float authored = Rig.ClipSpeed(clip) * Scale;
             return authored > 0.01f ? Mathf.Clamp(Mathf.Abs(actualSpeed) / authored, 0.4f, 1.8f) : 1f;
         }
 

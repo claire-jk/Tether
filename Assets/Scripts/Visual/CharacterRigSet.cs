@@ -19,6 +19,8 @@ namespace Tether.Visual
         }
 
         public GameObject prefab;
+        [Tooltip("角色之間的身高比例；由 animspec 的 displayScale 產生")]
+        public float displayScale = 1f;
         public string rootBone;
         [Tooltip("靜止姿勢時，根骨骼離腳底的高度（unit）")]
         public float rootHeight;

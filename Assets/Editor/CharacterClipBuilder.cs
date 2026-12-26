@@ -22,6 +22,7 @@ public static class CharacterClipBuilder
         public string name;
         public float frameRate;
         public float pixelsPerUnit;
+        public float displayScale;       // 角色之間的身高比例
         public string rootBone;
         public float rootHeight;         // 像素：靜止時根骨骼離腳底的高度
         public string[] hidden;          // 平常不顯示的圖層
@@ -185,6 +186,7 @@ public static class CharacterClipBuilder
             set = ScriptableObject.CreateInstance<CharacterRigSet>();
         float ppu = importer.spritePixelsPerUnit;
         set.prefab = prefab;
+        set.displayScale = file.displayScale > 0f ? file.displayScale : 1f;
         set.rootBone = file.rootBone;
         set.rootHeight = file.rootHeight / ppu;
         set.muzzleBone = file.muzzleBone;
