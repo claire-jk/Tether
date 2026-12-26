@@ -110,6 +110,8 @@ namespace Tether.Boss
         [Header("畫面內高度")]
         [Tooltip("半空時從腳底到畫面上緣至少保留的高度（身高＋血條），避免老卡爾超出畫面")]
         [SerializeField] private float halfAirVisibleHeight = 2.9f;
+        [Tooltip("場地中央有屍袋時，老卡爾往旁邊移的距離（屍袋間距 5.3 的一半）")]
+        [SerializeField] private float halfAirSideOffset = 2.65f;
 
         private float bossFootToCenter = 0.5f;
         private bool isBerserkActive = false;
@@ -175,6 +177,30 @@ namespace Tether.Boss
         private float ResolveHalfAirY()
         {
             return Mathf.Min(groundReferenceY + halfAirHeight, GetScreenTopY() - halfAirVisibleHeight + bossFootToCenter);
+        }
+
+        /// <summary>半空的水平位置：場地中央；中央還吊著屍袋時，移到旁邊沒有屍袋的空檔，才不會疊在一起、擋住子彈。</summary>
+        private float ResolveHalfAirX()
+        {
+            float center = ResolveArenaCenterXFallback();
+            float playerX = bossController != null && bossController.PlayerTransform != null ? bossController.PlayerTransform.position.x : center;
+            // 優先移到遠離玩家的那一側
+            float away = playerX > center ? -1f : 1f;
+            float[] candidates = { center, center + away * halfAirSideOffset, center - away * halfAirSideOffset };
+            foreach (float x in candidates)
+            {
+                bool blocked = false;
+                foreach (GameObject bag in spawnedBags)
+                {
+                    if (bag != null && Mathf.Abs(bag.transform.position.x - x) < halfAirSideOffset * 0.8f)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) return x;
+            }
+            return center;
         }
 
         /// <summary>畫面上緣的高度（扣掉玩家按 W 往上看的位移）。</summary>
@@ -659,7 +685,7 @@ namespace Tether.Boss
                 // B1.6：半空位置在場地中央。此時還在畫面外，直接對齊水平位置
                 if (bossTransform != null)
                 {
-                    bossTransform.position = new Vector3(ResolveArenaCenterXFallback(), bossTransform.position.y, bossTransform.position.z);
+                    bossTransform.position = new Vector3(ResolveHalfAirX(), bossTransform.position.y, bossTransform.position.z);
                 }
                 MoveBossToHeightOverDuration(ResolveHalfAirY(), carlMidAirDropDuration);
                 StopM3AttackableCoroutine();
@@ -813,6 +839,7 @@ namespace Tether.Boss
             float elapsed = 0f;
             bool toggle = false;
             float interval = Mathf.Max(0.02f, bagFlashInterval);
+            Vector3 baseScale = bagPrefab != null ? bagPrefab.transform.localScale : Vector3.one;
 
             while (elapsed < flashSec)
             {
@@ -827,7 +854,7 @@ namespace Tether.Boss
                     {
                         sr.color = toggle ? Color.red : Color.white;
                     }
-                    bag.transform.localScale = toggle ? Vector3.one * 1.18f : Vector3.one;
+                    bag.transform.localScale = toggle ? baseScale * 1.18f : baseScale;
                 }
 
                 yield return new WaitForSeconds(interval);
@@ -979,18 +1006,11 @@ namespace Tether.Boss
                 Vector3 targetPos = dropPoint.position;
 
                 GameObject bagObj = Instantiate(bagPrefab, targetPos, Quaternion.identity);
-                // 候選點只決定水平位置：這種屍袋沒有剛體，要直接降到地面
-                BoxCollider2D bagBox = bagObj.GetComponentInChildren<BoxCollider2D>();
-                float bagHalfHeight = bagBox != null
-                    ? (bagBox.size.y * 0.5f - bagBox.offset.y) * Mathf.Abs(bagBox.transform.lossyScale.y)
-                    : 0.75f;
-                targetPos.y = groundReferenceY + bagHalfHeight;
                 OC_Bag bag = bagObj.GetComponent<OC_Bag>();
                 if (bag != null)
                 {
-                    // 從候選點上方（畫面外）落下
-                    float dropHeight = Mathf.Max(2.5f, dropPoint.position.y + 2.5f - targetPos.y);
-                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false, startHeight: dropHeight);
+                    // 屍袋吊在高空的候選點，只能被子彈打破
+                    bag.BeginDropSequence(targetPos, bagDropDuration, allowDamageWhileDropping: false);
                 }
                 spawnedBags.Add(bagObj);
             }
