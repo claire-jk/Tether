@@ -316,7 +316,7 @@ def unpack(baked):
 def bake_all(rig, spec):
     clips = spec["clips"]
     moved = {b for c in clips.values() for b, tr in c["tracks"].items() if "x" in tr or "y" in tr}
-    hidden = {q for c in clips.values() for q in c.get("show", {})}      # 平常要關掉的圖層：每個全身動作都明確關閉
+    hidden = sorted({q for c in clips.values() for q in c.get("show", {})})     # 平常要關掉的圖層：每個全身動作都明確關閉
     out = []
     for n, c in clips.items():
         if hidden and not c.get("partial"):
