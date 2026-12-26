@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""場地完稿 PSD → Unity 用的分層 PNG（含 .meta）與 BossArena.prefab。
+"""BossArena.psd（原檔名：場地完稿.psd）→ Unity 用的分層 PNG（含 .meta）與 BossArena.prefab。
 
 用法（環境同 .claude/skills/character-rig）：
-    ~/.cache/rigenv/bin/python ArtSource/Environments/BossArena/build.py 場地完稿.psd
+    ~/.cache/rigenv/bin/python ArtSource/Environments/BossArena/build.py ArtSource/Environments/BossArena/BossArena.psd
 
 輸出在 Assets/Environments/BossArena/，可重複執行；GUID 與 fileID 由名稱推得，重跑不會斷參考。
 重跑會覆蓋 prefab：位置、排序要改請改這裡的 PLACE，不要直接改 prefab。
