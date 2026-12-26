@@ -36,6 +36,7 @@
   "右腳":{"bones":["thigh_R","shin_R","foot_R"],"grid":50},
   "軟管":{"bones":["hose_1","hose_2","hose_3","gun"],"grid":30,"stiffness":2,"overrides":[{"circle":[1590,1465,28],"bone":"gun","feather":12}]},
   "左手":{"bones":["upper_arm_L","forearm_L","hand_L"],"grid":38,"stiffness":2,"overrides":[{"circle":[1495,1280,125],"bone":"hand_L","feather":35}]},
+  "勾爪":{"bones":["gun"]},
   "噴槍":{"bones":["gun"]},
   "左手手指":{"bones":["hand_L"]},
   "身體":{"bones":["chest","spine","hip","apron_R1","apron_R2","apron_L1","apron_L2"],"grid":52,
@@ -48,7 +49,7 @@
    "overrides":[{"circle":[1040,370,190],"bone":"head","feather":40},{"circle":[930,610,75],"bone":"chest","feather":25},{"circle":[1080,680,75],"bone":"chest","feather":25}]},
   "閉眼":{"bones":["head"]}
  },
- "hidden": ["閉眼"],
+ "hidden": ["閉眼","勾爪"],
  "ignore": [],
  "idle": {"seconds":3.0,"blink":{"layer":"閉眼","at":0.7,"len":0.05},"tracks":{
   "hip":{"y":[5,0]},"spine":{"rot":[0.6,0]},"chest":{"rot":[0.8,0.08]},"head":{"rot":[1.2,0.15]},
