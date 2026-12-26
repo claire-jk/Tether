@@ -227,6 +227,8 @@ public class FormationArea : MonoBehaviour
         foreach (var col in hitColliders)
         {
             if (col == null) continue;
+            // 角色站地用的碰撞框不算身體，否則同一個敵人會被算兩次
+            if (col.gameObject.layer == Tether.Visual.CharacterHurtbox.IgnoreRaycastLayer) continue;
 
             // 1. 敵人／Boss／小怪分支：FB_Normal 造成每秒 15 傷與削韌
             if (effectType == FormationEffectType.FB_Normal &&
