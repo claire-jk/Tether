@@ -1,0 +1,282 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd12013ea3e74bceaa89f84586813965, type: 3}
+  m_Name: Boss_RigSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.CharacterRigSet
+  prefab: {fileID: -8653719598885068355, guid: 2773f02e7750a2442a3f13693d4721f1, type: 3}
+  displayScale: 0.786
+  rootBone: hip
+  rootHeight: 1.2368
+  bodyHeight: 3.0032
+  muzzleBone: gun
+  muzzleOffset: {x: 0.4272, y: -0.08544}
+  hiddenLayers:
+  - "\u52FE\u722A"
+  - "\u9589\u773C"
+  hurtCenterY: 0
+  hurtSize: {x: 0, y: 0}
+  hurtOutline:
+  - bone: hip
+    point: {x: 0.2504, y: -0.3976}
+  - bone: hip
+    point: {x: 0.2424, y: 0.4312}
+  - bone: hip
+    point: {x: -0.0072, y: 0.5384}
+  - bone: hip
+    point: {x: -0.2232, y: 0.5048}
+  - bone: hip
+    point: {x: -0.1016, y: -0.3784}
+  - bone: spine
+    point: {x: 0.15408, y: -0.41056}
+  - bone: spine
+    point: {x: 0.3808, y: -0.34912}
+  - bone: spine
+    point: {x: 0.39536002, y: -0.288}
+  - bone: spine
+    point: {x: 0.3696, y: 0.31824}
+  - bone: spine
+    point: {x: 0.34336, y: 0.38896}
+  - bone: spine
+    point: {x: 0.18144, y: 0.39232}
+  - bone: chest
+    point: {x: 0.01168, y: -0.34208}
+  - bone: chest
+    point: {x: 0.20831999, y: -0.3424}
+  - bone: chest
+    point: {x: 0.44192, y: -0.256}
+  - bone: chest
+    point: {x: 0.5216, y: -0.14704001}
+  - bone: chest
+    point: {x: 0.59632003, y: 0.24976002}
+  - bone: chest
+    point: {x: 0.51408, y: 0.3224}
+  - bone: chest
+    point: {x: 0.0057599996, y: 0.3872}
+  - bone: chest
+    point: {x: -0.00784, y: -0.1728}
+  - bone: head
+    point: {x: 0.69136, y: -0.06}
+  - bone: head
+    point: {x: 0.71904, y: 0.05168}
+  - bone: head
+    point: {x: 0.36352, y: 0.17504}
+  - bone: head
+    point: {x: -0.03424, y: 0.28608}
+  - bone: head
+    point: {x: -0.088, y: 0.20576002}
+  - bone: head
+    point: {x: -0.0608, y: -0.20335999}
+  - bone: head
+    point: {x: 0.05456, y: -0.33743998}
+  - bone: head
+    point: {x: 0.1608, y: -0.41872}
+  - bone: head
+    point: {x: 0.2424, y: -0.42288}
+  - bone: head
+    point: {x: 0.39023998, y: -0.36848}
+  - bone: hair_T
+    point: {x: -0.16416, y: -0.01712}
+  - bone: hair_T
+    point: {x: -0.041279998, y: -0.08112}
+  - bone: hair_T
+    point: {x: 0.14016, y: -0.09056}
+  - bone: hair_T
+    point: {x: 0.22928001, y: -0.04896}
+  - bone: hair_T
+    point: {x: 0.2952, y: 0.0392}
+  - bone: hair_T
+    point: {x: 0.15904, y: 0.1344}
+  - bone: hair_B
+    point: {x: 0.05408, y: -0.26448}
+  - bone: hair_B
+    point: {x: 0.11568, y: -0.24208}
+  - bone: hair_B
+    point: {x: 0.31376, y: 0.0064}
+  - bone: hair_B
+    point: {x: 0.32064, y: 0.041920003}
+  - bone: hair_B
+    point: {x: 0.27232, y: 0.1616}
+  - bone: hair_B
+    point: {x: 0.18128, y: 0.24288}
+  - bone: hair_B
+    point: {x: 0.0432, y: 0.13424}
+  - bone: hair_B
+    point: {x: -0.08112, y: -0.06768}
+  - bone: hair_B
+    point: {x: -0.073920004, y: -0.16768001}
+  - bone: thigh_L
+    point: {x: 0.43696, y: 0.25536}
+  - bone: thigh_L
+    point: {x: 0.00496, y: 0.2056}
+  - bone: thigh_L
+    point: {x: -0.0030399999, y: -0.1328}
+  - bone: thigh_L
+    point: {x: 0.04528, y: -0.16416}
+  - bone: thigh_L
+    point: {x: 0.4328, y: -0.20335999}
+  - bone: shin_L
+    point: {x: -0.029760001, y: 0.25728}
+  - bone: shin_L
+    point: {x: -0.0073599997, y: -0.20543998}
+  - bone: shin_L
+    point: {x: 0.35952, y: -0.19024}
+  - bone: shin_L
+    point: {x: 0.53968, y: -0.13888}
+  - bone: shin_L
+    point: {x: 0.36768, y: 0.19216}
+  - bone: shin_L
+    point: {x: 0.30703998, y: 0.25168002}
+  - bone: shin_L
+    point: {x: 0.16224, y: 0.29648}
+  - bone: foot_L
+    point: {x: 0.35552, y: 0.02368}
+  - bone: foot_L
+    point: {x: 0.28128, y: 0.104159996}
+  - bone: foot_L
+    point: {x: 0.15424, y: 0.10751999}
+  - bone: foot_L
+    point: {x: 0.061279997, y: 0.051840004}
+  - bone: foot_L
+    point: {x: -0.104159996, y: -0.123519994}
+  - bone: foot_L
+    point: {x: -0.09328, y: -0.17744}
+  - bone: foot_L
+    point: {x: -0.05344, y: -0.18431999}
+  - bone: foot_L
+    point: {x: 0.36176002, y: -0.0336}
+  - bone: thigh_R
+    point: {x: 0.4312, y: 0.30832}
+  - bone: thigh_R
+    point: {x: -0.056479998, y: 0.204}
+  - bone: thigh_R
+    point: {x: 0.0216, y: -0.1736}
+  - bone: thigh_R
+    point: {x: 0.15216, y: -0.24224}
+  - bone: thigh_R
+    point: {x: 0.44192, y: -0.21328}
+  - bone: thigh_R
+    point: {x: 0.47504, y: 0.096640006}
+  - bone: shin_R
+    point: {x: -0.01024, y: 0.31936002}
+  - bone: shin_R
+    point: {x: 0.011519999, y: -0.21503998}
+  - bone: shin_R
+    point: {x: 0.38048, y: -0.23328}
+  - bone: shin_R
+    point: {x: 0.61807996, y: -0.14576}
+  - bone: shin_R
+    point: {x: 0.59984, y: -0.09328}
+  - bone: shin_R
+    point: {x: 0.35968, y: 0.20144}
+  - bone: shin_R
+    point: {x: 0.19264, y: 0.33648}
+  - bone: foot_R
+    point: {x: 0.28208, y: 0.03664}
+  - bone: foot_R
+    point: {x: 0.13264, y: 0.11888}
+  - bone: foot_R
+    point: {x: 0.04512, y: 0.039520003}
+  - bone: foot_R
+    point: {x: -0.09504, y: -0.20384}
+  - bone: foot_R
+    point: {x: 0.29552, y: -0.026879998}
+  clips:
+  - name: idle
+    clip: {fileID: 7400000, guid: 643f8713db1ef5044b8d5402fc01992f, type: 2}
+    speed: 0
+  - name: walk
+    clip: {fileID: 7400000, guid: c1c16a53cb025f8478dc58f2fc7f3cf1, type: 2}
+    speed: 2
+  - name: midair_idle
+    clip: {fileID: 7400000, guid: 744dff51f3e178140a0b87773ac81094, type: 2}
+    speed: 0
+  - name: enter
+    clip: {fileID: 7400000, guid: db538b459dc0a5f4b993d3d6daf740d5, type: 2}
+    speed: 0
+  - name: charge_windup
+    clip: {fileID: 7400000, guid: 97332790a96fd53489b6f1fb1472b432, type: 2}
+    speed: 0
+  - name: charge_dash
+    clip: {fileID: 7400000, guid: b1233ff7b31e88a42bc52c050be61fa6, type: 2}
+    speed: 0
+  - name: bolt
+    clip: {fileID: 7400000, guid: e5c768b52044a3e4186201698627ad05, type: 2}
+    speed: 0
+  - name: bolt_recover
+    clip: {fileID: 7400000, guid: ebad9e8c9161ff5469e28d1c3fa89ce5, type: 2}
+    speed: 0
+  - name: backhand
+    clip: {fileID: 7400000, guid: 6869f6810b666bb4d88b38a6d8fc2b9e, type: 2}
+    speed: 0
+  - name: swing
+    clip: {fileID: 7400000, guid: 3d31fee14bf130c4e9518efd833ae2ba, type: 2}
+    speed: 0
+  - name: butcher
+    clip: {fileID: 7400000, guid: 0c90ec9e38b6eff498b0b1f0e5bfb9a9, type: 2}
+    speed: 0
+  - name: bloodseek_windup
+    clip: {fileID: 7400000, guid: 0379a2a79aac4db4bb47d9351fd9254d, type: 2}
+    speed: 0
+  - name: bloodseek_hop
+    clip: {fileID: 7400000, guid: f6754e6fd5330ae44938ccdd4bbf9161, type: 2}
+    speed: 14
+  - name: bloodseek_slashes
+    clip: {fileID: 7400000, guid: 85faf5f687b0c0143ae1fc65707e7acc, type: 2}
+    speed: 0
+  - name: hook_aim
+    clip: {fileID: 7400000, guid: 31109cf190538594492dfbf5eca2f01d, type: 2}
+    speed: 0
+  - name: hook_fire
+    clip: {fileID: 7400000, guid: 352a95907c3a45849b722cbf10e8d5c5, type: 2}
+    speed: 0
+  - name: hook_hold
+    clip: {fileID: 7400000, guid: 8856f07e2b2d4f64f8194f92f6e52532, type: 2}
+    speed: 0
+  - name: hook_pull
+    clip: {fileID: 7400000, guid: 7dda332f9d280824fbf0e2c97d7581bf, type: 2}
+    speed: 0
+  - name: hook_slash
+    clip: {fileID: 7400000, guid: a8eee1e18dd770544b84a89e41dd5e7b, type: 2}
+    speed: 0
+  - name: hook_miss
+    clip: {fileID: 7400000, guid: c1206a39b3139fd47bcb043145ec9768, type: 2}
+    speed: 0
+  - name: overcharge_start
+    clip: {fileID: 7400000, guid: a905e2c64bc6ea945b56012542833ac8, type: 2}
+    speed: 0
+  - name: overcharge_loop
+    clip: {fileID: 7400000, guid: 36719458d9498c84b98327fab10cb679, type: 2}
+    speed: 0
+  - name: overcharge_blast
+    clip: {fileID: 7400000, guid: ace2e704853f92f45b86f61674c601a0, type: 2}
+    speed: 0
+  - name: overcharge_stun
+    clip: {fileID: 7400000, guid: c6acfc2f63008b94498e1ecb42f5192d, type: 2}
+    speed: 0
+  - name: operate
+    clip: {fileID: 7400000, guid: 6a98976ccde776647989d9930256a050, type: 2}
+    speed: 0
+  - name: kneel_start
+    clip: {fileID: 7400000, guid: 2cc15a78595c5a542a70f61072a93669, type: 2}
+    speed: 0
+  - name: kneel_loop
+    clip: {fileID: 7400000, guid: 24faaac2bd7450947bddb56b9cb1af01, type: 2}
+    speed: 0
+  - name: kneel_rise
+    clip: {fileID: 7400000, guid: 823605669c7e05648a6a58588a8f30fe, type: 2}
+    speed: 0
+  - name: roar
+    clip: {fileID: 7400000, guid: 89c8111958672d74fa6ad0abccf445de, type: 2}
+    speed: 0
+  - name: defeat
+    clip: {fileID: 7400000, guid: 440c4d82894859c40b4da170a02fa237, type: 2}
+    speed: 0

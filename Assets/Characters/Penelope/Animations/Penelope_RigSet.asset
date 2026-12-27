@@ -1,0 +1,95 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd12013ea3e74bceaa89f84586813965, type: 3}
+  m_Name: Penelope_RigSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.CharacterRigSet
+  prefab: {fileID: -8653719598885068355, guid: 1be429508be5a944eba425ca0d326c68, type: 3}
+  displayScale: 0.926
+  rootBone: hip
+  rootHeight: 0.95897436
+  bodyHeight: 2.1589744
+  muzzleBone: hand_R
+  muzzleOffset: {x: 0.51884615, y: 0.14538462}
+  hiddenLayers: []
+  hurtCenterY: 1.051282
+  hurtSize: {x: 0.64102566, y: 1.3461539}
+  hurtOutline: []
+  clips:
+  - name: idle
+    clip: {fileID: 7400000, guid: 552ce9335d2c6d5489f308073abafafe, type: 2}
+    speed: 0
+  - name: run
+    clip: {fileID: 7400000, guid: f69911d20bd3c4649a33fc178cdcd66f, type: 2}
+    speed: 5
+  - name: run_back
+    clip: {fileID: 7400000, guid: 1e2a5668042d7f0429f8e2b11ce356dc, type: 2}
+    speed: 5
+  - name: jump_rise
+    clip: {fileID: 7400000, guid: 387960272b0151a43a959bbc86233379, type: 2}
+    speed: 0
+  - name: jump_fall
+    clip: {fileID: 7400000, guid: d9330467957bc2d4caacf774cdd2a3e4, type: 2}
+    speed: 0
+  - name: land
+    clip: {fileID: 7400000, guid: 436e9cc0903dbb94ea056d1bc365abe9, type: 2}
+    speed: 0
+  - name: slide
+    clip: {fileID: 7400000, guid: 393e0d02477cd0845aae279f1d06285d, type: 2}
+    speed: 0
+  - name: slide_back
+    clip: {fileID: 7400000, guid: 1162e5626abd3964a97df62f1740cdff, type: 2}
+    speed: 0
+  - name: combo_step
+    clip: {fileID: 7400000, guid: 16a483fb7fcc9ca4db2f6e6c988e0aeb, type: 2}
+    speed: 0
+  - name: combo_step_back
+    clip: {fileID: 7400000, guid: 94e70cae4bd71b14895ecf25f3bc2ba7, type: 2}
+    speed: 0
+  - name: aim_up90
+    clip: {fileID: 7400000, guid: 7e5a407fae91eec4489d0385d9788f30, type: 2}
+    speed: 0
+  - name: aim_up45
+    clip: {fileID: 7400000, guid: 69a746413de284b409963011e2a88eb5, type: 2}
+    speed: 0
+  - name: aim_0
+    clip: {fileID: 7400000, guid: 812ad94334a11c94590190ee90170e64, type: 2}
+    speed: 0
+  - name: aim_down45
+    clip: {fileID: 7400000, guid: ab7665bd326d24946a15614676796dc2, type: 2}
+    speed: 0
+  - name: aim_down90
+    clip: {fileID: 7400000, guid: e7a74cd0a8f88eb4bb10aff71d0d9d04, type: 2}
+    speed: 0
+  - name: shoot_light
+    clip: {fileID: 7400000, guid: 775188a8a915d2b42b67f78431b430b3, type: 2}
+    speed: 0
+  - name: shoot_heavy
+    clip: {fileID: 7400000, guid: 848c95ccc372f554ba3418ed969d1057, type: 2}
+    speed: 0
+  - name: formation_draw
+    clip: {fileID: 7400000, guid: 1a73b60a0bf331542a98dd117ffbd790, type: 2}
+    speed: 0
+  - name: heal
+    clip: {fileID: 7400000, guid: 1daacb448e00ff445bf2d45b15b738f1, type: 2}
+    speed: 0
+  - name: hit
+    clip: {fileID: 7400000, guid: 190c3ffbd8c84d449a2c3e27eca76b25, type: 2}
+    speed: 0
+  - name: pulled
+    clip: {fileID: 7400000, guid: f99697e1ba6ce5f46a76c72f32645907, type: 2}
+    speed: 0
+  - name: stun
+    clip: {fileID: 7400000, guid: 2554c66274364ee45b124869eb8994d1, type: 2}
+    speed: 0
+  - name: death
+    clip: {fileID: 7400000, guid: 3dc11abcf3de27c4abd5ea84a9a1ccea, type: 2}
+    speed: 0

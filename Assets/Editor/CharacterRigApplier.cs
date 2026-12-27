@@ -91,6 +91,9 @@ public static class CharacterRigApplier
         importer.useCharacterMode = true;
         if (rig.pixelsPerUnit > 0)
             importer.spritePixelsPerUnit = rig.pixelsPerUnit;
+        EnsureMaxTextureSize(importer);
+        // 角色在畫面上會縮小 6～7 倍，預設會挑到比螢幕還低解析度的 mipmap 而變糊
+        importer.mipMapBias = MipBias;
         importer.SaveAndReimport();
         importer = (PSDImporter)AssetImporter.GetAtPath(psbPath);
 
@@ -176,6 +179,20 @@ public static class CharacterRigApplier
         importer.SaveAndReimport();
         Debug.Log($"[角色綁骨] {psbPath} 完成：{rig.bones.Length} 根骨骼、{rig.parts.Length} 個圖層",
             AssetDatabase.LoadMainAssetAtPath(psbPath));
+    }
+
+    const float MipBias = -1f;
+
+    /// <summary>圖集可能超過預設上限 2048（老卡爾高 4076），不調高會被縮小而變糊。</summary>
+    static void EnsureMaxTextureSize(PSDImporter importer)
+    {
+        const int size = 4096;
+        TextureImporterPlatformSettings settings = importer.GetImporterPlatformSettings(EditorUserBuildSettings.activeBuildTarget);
+        if (settings.maxTextureSize >= size) return;
+        settings.maxTextureSize = size;
+        // 沒有平台專用設定時寫到預設設定，所有平台共用
+        if (!settings.overridden) settings.name = "DefaultTexturePlatform";
+        importer.SetImporterPlatformSettings(settings);
     }
 
     /// <summary>單一 Sprite 用到的骨骼。父骨骼不在清單內者視為根，改用 Sprite 左下角為原點的座標。</summary>

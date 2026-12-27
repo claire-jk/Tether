@@ -1,0 +1,86 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd12013ea3e74bceaa89f84586813965, type: 3}
+  m_Name: Nora_RigSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.CharacterRigSet
+  prefab: {fileID: -8653719598885068355, guid: cba788de09782e64ea4779ac48e540c8, type: 3}
+  displayScale: 1.068
+  rootBone: hip
+  rootHeight: 1.1358974
+  bodyHeight: 2.4705129
+  muzzleBone: 
+  muzzleOffset: {x: 0, y: 0}
+  hiddenLayers: []
+  hurtCenterY: 1.2051282
+  hurtSize: {x: 0.65384614, y: 1.5897436}
+  hurtOutline: []
+  clips:
+  - name: idle
+    clip: {fileID: 7400000, guid: e98065d2e9a9e41458a698eec518b313, type: 2}
+    speed: 0
+  - name: follow
+    clip: {fileID: 7400000, guid: c68ac80e82895a44db81babd11712d8d, type: 2}
+    speed: 8
+  - name: run
+    clip: {fileID: 7400000, guid: 963812892fbedac45a25751bf2cd47ae, type: 2}
+    speed: 12
+  - name: jump_rise
+    clip: {fileID: 7400000, guid: 9d0acee4cfaf60c4b917f5901b101578, type: 2}
+    speed: 0
+  - name: double_jump
+    clip: {fileID: 7400000, guid: 491791223118d984d8ceaed837b692d5, type: 2}
+    speed: 0
+  - name: jump_fall
+    clip: {fileID: 7400000, guid: 0721495bf98d49042b61a194bd0646f2, type: 2}
+    speed: 0
+  - name: land
+    clip: {fileID: 7400000, guid: 298994cd30fa7964587f3119323e9c88, type: 2}
+    speed: 0
+  - name: dash
+    clip: {fileID: 7400000, guid: ab1b842b97e90be43841b987b033ba6c, type: 2}
+    speed: 0
+  - name: charge_start
+    clip: {fileID: 7400000, guid: 2fa285e067a6d4f4c8c4368f19311c16, type: 2}
+    speed: 0
+  - name: charge_hold
+    clip: {fileID: 7400000, guid: e5e8b01258abd494fa4e96e7e5610057, type: 2}
+    speed: 0
+  - name: charge_dash
+    clip: {fileID: 7400000, guid: 20f694dc8ecd67442b5d1a933c62ff67, type: 2}
+    speed: 0
+  - name: attack
+    clip: {fileID: 7400000, guid: aafd4b77bb0028a4f8765594f1defd06, type: 2}
+    speed: 0
+  - name: pursuit
+    clip: {fileID: 7400000, guid: d8281712a74f15a4b9eb2464c3c1c0c6, type: 2}
+    speed: 0
+  - name: recall
+    clip: {fileID: 7400000, guid: 5c938f9be4d97844bb53c7979d1e3d00, type: 2}
+    speed: 0
+  - name: parry_counter
+    clip: {fileID: 7400000, guid: 76aa052741371984296dc20fb075946a, type: 2}
+    speed: 0
+  - name: heal
+    clip: {fileID: 7400000, guid: 22a65736a0681f541adce9853a30b156, type: 2}
+    speed: 0
+  - name: hit
+    clip: {fileID: 7400000, guid: 61319b678b98c9c44ae4ea72ac644871, type: 2}
+    speed: 0
+  - name: pulled
+    clip: {fileID: 7400000, guid: 98f749fc4e0388f418dcd8291f9672c1, type: 2}
+    speed: 0
+  - name: stun
+    clip: {fileID: 7400000, guid: 7efcdbcd8c5f9d648b24bb7dcfd56891, type: 2}
+    speed: 0
+  - name: death
+    clip: {fileID: 7400000, guid: b0b36c25908dd5044a277910ca6e815e, type: 2}
+    speed: 0
