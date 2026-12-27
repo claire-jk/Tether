@@ -1279,6 +1279,7 @@ GameObject:
   - component: {fileID: 235213633}
   - component: {fileID: 235213635}
   - component: {fileID: 235213636}
+  - component: {fileID: 235213637}
   m_Layer: 0
   m_Name: Boss_Test
   m_TagString: Boss
@@ -1538,7 +1539,6 @@ MonoBehaviour:
   bagsPerWave: 3
   bagDropDuration: 1
   bagFlashDuration: 0.5
-  bagFlashInterval: 0.08
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
   minionSpawnPoints:
   - {fileID: 453943216}
@@ -1572,6 +1572,8 @@ MonoBehaviour:
   - label: "\u9580\u6ABB 600 -> M6 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
     postureThreshold: 600
     targetMilestone: 6
+  halfAirVisibleHeight: 2.9
+  halfAirSideOffset: 2.65
 --- !u!114 &235213636
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1591,6 +1593,29 @@ MonoBehaviour:
   rightWallTransform: {fileID: 0}
   defaultArenaHalfWidth: 8.9
   bossWallInset: 1.2
+--- !u!114 &235213637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 235213628}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 958a4e9680114fa1abbb0d35da2494f6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.BossRigVisual
+  rigSet: {fileID: 11400000, guid: 6a8886985cea97647b586e763a9774fb, type: 2}
+  sourceRenderer: {fileID: 235213629}
+  placeholders: []
+  visualScale: 1
+  footOffset: -0.5
+  sortingOrder: 1
+  flipDuration: 0.08
+  boss: {fileID: 0}
+  berserkTimeline: {fileID: 0}
+  overcharge: {fileID: 0}
+  airborneHeight: 0.3
 --- !u!1 &245544647
 GameObject:
   m_ObjectHideFlags: 0
@@ -3119,6 +3144,7 @@ GameObject:
   - component: {fileID: 570418475}
   - component: {fileID: 570418474}
   - component: {fileID: 570418478}
+  - component: {fileID: 570418479}
   m_Layer: 0
   m_Name: Partner
   m_TagString: Partner
@@ -3309,6 +3335,8 @@ MonoBehaviour:
   maxUnreachableTime: 3
   unreachableExcludeDuration: 3
   deployAttackStartDelay: 0.5
+  attackImpactDelay: 0.4
+  attackCommitAfterImpact: 0.21
   isOvercharged: 0
   overchargeSearchRadius: 16
   highAirBagHeightThreshold: 2.5
@@ -3338,7 +3366,7 @@ MonoBehaviour:
   rebelCounterPoiseDamage: 20
   rebelCounterDashSpeed: 26
   rebelCounterDashDuration: 0.15
-  followOffset: {x: -1.5, y: 1, z: 0}
+  followOffset: {x: -1.5, y: 0, z: 0}
   followSpeed: 5
   partnerMechGroundMove:
     maxSpeed: 12
@@ -3362,6 +3390,33 @@ MonoBehaviour:
     turnAcceleration: 40
   recallSpeed: 30
   parryWindowDuration: 0.3
+--- !u!114 &570418479
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 570418473}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 899838c0fada4287837c29ed8b0c2e4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.PartnerRigVisual
+  rigSet: {fileID: 11400000, guid: ed7360f90acf57242871521723906dc5, type: 2}
+  sourceRenderer: {fileID: 570418476}
+  placeholders:
+  - {fileID: 135492072}
+  visualScale: 1
+  footOffset: -0.5
+  sortingOrder: 2
+  flipDuration: 0
+  partner: {fileID: 0}
+  player: {fileID: 0}
+  playerRenderer: {fileID: 0}
+  switchManager: {fileID: 0}
+  attackHitStop: 0.08
+  attackShakeIntensity: 0.1
+  attackShakeDuration: 0.12
 --- !u!1 &588982933
 GameObject:
   m_ObjectHideFlags: 0
@@ -6130,6 +6185,63 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2086360766}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1402650915
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 242696151376564255, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
+      propertyPath: m_Name
+      value: BossArena
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
 --- !u!1 &1447486057
 GameObject:
   m_ObjectHideFlags: 0
@@ -7539,6 +7651,7 @@ GameObject:
   - component: {fileID: 1763313304}
   - component: {fileID: 1763313305}
   - component: {fileID: 1763313306}
+  - component: {fileID: 1763313307}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -7881,6 +7994,31 @@ MonoBehaviour:
   maxHealCharges: 3
   healPercentOfMax: 0.4
   deathHandlerBehaviour: {fileID: 0}
+--- !u!114 &1763313307
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1763313298}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5222ae277d02443ca0e6ef4c22be221d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.PlayerRigVisual
+  rigSet: {fileID: 11400000, guid: 3c01d77351cefc74b86b4e5a3c9410d3, type: 2}
+  sourceRenderer: {fileID: 1763313302}
+  placeholders:
+  - {fileID: 178973532}
+  - {fileID: 781534174}
+  visualScale: 1
+  footOffset: -0.5
+  sortingOrder: 3
+  flipDuration: 0
+  player: {fileID: 0}
+  shooting: {fileID: 0}
+  switchManager: {fileID: 0}
+  muzzleFollowsGun: 1
 --- !u!1 &1784138456
 GameObject:
   m_ObjectHideFlags: 0
@@ -9765,63 +9903,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2109564247}
   m_CullTransparentMesh: 1
---- !u!1001 &1402650915
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 188454900273371571, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 242696151376564255, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
-      propertyPath: m_Name
-      value: BossArena
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 831abc0723bcc6377de73037509f07ee, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

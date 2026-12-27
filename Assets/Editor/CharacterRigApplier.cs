@@ -92,6 +92,8 @@ public static class CharacterRigApplier
         if (rig.pixelsPerUnit > 0)
             importer.spritePixelsPerUnit = rig.pixelsPerUnit;
         EnsureMaxTextureSize(importer);
+        // 角色在畫面上會縮小 6～7 倍，預設會挑到比螢幕還低解析度的 mipmap 而變糊
+        importer.mipMapBias = MipBias;
         importer.SaveAndReimport();
         importer = (PSDImporter)AssetImporter.GetAtPath(psbPath);
 
@@ -178,6 +180,8 @@ public static class CharacterRigApplier
         Debug.Log($"[角色綁骨] {psbPath} 完成：{rig.bones.Length} 根骨骼、{rig.parts.Length} 個圖層",
             AssetDatabase.LoadMainAssetAtPath(psbPath));
     }
+
+    const float MipBias = -1f;
 
     /// <summary>圖集可能超過預設上限 2048（老卡爾高 4076），不調高會被縮小而變糊。</summary>
     static void EnsureMaxTextureSize(PSDImporter importer)
