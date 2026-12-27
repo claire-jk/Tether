@@ -178,6 +178,10 @@ public class PartnerController : MonoBehaviour, IDamageable
 
     private bool isInvincible = false;
 
+    [Header("外觀顯示排除設定")]
+    [SerializeField] private bool disablePartnerSpriteRenderer = false;
+    [SerializeField] private SpriteRenderer[] excludedSpriteRenderers;
+
     private SpriteRenderer spriteRenderer;
     private Collider2D partnerCollider;
     private Rigidbody2D rb;
@@ -2187,19 +2191,38 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
     }
 
+    private bool IsExcludedSpriteRenderer(SpriteRenderer sr)
+    {
+        if (sr == null) return true;
+        if (sr == spriteRenderer && disablePartnerSpriteRenderer) return true;
+        if (excludedSpriteRenderers == null) return false;
+
+        for (int i = 0; i < excludedSpriteRenderers.Length; i++)
+        {
+            if (excludedSpriteRenderers[i] == sr) return true;
+        }
+        return false;
+    }
+
     private void SetPartnerActive(bool active)
     {
-        if (spriteRenderer != null && spriteRenderer.enabled != active)
+        if (spriteRenderer != null)
         {
-            spriteRenderer.enabled = active;
+            bool targetEnabled = active && !disablePartnerSpriteRenderer;
+            if (spriteRenderer.enabled != targetEnabled)
+            {
+                spriteRenderer.enabled = targetEnabled;
+            }
         }
 
-        SpriteRenderer[] childSprites = GetComponentsInChildren<SpriteRenderer>();
+        SpriteRenderer[] childSprites = GetComponentsInChildren<SpriteRenderer>(true);
         foreach (var sr in childSprites)
         {
-            if (sr != spriteRenderer && sr.enabled != active)
+            if (sr == spriteRenderer) continue;
+            bool targetEnabled = active && !IsExcludedSpriteRenderer(sr);
+            if (sr.enabled != targetEnabled)
             {
-                sr.enabled = active;
+                sr.enabled = targetEnabled;
             }
         }
     }
