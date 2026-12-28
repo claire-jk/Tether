@@ -96,14 +96,14 @@ namespace Tether.Boss
         [SerializeField] private float m5BaseTime = 21.7f;
         [SerializeField] private float m6BaseTime = 26.7f;
 
-        [Header("雙軸韌性門檻設定（900->M4 / 750->M5 / 600->M6）")]
+        [Header("雙軸韌性門檻設定（韌性上限 2000：1850->M4 / 1500->M5 / 1200->M6）")]
         [SerializeField] private bool enablePostureAxis = true;
         [SerializeField]
         private PostureThresholdEntry[] postureThresholds = new[]
         {
-            new PostureThresholdEntry { label = "門檻 900 -> M4 圓鋸三連", postureThreshold = 900f, targetMilestone = BerserkMilestone.M4_TripleSaw },
-            new PostureThresholdEntry { label = "門檻 750 -> M5 平台上升+障礙物", postureThreshold = 750f, targetMilestone = BerserkMilestone.M5_PlatformAndObstacle },
-            new PostureThresholdEntry { label = "門檻 600 -> M6 盡頭出場", postureThreshold = 600f, targetMilestone = BerserkMilestone.M6_ArenaEndReentry }
+            new PostureThresholdEntry { label = "門檻 1850 -> M4 圓鋸三連", postureThreshold = 1850f, targetMilestone = BerserkMilestone.M4_TripleSaw },
+            new PostureThresholdEntry { label = "門檻 1500 -> M5 平台上升+障礙物", postureThreshold = 1500f, targetMilestone = BerserkMilestone.M5_PlatformAndObstacle },
+            new PostureThresholdEntry { label = "門檻 1200 -> M6 盡頭出場", postureThreshold = 1200f, targetMilestone = BerserkMilestone.M6_ArenaEndReentry }
         };
 
         [Header("畫面內高度")]

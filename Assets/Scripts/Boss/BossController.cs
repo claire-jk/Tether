@@ -66,9 +66,9 @@ namespace Tether.Boss
         [SerializeField] private string bossDisplayName = "OldCarl";
 
         [Header("血量、階段與破防 (PBR) 機制")]
-        [SerializeField] private float maxHealth = 15000f;               // 預設最大血量 15000
-        [SerializeField] private float phase1HealthLock = 7500f;         // 一階段鎖血門檻 7500
-        [SerializeField] private float maxPoise = 1000f;                 // 韌性上限 1000（滿值往下扣，歸 0 破防）
+        [SerializeField] private float maxHealth = 22500f;               // 最大血量（原 15000，×1.5）
+        [SerializeField] private float phase1HealthLock = 11250f;        // 一階段鎖血門檻（最大血量的 50%）
+        [SerializeField] private float maxPoise = 2000f;                 // 韌性上限（原 1000，×2；滿值往下扣，歸 0 破防）。狂暴時間軸的韌性門檻要一起調
         [SerializeField] private float phaseTransitionDuration = 2.5f;     // 轉場無敵／怒吼／清場秒數
 
         private float currentHealth;

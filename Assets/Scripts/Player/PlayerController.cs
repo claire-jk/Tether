@@ -82,12 +82,14 @@ public class PlayerController : MonoBehaviour, IDamageable
     [Header("5.2 二段跳破壞物件設定")]
     [SerializeField] private float doubleJumpBreakRadius = 0.85f;
 
-    [Header("Dash 與 滑步 (5.1 規格：統一速度 16 / 蓄力 24 / 沒按方向不衝刺)")]
+    [Header("Dash 與 滑步 (統一速度 16 / 蓄力後按住 Shift 持續超級衝 24 / 沒按方向不衝刺)")]
     [SerializeField] private float slideDistance = 3.2f;       // 滑步參考距離 3.2 unit
     [SerializeField] private float normalDashSpeed = 16f;      // 5.1 規格：衝刺速度統一為 16 unit/s
     [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s
-    [SerializeField] private float chargeDashSpeed = 24f;      // 蓄力衝刺速度 24 unit/s
-    [SerializeField] private float chargeDashDuration = 0.35f; // 蓄力衝刺時長 0.35s
+    [Tooltip("超級衝（蓄力衝刺）的速度")]
+    [SerializeField] private float chargeDashSpeed = 24f;
+    [Tooltip("超級衝的最短時間；之後按住 Shift 就一直持續，放開才停")]
+    [SerializeField] private float chargeDashDuration = 0.35f;
     [SerializeField] private float dashCooldown = 0.8f;        // 冷卻 0.8s
     [SerializeField] private float chargeThreshold = 0.4f;     // 長按逾 0.4s 完成蓄力
 
@@ -157,6 +159,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     // 以下供角色外觀讀取，不影響操作邏輯
     public bool IsDashing => isDashing;
+    /// <summary>超級衝（蓄力衝刺）進行中：按住 Shift 會一直持續。</summary>
     public bool IsChargedDashing => isDashing && isCurrentDashCharged;
     public float DashDirectionX => dashDirection;
     public bool IsInDoubleJump => isInDoubleJumpWindow;
@@ -195,6 +198,12 @@ public class PlayerController : MonoBehaviour, IDamageable
     private bool releaseChargedDashOnCurrentFrame;
     private float releaseDashDirX;
     private readonly HashSet<GameObject> dashDamagedTargets = new HashSet<GameObject>();
+
+    // 超級衝：連續幾個物理步幾乎沒有前進就視為撞牆
+    private const int SuperDashBlockedStepLimit = 3;
+    private int superDashBlockedSteps;
+    private float superDashLastX;
+    private bool superDashNeedsShiftRelease;   // 結束後要先放開 Shift 才能重新蓄力
 
     // 攻擊小位移內部狀態
     private float attackMoveTimer;
@@ -498,7 +507,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (ready && logChargeReadyDebug)
         {
-            Debug.Log("<color=yellow>[5.1 ChargeDash] 蓄力已完成！按住方向放開 Shift 可發動蓄力衝刺；沒按方向放開會取消蓄力。</color>");
+            Debug.Log("<color=yellow>[5.1 ChargeDash] 蓄力已完成！按住 Shift 並按方向即進入超級衝，放開 Shift 停止；沒按方向就放開會取消蓄力。</color>");
         }
 
         OnChargeDashReadyChanged?.Invoke(ready);
@@ -627,6 +636,12 @@ public class PlayerController : MonoBehaviour, IDamageable
         float moveX = Input.GetAxisRaw("Horizontal");
         bool hasHorizontalInput = Mathf.Abs(moveX) > 0.01f;
 
+        if (superDashNeedsShiftRelease)
+        {
+            if (!shiftHeld) superDashNeedsShiftRelease = false;
+            return;
+        }
+
         if (shiftHeld)
         {
             shiftHoldTimer += Time.deltaTime;
@@ -634,6 +649,19 @@ public class PlayerController : MonoBehaviour, IDamageable
             {
                 SetChargeDashReady(true);
             }
+
+            // 蓄力完成且按著方向：不用放開 Shift，直接進入超級衝
+            if (isChargingDash && hasHorizontalInput && !IsDashOnCooldown && (isGrounded || !hasDashedInAir))
+            {
+                releaseDashOnCurrentFrame = true;
+                releaseChargedDashOnCurrentFrame = true;
+                releaseDashDirX = Mathf.Sign(moveX);
+            }
+        }
+        else if (!shiftReleased && (shiftHoldTimer > 0f || isChargingDash))
+        {
+            // 在硬直等不讀輸入的期間放開了 Shift
+            CancelChargeDashState();
         }
 
         if (shiftReleased)
@@ -712,7 +740,8 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (isDashing)
+        // 超級衝結束的那一格繼續往下執行，讓跳躍與 E 立即生效
+        if (isDashing && !(isCurrentDashCharged && TryFinishSuperDash()))
         {
             EndDoubleJumpWindow();
             if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
@@ -721,7 +750,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             }
             EvaluateDashImpacts();
             dashTimer -= Time.deltaTime;
-            if (dashTimer <= 0f)
+            if (dashTimer <= 0f && !isCurrentDashCharged)
             {
                 isDashing = false;
                 isCurrentDashCharged = false;
@@ -813,6 +842,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (isDashing)
         {
+            if (isCurrentDashCharged) TrackSuperDashProgress();
             if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
             {
                 rb.linearVelocity = new Vector2(dashDirection * currentActiveDashSpeed, rb.linearVelocity.y);
@@ -855,6 +885,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsDead || rb == null) return;
 
+        EndSuperDash("ForcedPull");
         isForcedPullActive = true;
         forcedPullVelocity = pullVelocity;
         forcedPullTimer = Mathf.Max(0.05f, duration);
@@ -945,6 +976,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (IsDead || duration <= 0f) return;
 
         stunTimer = Mathf.Max(stunTimer, duration);
+        EndSuperDash("Stunned");
         isDashing = false;
         isCurrentDashCharged = false;
         StopForcedPull();
@@ -1410,6 +1442,9 @@ public class PlayerController : MonoBehaviour, IDamageable
         {
             currentActiveDashSpeed = chargeDashSpeed;
             dashTimer = chargeDashDuration;
+            superDashBlockedSteps = 0;
+            superDashLastX = float.NaN;
+            DevToolsGMAndCsvLogger.Instance?.LogInput("SuperDash Start");
         }
         else
         {
@@ -1425,6 +1460,84 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
     }
 
+    /// <summary>更新超級衝：處理轉向與結束條件。回傳 true 代表這一格結束了。</summary>
+    private bool TryFinishSuperDash()
+    {
+        string reason = null;
+        bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+
+        if (!IsInDefenseRecalledMode()) reason = "ModeSwitched";
+        else if (switchManager.IsHarpoonLocked) reason = "Hooked";
+        else if (Input.GetButtonDown("Jump")) reason = "Jump";
+        else if (Input.GetKeyDown(KeyCode.E) && !IsSwitchOnCooldown) reason = "SwitchE";
+        else if (superDashBlockedSteps >= SuperDashBlockedStepLimit) reason = "Wall";
+        else if (!shiftHeld && dashTimer <= 0f) reason = "ShiftReleased";
+
+        if (reason != null)
+        {
+            EndSuperDash(reason);
+            return true;
+        }
+
+        float moveX = Input.GetAxisRaw("Horizontal");
+        if (Mathf.Abs(moveX) > 0.01f && !Mathf.Approximately(Mathf.Sign(moveX), dashDirection))
+        {
+            dashDirection = Mathf.Sign(moveX);
+            superDashBlockedSteps = 0;
+            superDashLastX = float.NaN;
+        }
+        return false;
+    }
+
+    private void TrackSuperDashProgress()
+    {
+        if (rb == null) return;
+        float x = rb.position.x;
+        if (!float.IsNaN(superDashLastX))
+        {
+            float expected = currentActiveDashSpeed * Time.fixedDeltaTime;
+            bool blocked = (x - superDashLastX) * dashDirection < expected * 0.2f;
+            superDashBlockedSteps = blocked ? superDashBlockedSteps + 1 : 0;
+        }
+        superDashLastX = x;
+    }
+
+    /// <summary>結束超級衝；不在超級衝時不做任何事。冷卻從結束時重新計算。</summary>
+    private void EndSuperDash(string reason)
+    {
+        if (!IsChargedDashing) return;
+
+        isDashing = false;
+        isCurrentDashCharged = false;
+        dashTimer = 0f;
+        dashDamagedTargets.Clear();
+        superDashNeedsShiftRelease = true;
+        CooldownManager.Instance?.StartCooldown(DashCooldownKey, dashCooldown);
+
+        // 收回到一般移動速度，避免停下後還滑很遠
+        if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+        {
+            float maxSpeed = partnerController != null
+                ? partnerController.GetCurrentMovementData(true, true).maxSpeed
+                : playerGroundMove.maxSpeed;
+            rb.linearVelocity = new Vector2(Mathf.Clamp(rb.linearVelocity.x, -maxSpeed, maxSpeed), rb.linearVelocity.y);
+        }
+
+        DevToolsGMAndCsvLogger.Instance?.LogInput($"SuperDash End ({reason})");
+        CombatInputBuffer.Instance?.NotifyDashFinished();
+    }
+
+    private void TryBreakByDash(Collider2D col)
+    {
+        IDestructible destructible = col.GetComponent<IDestructible>() ?? col.GetComponentInParent<IDestructible>();
+        if (destructible == null) return;
+
+        DestructionSourceFlags sourceFlag = isCurrentDashCharged
+            ? DestructionSourceFlags.DefenseChargeDash
+            : DestructionSourceFlags.DefenseDash;
+        destructible.TryBreak(sourceFlag, gameObject, col.ClosestPoint(transform.position));
+    }
+
     private void EvaluateDashImpacts()
     {
         if (!isDashing) return;
@@ -1438,14 +1551,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             if (col == null || col.gameObject == gameObject) continue;
             if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
 
-            IDestructible destructible = col.GetComponent<IDestructible>() ?? col.GetComponentInParent<IDestructible>();
-            if (destructible != null)
-            {
-                DestructionSourceFlags sourceFlag = isCurrentDashCharged
-                    ? DestructionSourceFlags.DefenseChargeDash
-                    : DestructionSourceFlags.DefenseDash;
-                destructible.TryBreak(sourceFlag, gameObject, col.ClosestPoint(transform.position));
-            }
+            TryBreakByDash(col);
 
             bool isEnemy = enemyLayer.value != 0 && ((enemyLayer.value & (1 << col.gameObject.layer)) != 0);
             if (isEnemy || col.CompareTag("Enemy") || col.CompareTag("Boss")
@@ -1469,6 +1575,17 @@ public class PlayerController : MonoBehaviour, IDamageable
                     CombatHitUtility.SendHit(targetRoot, hitInfo);
                 }
             }
+        }
+
+        if (!isCurrentDashCharged) return;
+
+        // 受擊會中斷超級衝，所以要在碰到之前就先破壞前方物件（往前多看兩個物理步）
+        Vector2 ahead = (Vector2)transform.position + hitDir * (currentActiveDashSpeed * Time.fixedDeltaTime * 2f);
+        foreach (var col in Physics2D.OverlapCircleAll(ahead, dashHitCheckRadius, dashDestructibleLayer))
+        {
+            if (col == null || col.gameObject == gameObject) continue;
+            if (col.CompareTag("Player") || col.CompareTag("Partner")) continue;
+            TryBreakByDash(col);
         }
     }
 
@@ -1603,6 +1720,9 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (IsDead) return;
 
+        // 超級衝沒有固定長度，不能等位移結束才進硬直：受擊立即中斷
+        EndSuperDash("Hit");
+
         if (isDashing)
         {
             CombatInputBuffer.Instance?.RegisterHitDuringDash(stunToApply);
@@ -1616,6 +1736,7 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void HandleHealthDepleted()
     {
+        EndSuperDash("Dead");
         StopForcedPull();
         EndDoubleJumpWindow();
 

@@ -149,6 +149,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     private bool isExpandingDeploy = false;
     private bool isControllingPartner = false;
     private Vector2 ballFlyDirection = Vector2.right;
+    private Vector2 ballStopPoint;
     private float currentBallSpeed = 25f;
     private float ballFlyTimer = 0f;
     private Coroutine punchCoroutine;
@@ -415,6 +416,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         isExpandingDeploy = false;
         isBallFlying = true;
+        ballStopPoint = target.position;
         ballFlyDirection = dir.normalized;
         currentBallSpeed = defaultBallFlySpeed;
         ballFlyTimer = Mathf.Max(defaultBallFlyDuration, dir.magnitude / Mathf.Max(1f, currentBallSpeed));
@@ -813,6 +815,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
+        ballStopPoint = aimTarget;
         ballFlyDirection = dir.normalized;
         currentBallSpeed = flySpeed > 0f ? flySpeed : defaultBallFlySpeed;
         ballFlyTimer = flyDuration > 0f ? flyDuration : defaultBallFlyDuration;
@@ -855,6 +858,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         ConsumeQueuedPursuitIfReady();
     }
 
+    /// <summary>放出時的目標（2.1／4.1）：搜尋半徑內最近的敵人，不分種類，與滑鼠無關；沒有就不飛出。</summary>
     private bool TryGetDeployAimTarget(out Vector3 targetPos)
     {
         targetPos = transform.position;
@@ -868,12 +872,6 @@ public class PartnerController : MonoBehaviour, IDamageable
                 targetPos = nearestOverchargeTarget.position;
                 return true;
             }
-        }
-
-        if (IsTargetStillValidForCurrentLock(currentTarget))
-        {
-            targetPos = currentTarget.position;
-            return true;
         }
 
         Transform best = FindBestTargetInRangeAndLineOfSight();
@@ -1200,6 +1198,7 @@ public class PartnerController : MonoBehaviour, IDamageable
                         Vector2 dir = (Vector2)nearest.position - (Vector2)transform.position;
                         if (dir.sqrMagnitude > 0.0001f)
                         {
+                            ballStopPoint = nearest.position;
                             ballFlyDirection = dir.normalized;
                         }
                     }
@@ -1437,13 +1436,18 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         ballFlyTimer -= Time.deltaTime;
 
+        // 飛到目標就停住，不穿過去繼續往前衝；停住期間仍算夥伴球（弱點判定有效），飛行時間到才展開
+        float remaining = Vector2.Dot(ballStopPoint - (Vector2)transform.position, ballFlyDirection);
+        float stepTime = Mathf.Max(Time.deltaTime, Time.fixedDeltaTime);
+        float speed = remaining > 0.02f ? Mathf.Min(currentBallSpeed, remaining / stepTime) : 0f;
+
         if (rb != null)
         {
-            rb.linearVelocity = ballFlyDirection * currentBallSpeed;
+            rb.linearVelocity = ballFlyDirection * speed;
         }
         else
         {
-            transform.position += (Vector3)(ballFlyDirection * currentBallSpeed * Time.deltaTime);
+            transform.position += (Vector3)(ballFlyDirection * speed * Time.deltaTime);
         }
 
         if (ballFlyTimer <= 0f)
@@ -2062,8 +2066,10 @@ public class PartnerController : MonoBehaviour, IDamageable
     {
         if (isAttacking) return;
 
+        // 跟在佩妮洛普移動方向的後方；攻擊模式的面向由滑鼠決定，不能拿來決定站位
+        bool movingLeft = playerController != null ? playerController.LastMoveDirection < 0 : playerTransform.localScale.x < 0f;
         Vector3 targetOffset = followOffset;
-        if (playerTransform.localScale.x < 0)
+        if (movingLeft)
         {
             targetOffset.x = -followOffset.x;
         }
@@ -2154,11 +2160,20 @@ public class PartnerController : MonoBehaviour, IDamageable
             return;
         }
 
-        if (Camera.main == null) return;
-        Vector3 mousePosition = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-
-        if (mousePosition.x > transform.position.x && !isFacingRight) SetFacingRight(true);
-        else if (mousePosition.x < transform.position.x && isFacingRight) SetFacingRight(false);
+        // 攻擊模式的諾拉由 AI 控制：面向飛行方向或目標，沒有目標時與佩妮洛普同向
+        if (isBallFlying)
+        {
+            if (Mathf.Abs(ballFlyDirection.x) > 0.01f) SetFacingRight(ballFlyDirection.x > 0f);
+        }
+        else if (currentTarget != null)
+        {
+            float dx = currentTarget.position.x - transform.position.x;
+            if (Mathf.Abs(dx) > 0.05f) SetFacingRight(dx > 0f);
+        }
+        else if (playerController != null)
+        {
+            SetFacingRight(playerController.IsFacingRight);
+        }
     }
 
     private void SetFacingRight(bool faceRight)

@@ -1437,9 +1437,9 @@ MonoBehaviour:
   encounterType: 0
   bossId: OldCarl
   bossDisplayName: OldCarl
-  maxHealth: 15000
-  phase1HealthLock: 7500
-  maxPoise: 1000
+  maxHealth: 22500
+  phase1HealthLock: 11250
+  maxPoise: 2000
   phaseTransitionDuration: 2.5
   playOpeningComboOnBattleStart: 1
   swingTriggerRange: 2
@@ -1563,14 +1563,14 @@ MonoBehaviour:
   m6BaseTime: 26.7
   enablePostureAxis: 1
   postureThresholds:
-  - label: "\u9580\u6ABB 900 -> M4 \u5713\u92F8\u4E09\u9023"
-    postureThreshold: 900
+  - label: "\u9580\u6ABB 1850 -> M4 \u5713\u92F8\u4E09\u9023"
+    postureThreshold: 1850
     targetMilestone: 4
-  - label: "\u9580\u6ABB 750 -> M5 \u969C\u7919\u7269\u6383\u5834"
-    postureThreshold: 750
+  - label: "\u9580\u6ABB 1500 -> M5 \u969C\u7919\u7269\u6383\u5834"
+    postureThreshold: 1500
     targetMilestone: 5
-  - label: "\u9580\u6ABB 600 -> M6 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
-    postureThreshold: 600
+  - label: "\u9580\u6ABB 1200 -> M6 \u7B2C\u4E8C\u6CE2\u5C4D\u888B"
+    postureThreshold: 1200
     targetMilestone: 6
   halfAirVisibleHeight: 2.9
   halfAirSideOffset: 2.65

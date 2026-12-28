@@ -19,6 +19,9 @@ namespace Tether.Visual
         [SerializeField] private float attackShakeIntensity = 0.1f;
         [SerializeField] private float attackShakeDuration = 0.12f;
 
+        /// <summary>charge_dash 中段的衝刺姿勢；超級衝持續時停在這裡，不播到後面的收招。</summary>
+        private const float SuperDashHoldTime = 0.25f;
+
         private Rigidbody2D playerBody;
         private Vector3 lastPosition;
         private Vector2 smoothVelocity;
@@ -148,7 +151,11 @@ namespace Tether.Visual
             }
 
             if (dashStarted) PlayAction(player.IsChargedDashing ? "charge_dash" : "dash", 0f);
-            if (dashing) return;
+            if (dashing)
+            {
+                if (player.IsChargedDashing && Rig.Current == "charge_dash" && Rig.Time >= SuperDashHoldTime) Rig.SetSpeed(0f);
+                return;
+            }
 
             bool moving = Mathf.Abs(velocity.x) > 0.3f;
             if (IsPlayingAction("parry_counter") && ActionHolds(moving || airTime > 0.05f)) return;
