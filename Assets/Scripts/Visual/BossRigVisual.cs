@@ -26,6 +26,7 @@ namespace Tether.Visual
         private bool wasKneeling;
 
         protected override float FacingSign => boss.GetFacingSignX();
+        protected override bool FlashesWhenHit => true;
 
         protected override void Awake()
         {

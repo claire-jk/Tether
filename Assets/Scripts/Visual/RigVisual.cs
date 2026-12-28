@@ -25,6 +25,8 @@ namespace Tether.Visual
         [SerializeField] protected int sortingOrder = 0;
         [Tooltip("翻面過渡秒數；0 = 立刻翻面")]
         [SerializeField] protected float flipDuration = 0f;
+        [Tooltip("攻擊特效；留空代表沒有")]
+        [SerializeField] protected RigFxSet fxSet;
 
         private readonly Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         private SpriteRenderer[] parts = new SpriteRenderer[0];
@@ -33,6 +35,8 @@ namespace Tether.Visual
         private float facingBlend = 1f;
         private string actionClip;
         private float actionCommit;
+        private RigFxPlayer fx;
+        private RigFlash flash;
 
         protected Transform Pivot { get; private set; }
         protected RigAnimator Rig { get; private set; }
@@ -63,6 +67,8 @@ namespace Tether.Visual
         protected virtual void OnDestroy()
         {
             Rig?.Destroy();
+            fx?.Destroy();
+            flash?.Destroy();
         }
 
         private void Spawn()
@@ -128,6 +134,7 @@ namespace Tether.Visual
             Rig.Play("idle");
             Pivot.localScale = new Vector3(Scale, Scale, 1f);
             SetupHurtbox();
+            if (fxSet != null) fx = new RigFxPlayer(fxSet, Muzzle, HasGroundBelow);
         }
 
         private void SetupHurtbox()
@@ -174,6 +181,29 @@ namespace Tether.Visual
             if (!Ready) return;
             ApplyFacing(Time.deltaTime);
             SyncAppearance();
+            flash?.Tick(Time.deltaTime, lastColor);
+            TickFx();
+        }
+
+        /// <summary>被打中時是否閃白；只有敵人會。</summary>
+        protected virtual bool FlashesWhenHit => false;
+
+        public void Flash(Material flashMaterial, Color color, float strength, float seconds)
+        {
+            if (!Ready || !FlashesWhenHit) return;
+            if (flash == null) flash = new RigFlash(parts);
+            flash.Begin(flashMaterial, color, strength, seconds, lastColor);
+        }
+
+        /// <summary>這個位置底下有沒有地面；決定要不要出現砸地特效。</summary>
+        protected virtual bool HasGroundBelow(Vector2 point) => true;
+
+        /// <summary>用這一格最後的動作時間與角色位置更新攻擊特效。</summary>
+        private void TickFx()
+        {
+            if (fx == null) return;
+            float facing = FacingSign >= 0f ? 1f : -1f;
+            fx.Tick(Rig, Pivot.position, new Vector2(Scale * facing, Scale), IsVisible, Time.deltaTime);
         }
 
         /// <summary>1 面向右、-1 面向左。</summary>
@@ -203,6 +233,7 @@ namespace Tether.Visual
         protected void LeaveCorpse(string clip, float hold, float fade)
         {
             if (!Ready || !Rig.Has(clip)) return;
+            flash?.Restore();
             Vector3 position = Pivot.position;
             float facing = FacingSign >= 0f ? 1f : -1f;
             Pivot.SetParent(null, true);

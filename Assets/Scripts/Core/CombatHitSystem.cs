@@ -67,6 +67,25 @@ public interface IDamageable
 
 public static class CombatHitUtility
 {
+    /// <summary>真的扣到血時觸發（被格擋、無敵、沒有血量的物件都不算）。給命中特效用，不影響傷害。</summary>
+    public static event Action<GameObject, CombatHitInfo> DamageLanded;
+
+    private static float? HealthOf(GameObject target)
+    {
+        PartnerController partner = target.GetComponentInParent<PartnerController>();
+        // 諾拉與佩妮洛普共用血條
+        PlayerController player = partner != null
+            ? UnityEngine.Object.FindAnyObjectByType<PlayerController>()
+            : target.GetComponentInParent<PlayerController>();
+        if (player != null) return player.CurrentHealth;
+
+        Tether.Boss.BossController boss = target.GetComponentInParent<Tether.Boss.BossController>();
+        if (boss != null) return boss.CurrentHealth;
+
+        Tether.Boss.MinionController minion = target.GetComponentInParent<Tether.Boss.MinionController>();
+        return minion != null ? minion.CurrentHealth : (float?)null;
+    }
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     // 開發版 GM 開關（預設關閉，正式版不會編譯此段）
     public static bool ShowDamageNumbersInDev { get; set; } = false;
@@ -157,7 +176,9 @@ public static class CombatHitUtility
                 LogHitSent(target, hitInfo, "TargetNotAlive");
                 return false;
             }
+            float? healthBefore = DamageLanded != null ? HealthOf(target) : null;
             damageable.ApplyHit(hitInfo);
+            if (healthBefore.HasValue && HealthOf(target) < healthBefore) DamageLanded?.Invoke(target, hitInfo);
             LogHitSent(target, hitInfo, "IDamageable");
             LogDealDamage(target, hitInfo, "IDamageable");
             return true;

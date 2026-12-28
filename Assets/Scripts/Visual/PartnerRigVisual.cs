@@ -189,8 +189,7 @@ namespace Tether.Visual
             bool pursuing = partner.IsPursuitDashing;
             if (pursuing && !wasPursuing)
             {
-                FaceTarget(partner.CurrentTarget);
-                if (Mathf.Abs(partner.Velocity.x) > 0.1f) facing = Mathf.Sign(partner.Velocity.x);
+                facing = partner.PursuitFacing;
                 PlayAction("pursuit", 0.33f);
             }
             if (!pursuing && wasPursuing && IsPlayingAction("pursuit")) Impact();
@@ -243,6 +242,12 @@ namespace Tether.Visual
         {
             if (player == null) return true;
             return Physics2D.Raycast(transform.position, Vector2.down, -footOffset + 0.15f, player.GroundLayer);
+        }
+
+        protected override bool HasGroundBelow(Vector2 point)
+        {
+            if (player == null) return true;
+            return Physics2D.Raycast(point + Vector2.up * 0.3f, Vector2.down, 0.6f, player.GroundLayer);
         }
 
         protected override void LateUpdate()

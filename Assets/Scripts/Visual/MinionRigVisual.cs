@@ -26,6 +26,7 @@ namespace Tether.Visual
         private float smoothSpeed;
 
         protected override float FacingSign => minion.FacingDir;
+        protected override bool FlashesWhenHit => true;
 
         protected override void Awake()
         {
