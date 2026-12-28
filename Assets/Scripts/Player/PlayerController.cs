@@ -86,6 +86,10 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float slideDistance = 3.2f;       // 滑步參考距離 3.2 unit
     [SerializeField] private float normalDashSpeed = 16f;      // 5.1 規格：衝刺速度統一為 16 unit/s
     [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s
+    [Tooltip("佩妮洛普朝面向方向滑步的速度（距離＝速度 × dashDuration，12 × 0.2 = 2.4）")]
+    [SerializeField] private float penelopeSlideSpeed = 12f;
+    [Tooltip("佩妮洛普背向滑步（和滑鼠面向相反）的速度（8 × 0.2 = 1.6）")]
+    [SerializeField] private float penelopeBackSlideSpeed = 8f;
     [Tooltip("超級衝（蓄力衝刺）的速度＝防禦模式地面移動速度 × 此倍率（7 × 1.357 ≈ 9.5）")]
     [SerializeField] private float chargeDashSpeedMultiplier = 1.357f;
     [Tooltip("超級衝的最短時間；之後按住 Shift 就一直持續，放開才停")]
@@ -621,6 +625,9 @@ public class PlayerController : MonoBehaviour, IDamageable
         return switchManager != null && switchManager.currentState == GameControlState.Recalled;
     }
 
+    /// <summary>地面一定可以；空中只有諾拉能衝刺一次，佩妮洛普不能空中滑步。</summary>
+    private bool HasDashAvailable => isGrounded || (IsInDefenseRecalledMode() && !hasDashedInAir);
+
     private void UpdateChargeDashInput()
     {
         releaseDashOnCurrentFrame = false;
@@ -656,7 +663,7 @@ public class PlayerController : MonoBehaviour, IDamageable
             }
 
             // 蓄力完成且按著方向：不用放開 Shift，直接進入超級衝
-            if (isChargingDash && hasHorizontalInput && !IsDashOnCooldown && (isGrounded || !hasDashedInAir))
+            if (isChargingDash && hasHorizontalInput && !IsDashOnCooldown && HasDashAvailable)
             {
                 releaseDashOnCurrentFrame = true;
                 releaseChargedDashOnCurrentFrame = true;
@@ -1219,7 +1226,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                 DevToolsGMAndCsvLogger.Instance?.LogInput("ConsumeBuffer -> Jump");
             }
         }
-        else if (buffered.Type == CombatCommandType.Dash && !IsDashOnCooldown && (isGrounded || !hasDashedInAir))
+        else if (buffered.Type == CombatCommandType.Dash && !IsDashOnCooldown && HasDashAvailable)
         {
             if (CombatInputBuffer.Instance.TryConsumeBuffer(out buffered))
             {
@@ -1265,7 +1272,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                 return true;
 
             case CombatCommandType.Dash:
-                if (IsDashOnCooldown || (!isGrounded && hasDashedInAir)) return false;
+                if (IsDashOnCooldown || !HasDashAvailable) return false;
                 if (Mathf.Abs(cmd.MoveInput.x) <= 0.01f) return false;
                 TriggerDash(cmd.MoveInput.x, cmd.IsChargedDash);
                 return true;
@@ -1424,7 +1431,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     {
         if (IsStunned || isForcedPullActive) return;
         if (IsDashOnCooldown) return;
-        if (!isGrounded && hasDashedInAir) return;
+        if (!HasDashAvailable) return;
         if (Mathf.Abs(moveInput) <= 0.01f) return;
 
         CombatInputBuffer.Instance?.NotifyInterrupt(InterruptCause.Dash);
@@ -1453,7 +1460,15 @@ public class PlayerController : MonoBehaviour, IDamageable
         }
         else
         {
-            currentActiveDashSpeed = normalDashSpeed;
+            if (IsInDefenseRecalledMode())
+            {
+                currentActiveDashSpeed = normalDashSpeed;
+            }
+            else
+            {
+                bool isBackward = (inputDir > 0f) != isFacingRight;
+                currentActiveDashSpeed = isBackward ? penelopeBackSlideSpeed : penelopeSlideSpeed;
+            }
             dashTimer = dashDuration;
         }
 
