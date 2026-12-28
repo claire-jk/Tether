@@ -22,6 +22,12 @@ namespace Tether.Visual
             [Range(0f, 1f)] public float flashStrength;
             [Tooltip("敵人閃白淡掉的秒數")]
             public float flashDuration = 0.1f;
+            [Tooltip("頓幀秒數。打中敵人：敵人停一下；玩家受傷：全場停一下。0 代表不停")]
+            [Range(0f, 0.15f)] public float hitStop;
+            [Tooltip("鏡頭震動的最大位移（unit）；只有玩家受傷或諾拉砍中時套用")]
+            [Range(0f, 0.35f)] public float shake;
+            [Tooltip("鏡頭震動秒數")]
+            public float shakeDuration = 0.2f;
             public RigFxSet.Stamp[] stamps = Array.Empty<RigFxSet.Stamp>();
             public RigFxSet.Particles[] particles = Array.Empty<RigFxSet.Particles>();
 

@@ -336,6 +336,7 @@ public class PauseMenuController : MonoBehaviour
 
         if (pause)
         {
+            Tether.Core.HitStopTime.Cancel(); // 先還原頓幀，才不會記到頓幀中的倍率
             if (Time.timeScale > 0.0001f)
             {
                 previousTimeScale = Time.timeScale;

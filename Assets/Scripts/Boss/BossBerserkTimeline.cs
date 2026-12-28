@@ -202,12 +202,13 @@ namespace Tether.Boss
             return center;
         }
 
-        /// <summary>畫面上緣的高度（扣掉玩家按 W 往上看的位移）。</summary>
+        /// <summary>畫面上緣的高度（扣掉玩家按 W 往上看的位移與鏡頭震動）。</summary>
         private float GetScreenTopY()
         {
             Camera cam = Camera.main;
             if (cam == null || !cam.orthographic) return float.PositiveInfinity;
-            float pan = Tether.Core.CameraShakeAndTilt.Instance != null ? Tether.Core.CameraShakeAndTilt.Instance.VerticalPanOffset : 0f;
+            Tether.Core.CameraShakeAndTilt view = Tether.Core.CameraShakeAndTilt.Instance;
+            float pan = view != null ? view.VerticalPanOffset + view.ShakeOffsetY : 0f;
             return cam.transform.position.y - pan + cam.orthographicSize;
         }
 

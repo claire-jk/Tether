@@ -27,6 +27,9 @@ MonoBehaviour:
     minInterval: 0
     flashStrength: 0
     flashDuration: 0.1
+    hitStop: 0.09
+    shake: 0.22
+    shakeDuration: 0.26
     stamps:
     - clip: 
       startTime: 0
@@ -123,6 +126,9 @@ MonoBehaviour:
     minInterval: 0
     flashStrength: 0
     flashDuration: 0.1
+    hitStop: 0.07
+    shake: 0.16
+    shakeDuration: 0.2
     stamps:
     - clip: 
       startTime: 0
@@ -199,6 +205,9 @@ MonoBehaviour:
     minInterval: 0
     flashStrength: 0
     flashDuration: 0.1
+    hitStop: 0.05
+    shake: 0.1
+    shakeDuration: 0.16
     stamps:
     - clip: 
       startTime: 0
@@ -226,6 +235,9 @@ MonoBehaviour:
     minInterval: 0
     flashStrength: 0.7
     flashDuration: 0.14
+    hitStop: 0.08
+    shake: 0.14
+    shakeDuration: 0.16
     stamps:
     - clip: 
       startTime: 0
@@ -320,6 +332,9 @@ MonoBehaviour:
     minInterval: 0.05
     flashStrength: 0.4
     flashDuration: 0.08
+    hitStop: 0
+    shake: 0
+    shakeDuration: 0.2
     stamps:
     - clip: 
       startTime: 0
@@ -347,6 +362,9 @@ MonoBehaviour:
     minInterval: 0
     flashStrength: 0.55
     flashDuration: 0.12
+    hitStop: 0.09
+    shake: 0.24
+    shakeDuration: 0.28
     stamps:
     - clip: 
       startTime: 0

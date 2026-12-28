@@ -322,6 +322,7 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
 
     private void ExecuteExplosionDamage(Vector2 origin, GameObject sourceInstigator, string attackIdTag)
     {
+        Tether.Core.CameraShakeAndTilt.Shake(0.25f, 0.3f);
         if (explosionVfxPrefab != null)
         {
             GameObject vfx = Instantiate(explosionVfxPrefab, origin, Quaternion.identity);

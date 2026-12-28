@@ -48,7 +48,11 @@ namespace Tether.Visual
             base.OnDestroy();
         }
 
-        private void HandleShockwave() => PlayAction("overcharge_blast", 0.6f);
+        private void HandleShockwave()
+        {
+            PlayAction("overcharge_blast", 0.6f);
+            Tether.Core.CameraShakeAndTilt.Shake(0.32f, 0.45f);
+        }
 
         protected override void Drive(float dt)
         {
@@ -113,7 +117,11 @@ namespace Tether.Visual
         {
             float ground = berserkTimeline != null ? berserkTimeline.BossGroundY : float.NegativeInfinity;
             bool airborne = boss.IsHalfAir || (berserkTimeline != null && berserkTimeline.IsBerserkActive && transform.position.y > ground + airborneHeight);
-            if (wasAirborne && !airborne) PlayAction("enter", 0.6f, 1f, EnterTouchdown);
+            if (wasAirborne && !airborne)
+            {
+                PlayAction("enter", 0.6f, 1f, EnterTouchdown);
+                Tether.Core.CameraShakeAndTilt.Shake(0.16f, 0.22f);
+            }
             wasAirborne = airborne;
 
             if (airborne)

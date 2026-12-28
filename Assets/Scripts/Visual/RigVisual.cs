@@ -37,6 +37,9 @@ namespace Tether.Visual
         private float actionCommit;
         private RigFxPlayer fx;
         private RigFlash flash;
+        private float recoilTimer;
+        private float recoilDuration;
+        private const float RecoilDistance = 0.06f;
 
         protected Transform Pivot { get; private set; }
         protected RigAnimator Rig { get; private set; }
@@ -164,8 +167,8 @@ namespace Tether.Visual
 
         private void FixedUpdate()
         {
-            // 翻面過渡中寬度會被壓扁，等翻完再更新
-            if (Hurtbox != null && Mathf.Abs(facingBlend) >= 1f) Hurtbox.UpdateOutline();
+            // 翻面過渡中寬度會被壓扁、受擊抖動時會偏移，等結束再更新
+            if (Hurtbox != null && recoilTimer <= 0f && Mathf.Abs(facingBlend) >= 1f) Hurtbox.UpdateOutline();
         }
 
         // 在遊戲邏輯的 Update 之後、Animator 計算之前決定動作，同一格就會反映
@@ -180,6 +183,7 @@ namespace Tether.Visual
         {
             if (!Ready) return;
             ApplyFacing(Time.deltaTime);
+            ApplyRecoil(Time.deltaTime);
             SyncAppearance();
             flash?.Tick(Time.deltaTime, lastColor);
             TickFx();
@@ -193,6 +197,23 @@ namespace Tether.Visual
             if (!Ready || !FlashesWhenHit) return;
             if (flash == null) flash = new RigFlash(parts);
             flash.Begin(flashMaterial, color, strength, seconds, lastColor);
+        }
+
+        /// <summary>受擊頓幀：動作停一下並左右抖動，之後追回落後的動作。只影響外觀，位移與招式判定照常。</summary>
+        public void HitStop(float seconds)
+        {
+            if (!Ready || seconds <= 0f || !FlashesWhenHit) return;
+            Rig.HitStop(seconds, true);
+            recoilTimer = recoilDuration = seconds * 1.5f;
+        }
+
+        private void ApplyRecoil(float dt)
+        {
+            if (recoilTimer <= 0f) return;
+            recoilTimer = Mathf.Max(0f, recoilTimer - dt);
+            float left = recoilTimer / recoilDuration;
+            float x = Mathf.Sin(recoilTimer * 110f) * RecoilDistance * left;
+            Pivot.localPosition = new Vector3(x, footOffset, 0f);
         }
 
         /// <summary>這個位置底下有沒有地面；決定要不要出現砸地特效。</summary>

@@ -30,11 +30,17 @@ namespace Tether.Core
         [SerializeField] private bool returnToCenterWhenReleased = true;
         [SerializeField] private float returnSpeed = 8f;
 
+        [Header("震動")]
+        [Tooltip("所有震動的總倍率；0 = 關閉")]
+        [SerializeField, Range(0f, 2f)] private float shakeScale = 1f;
+        [Tooltip("最大位移（場景 unit）")]
+        [SerializeField] private float maxShake = 0.35f;
+
         private Vector3 baseLocalPosition;
         private Vector3 currentFollowBasePos;
         private Quaternion originalRotation;
         private Coroutine tiltCoroutine;
-        private Coroutine shakeCoroutine;
+        private readonly ActiveShake[] shakes = new ActiveShake[4];
         private Vector3 shakeOffset;
         private float verticalPanOffset = 0f;
 
@@ -42,6 +48,8 @@ namespace Tether.Core
         public float HalfWidth => arenaSize.x * 0.5f;   // 8.9
         public float HalfHeight => arenaSize.y * 0.5f;  // 5.0
         public float VerticalPanOffset => verticalPanOffset;
+        /// <summary>目前震動造成的高度位移；用鏡頭位置換算戰鬥數值時要扣掉。</summary>
+        public float ShakeOffsetY => shakeOffset.y;
 
         private void Awake()
         {
@@ -69,6 +77,7 @@ namespace Tether.Core
 
         private void LateUpdate()
         {
+            UpdateShake();
             Vector3 panOffset = new Vector3(0f, verticalPanOffset, 0f);
 
             if (lockFixedCamera)
@@ -197,12 +206,68 @@ namespace Tether.Core
         }
 
         /// <summary>
-        /// 觸發畫面震動效果（相對於目前鏡頭位置偏移，結束後自動歸零）
+        /// 觸發畫面震動。同時有好幾個震動時取當下最強的，弱的不會蓋掉強的，也不會疊加到太晃。
         /// </summary>
+        /// <param name="intensity">最大位移（場景 unit）</param>
         public void TriggerShake(float intensity = 0.25f, float duration = 0.2f)
         {
-            if (shakeCoroutine != null) StopCoroutine(shakeCoroutine);
-            shakeCoroutine = StartCoroutine(ShakeRoutine(intensity, duration));
+            if (intensity <= 0f || duration <= 0f) return;
+
+            int slot = 0;
+            for (int i = 1; i < shakes.Length; i++)
+            {
+                if (shakes[i].Strength < shakes[slot].Strength) slot = i;
+            }
+            if (shakes[slot].Strength > intensity) return;
+            shakes[slot] = new ActiveShake { intensity = intensity, duration = duration };
+        }
+
+        /// <summary>場上沒有鏡頭元件時什麼都不做。</summary>
+        public static void Shake(float intensity, float duration)
+        {
+            if (Instance != null) Instance.TriggerShake(intensity, duration);
+        }
+
+        private struct ActiveShake
+        {
+            public float intensity;
+            public float duration;
+            public float elapsed;
+
+            public float Strength
+            {
+                get
+                {
+                    if (elapsed >= duration) return 0f;
+                    float left = 1f - elapsed / duration;
+                    return intensity * left * left;
+                }
+            }
+        }
+
+        /// <summary>用真實時間更新，頓幀時鏡頭照樣震；暫停時停住。</summary>
+        private void UpdateShake()
+        {
+            if (Time.timeScale <= 0.0001f) return;
+
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            float strength = 0f;
+            for (int i = 0; i < shakes.Length; i++)
+            {
+                shakes[i].elapsed += dt;
+                strength = Mathf.Max(strength, shakes[i].Strength);
+            }
+
+            strength = Mathf.Min(strength * shakeScale, maxShake);
+            if (strength <= 0.0005f)
+            {
+                shakeOffset = Vector3.zero;
+                return;
+            }
+
+            // 左右少晃一點，免得露出場地外；上下只往上，畫面下緣切齊地面，往下會看到地底
+            Vector2 random = UnityEngine.Random.insideUnitCircle;
+            shakeOffset = new Vector3(random.x * 0.6f, Mathf.Abs(random.y), 0f) * strength;
         }
 
         private IEnumerator ParryTiltRoutine(float tiltAngle, float duration)
@@ -229,22 +294,6 @@ namespace Tether.Core
 
             transform.localRotation = originalRotation;
             tiltCoroutine = null;
-        }
-
-        private IEnumerator ShakeRoutine(float intensity, float duration)
-        {
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float damper = 1f - Mathf.Clamp01(elapsed / duration);
-                Vector2 random2D = UnityEngine.Random.insideUnitCircle * (intensity * damper);
-                shakeOffset = new Vector3(random2D.x, random2D.y, 0f);
-                yield return null;
-            }
-
-            shakeOffset = Vector3.zero;
-            shakeCoroutine = null;
         }
 
         private void OnDrawGizmos()

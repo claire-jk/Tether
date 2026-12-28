@@ -33,6 +33,10 @@ namespace Tether.Visual
         private float fadeSpeed;
         private float playSpeed = 1f;
         private float pauseTimer;
+        // 頓幀後加速追回的倍率；追回後動作時間就和招式判定重新對齊
+        private const float CatchUpRate = 1.6f;
+        private bool catchUp;
+        private float lag;
         private int current = -1;
 
         public string Current { get; private set; }
@@ -106,20 +110,50 @@ namespace Tether.Visual
             // 設兩次，避免把跳過的區間當成一次很大的位移
             slots[current].playable.SetTime(time);
             slots[current].playable.SetTime(time);
+            lag = 0f;
+            ApplySpeed();
         }
 
         public void SetSpeed(float speed)
         {
             playSpeed = speed;
-            if (current >= 0 && pauseTimer <= 0f) slots[current].playable.SetSpeed(speed);
+            if (current >= 0) ApplySpeed();
         }
 
         /// <summary>命中停頓：只停這個角色的動作，不影響遊戲時間。</summary>
-        public void HitStop(float seconds)
+        /// <param name="thenCatchUp">停完後加速追回落後的時間；動作要對齊招式判定的角色（敵人）使用</param>
+        public void HitStop(float seconds, bool thenCatchUp = false)
         {
             if (current < 0) return;
             pauseTimer = Mathf.Max(pauseTimer, seconds);
-            slots[current].playable.SetSpeed(0);
+            catchUp = thenCatchUp;
+            ApplySpeed();
+        }
+
+        private void ApplySpeed()
+        {
+            float speed = pauseTimer > 0f ? 0f : lag > 0f ? playSpeed * CatchUpRate : playSpeed;
+            slots[current].playable.SetSpeed(speed);
+        }
+
+        private void TickHitStop(float dt)
+        {
+            if (current < 0) return;
+            if (pauseTimer > 0f)
+            {
+                pauseTimer -= dt;
+                if (pauseTimer <= 0f) ApplySpeed();
+                else if (catchUp) lag += dt * playSpeed;
+            }
+            else if (lag > 0f)
+            {
+                lag -= dt * playSpeed * (CatchUpRate - 1f);
+                if (lag <= 0f || playSpeed <= 0f)
+                {
+                    lag = 0f;
+                    ApplySpeed();
+                }
+            }
         }
 
         public void SetupAim(string[] names, float[] angles)
@@ -188,11 +222,7 @@ namespace Tether.Visual
         {
             if (!graph.IsValid()) return;
 
-            if (pauseTimer > 0f)
-            {
-                pauseTimer -= dt;
-                if (pauseTimer <= 0f && current >= 0) slots[current].playable.SetSpeed(playSpeed);
-            }
+            TickHitStop(dt);
 
             ApplyWeights(dt);
 

@@ -5477,6 +5477,7 @@ MonoBehaviour:
   cartridge: {fileID: 21300000, guid: 348909173e4614ff9e96667116975b96, type: 3}
   disc: {fileID: 21300000, guid: 11c01db27d07a10c1c6e2ecc602ff531, type: 3}
   scrim: {fileID: 21300000, guid: 6afa60285ae06c1c392ecc4f00ce9823, type: 3}
+  hurtEdge: {fileID: 21300000, guid: 5d5527d30fe6b1df36e4d3dd72e64273, type: 3}
 --- !u!114 &1040324409
 MonoBehaviour:
   m_ObjectHideFlags: 0

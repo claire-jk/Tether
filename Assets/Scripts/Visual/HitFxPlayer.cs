@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Tether.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -62,9 +63,21 @@ namespace Tether.Visual
             Vector3 point = exactPoint ? (Vector3)hit.HitPosition : body.center;
             point.z = target.transform.position.z;
             HitFxSet.Rule rule = emitter.Emit(hit.AttackId, hit.SourceType, target.GetHashCode(), point, body.min.y, hit.HitDirection, Time.time);
-            if (rule == null || rule.flashStrength <= 0f) return;
+            if (rule == null) return;
+
+            bool playerHurt = target.GetComponentInParent<PlayerController>() != null
+                || target.GetComponentInParent<PartnerController>() != null;
+            if (playerHurt || hit.SourceType == DamageSourceType.PartnerAttack) CameraShakeAndTilt.Shake(rule.shake, rule.shakeDuration);
+            if (playerHurt)
+            {
+                HitStopTime.Freeze(rule.hitStop);
+                return;
+            }
+
             RigVisual visual = target.GetComponentInParent<RigVisual>();
-            if (visual != null) visual.Flash(set.flashMaterial, set.flashColor, rule.flashStrength, rule.flashDuration);
+            if (visual == null) return;
+            visual.HitStop(rule.hitStop);
+            if (rule.flashStrength > 0f) visual.Flash(set.flashMaterial, set.flashColor, rule.flashStrength, rule.flashDuration);
         }
 
         /// <summary>受擊框的範圍；沒有的話用物件位置估計。</summary>

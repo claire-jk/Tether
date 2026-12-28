@@ -71,6 +71,7 @@ namespace Tether.Boss
         private bool wallInvulnGranted = false;
         private float sequenceElapsed = 0f;
         private bool hasEnteredSweepPhase = false;
+        private bool hasLanded = false;
         private Color baseRendererColor = Color.white;
         private readonly HashSet<GameObject> damagedPlayers = new HashSet<GameObject>();
 
@@ -97,6 +98,7 @@ namespace Tether.Boss
             moveDirection = defaultMoveDirection.sqrMagnitude > 0.0001f ? defaultMoveDirection.normalized : Vector2.left;
             sequenceElapsed = 0f;
             hasEnteredSweepPhase = false;
+            hasLanded = false;
 
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();
@@ -265,6 +267,11 @@ namespace Tether.Boss
             {
                 float p = Mathf.Clamp01(sequenceElapsed / (warnSec * dropPortionOfWarning));
                 dropOffset = dropHeight * (1f - p * p); // 加速落下
+                if (p >= 1f && !hasLanded)
+                {
+                    hasLanded = true;
+                    Tether.Core.CameraShakeAndTilt.Shake(0.24f, 0.3f);
+                }
             }
 
             float worldY = groundY + dropOffset;
@@ -306,6 +313,7 @@ namespace Tether.Boss
             ownerBoss = bossOwner;
             sequenceElapsed = 0f;
             hasEnteredSweepPhase = false;
+            hasLanded = false;
             ApplyInwardShift();
             ApplyObstacleColliderHeight();
             ConfigureChargeDashOnlyDestruction();

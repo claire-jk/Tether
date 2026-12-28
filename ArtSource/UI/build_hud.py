@@ -262,6 +262,15 @@ def simple():
     im[..., 3] = (a * 255).astype(np.uint8)
     save(Image.fromarray(im, "RGBA"), "scrim", ppu=100)
 
+    # 受傷時的畫面邊緣（白色，由程式上色）
+    w, h = 512, 288
+    y, x = np.mgrid[0:h, 0:w]
+    x, y = np.abs((x + 0.5) / w * 2 - 1), np.abs((y + 0.5) / h * 2 - 1)
+    a = np.clip(((x ** 4 + y ** 4) ** 0.25 - 0.72) / 0.40, 0, 1) ** 1.6
+    im = np.full((h, w, 4), 255, np.uint8)
+    im[..., 3] = (a * 255).astype(np.uint8)
+    save(Image.fromarray(im, "RGBA"), "hurt_edge", ppu=100)
+
 
 def portrait(name, psd, layers, center, half):
     """從角色 PSD 取頭部，裁成圓形頭像（含深色底）。"""

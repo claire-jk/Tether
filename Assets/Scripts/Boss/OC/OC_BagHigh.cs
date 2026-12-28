@@ -276,6 +276,8 @@ namespace Tether.Boss
                 Destroy(vfx, 2.0f);
             }
 
+            Tether.Core.CameraShakeAndTilt.Shake(0.32f, 0.35f);
+
             float laneWidth = LaneWidth;
             Vector2 center = new Vector2(transform.position.x, laneCenterY);
             Vector2 size = new Vector2(laneWidth, arenaHeight);

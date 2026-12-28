@@ -347,6 +347,7 @@ namespace Tether.Boss
             {
                 blastDamage = beamDamage;
                 endReason = "FuseDetonated_StraightBeam";
+                Tether.Core.CameraShakeAndTilt.Shake(0.25f, 0.3f);
 
                 Vector2 dir = beamDirection.sqrMagnitude > 0.0001f ? beamDirection.normalized : Vector2.right;
                 float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;

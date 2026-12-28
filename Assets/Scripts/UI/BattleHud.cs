@@ -46,6 +46,7 @@ namespace Tether.UI
         [SerializeField] private Sprite cartridge;
         [SerializeField] private Sprite disc;
         [SerializeField] private Sprite scrim;
+        [SerializeField] private Sprite hurtEdge;
 
         [Header("血條顏色")]
         [SerializeField] private Color playerHealthColor = new Color(0.42f, 0.76f, 0.93f);
@@ -66,6 +67,9 @@ namespace Tether.UI
         [Tooltip("殘影每秒縮短的比例（1 = 整條）")]
         [SerializeField] private float trailSpeed = 0.55f;
         [SerializeField] private float hitShake = 5f;
+        [Tooltip("玩家受傷時畫面邊緣的紅光")]
+        [SerializeField] private Color hurtColor = new Color(0.72f, 0.06f, 0.08f, 0.5f);
+        [SerializeField] private float hurtFadeSeconds = 0.5f;
         [SerializeField] private float bossDefeatedFadeDelay = 1.5f;
 
         private static readonly Color BackColor = new Color(0.06f, 0.05f, 0.08f, 0.82f);
@@ -92,6 +96,9 @@ namespace Tether.UI
         private StatusRow playerStatus, bossStatus;
 
         private StatusEffectSystem playerStatusSystem, bossStatusSystem;
+        private Image hurtImage;
+        private float hurtStrength;
+        private float lastHealth = -1f;
         private bool wasHealing;
         private int chargesWhenHealStarted;
         private float healInterruptTimer;
@@ -162,6 +169,7 @@ namespace Tether.UI
             if (player == null) return;
 
             playerBar.Set(Ratio(player.CurrentHealth, player.MaxHealth), dt);
+            UpdateHurtEdge();
 
             int charges = player.RemainingHealCharges;
             for (int i = 0; i < diamonds.Count; i++)
@@ -186,6 +194,27 @@ namespace Tether.UI
             }
 
             playerStatus.Set(playerStatusSystem);
+        }
+
+        /// <summary>扣血時邊緣閃紅，扣越多越濃。用真實時間淡出，頓幀時不會卡住。</summary>
+        private void UpdateHurtEdge()
+        {
+            float health = player.CurrentHealth;
+            if (lastHealth >= 0f && health < lastHealth - 0.01f)
+            {
+                float loss = Ratio(lastHealth - health, player.MaxHealth);
+                hurtStrength = Mathf.Max(hurtStrength, Mathf.Clamp01(0.6f + loss * 2f));
+            }
+            else if (Time.timeScale > 0.0001f)
+            {
+                hurtStrength = Mathf.MoveTowards(hurtStrength, 0f, Time.unscaledDeltaTime / Mathf.Max(0.05f, hurtFadeSeconds));
+            }
+            lastHealth = health;
+
+            hurtImage.enabled = hurtStrength > 0f;
+            Color c = hurtColor;
+            c.a *= hurtStrength * hurtStrength;
+            hurtImage.color = c;
         }
 
         private void UpdateHealCast(int charges, float dt)
@@ -321,6 +350,12 @@ namespace Tether.UI
             scaler.matchWidthOrHeight = 1f;
 
             RectTransform root = (RectTransform)canvasRoot.transform;
+
+            // 鋪滿整個畫面，在其他介面底下
+            hurtImage = Picture("HurtEdge", root, hurtEdge, Vector2.zero, Vector2.zero, Vector2.zero, hurtColor);
+            hurtImage.rectTransform.anchorMax = Vector2.one;
+            hurtImage.enabled = false;
+
             BuildPlayer(root);
             BuildAmmo(root);
             BuildBoss(root);
