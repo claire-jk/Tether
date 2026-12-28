@@ -39,6 +39,12 @@ namespace Tether.Boss
         [SerializeField, Range(0.1f, 1f)] private float dropPortionOfWarning = 0.6f;
         [SerializeField] private int visualSortingOrder = 4;
 
+        [Tooltip("被撞碎時，刮板切成碎片飛出去")]
+        [SerializeField] private Tether.Visual.ShatterFx.Settings shatter = new Tether.Visual.ShatterFx.Settings
+        {
+            regions = new[] { new Rect(0.05f, 0f, 0.28f, 1f), new Rect(0.33f, 0f, 0.58f, 0.28f) }   // 直立的鋼板、前方的鏟刃
+        };
+
         // 吊環中心相對刮板 pivot（刃口前端底部）的位置，以刮板圖高為單位（OC_Debris.png）
         private static readonly Vector2[] RingOffsetsNormalized =
         {
@@ -54,6 +60,7 @@ namespace Tether.Boss
 
         private Transform visualRoot;
         private SpriteRenderer outlineRenderer;
+        private SpriteRenderer scraperRenderer;
         private readonly List<SpriteRenderer> chainRenderers = new List<SpriteRenderer>();
         private readonly List<Vector2> ringLocalPositions = new List<Vector2>();
 
@@ -221,7 +228,7 @@ namespace Tether.Boss
             {
                 outlineRenderer = CreateRenderer("Outline", outlineSprite, visualSortingOrder - 1);
             }
-            CreateRenderer("Scraper", scraperSprite, visualSortingOrder);
+            scraperRenderer = CreateRenderer("Scraper", scraperSprite, visualSortingOrder);
 
             float scraperHeight = scraperSprite.bounds.size.y;
             if (chainSprite != null)
@@ -327,6 +334,22 @@ namespace Tether.Boss
             if (isConsumed) return;
             isConsumed = true;
             Debug.Log($"<color=cyan>[OC_SweepDebris] 障礙物已被破壞！來源：{source}，觸發者：{instigator?.name ?? "Unknown"}</color>");
+            PlayBreakFx(instigator);
+        }
+
+        /// <summary>撞碎的回饋：只有外觀與頓幀，不影響判定。</summary>
+        private void PlayBreakFx(GameObject instigator)
+        {
+            Vector2 from = instigator != null ? (Vector2)instigator.transform.position : (Vector2)transform.position + moveDirection;
+            BoxCollider2D box = GetComponent<BoxCollider2D>();
+            Vector2 contact = box != null ? (Vector2)box.bounds.ClosestPoint(from) : (Vector2)transform.position;
+            float side = transform.position.x >= from.x ? 1f : -1f;
+
+            Tether.Visual.ShatterFx.Play(scraperRenderer, Tether.Visual.HitFxPlayer.SpriteMaterial, shatter, contact, side, groundY,
+                                         Tether.Core.ArenaBounds.LeftX, Tether.Core.ArenaBounds.RightX);
+            foreach (SpriteRenderer chain in chainRenderers) Tether.Visual.ChainRecoil.Release(chain, ceilingY, side);
+            chainRenderers.Clear();
+            Tether.Visual.HitFxPlayer.PlayBreak("BREAK_SCRAPER", new Vector3(contact.x, contact.y, transform.position.z), groundY, new Vector2(side, 0f));
         }
 
         private void ApplyWarningVisualState(bool warningActive)

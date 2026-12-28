@@ -47,6 +47,11 @@ namespace Tether.Visual
         public Material flashMaterial;
         public Color flashColor = Color.white;
 
+        [Header("打碎的圖")]
+        [Tooltip("Tether/FX/Sprite 的材質；碎片會複製一份換上自己的圖")]
+        public Material spriteMaterial;
+
+        [Tooltip("BREAK_ 開頭的是破壞機制成功，由程式直接播放，全場頓幀")]
         public Rule[] rules = Array.Empty<Rule>();
     }
 }

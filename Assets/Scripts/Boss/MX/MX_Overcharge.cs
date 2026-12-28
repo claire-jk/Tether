@@ -214,6 +214,11 @@ namespace Tether.Boss
             EndChargeVisuals();
             RecordOverchargeResult("InterruptedByDamage", interrupted: true, damageDealt: 0f);
             OnInterrupted?.Invoke();
+            if (weakPointTransform != null)
+            {
+                Vector3 body = weakPointTransform.position + (Vector3)WeakPointOffset;
+                Tether.Visual.HitFxPlayer.PlayBreak("BREAK_OVERCHARGE", body, 0f, Vector2.up);
+            }
             Debug.Log($"<color=green>[MX_Overcharge] 累積傷害 {damageTaken:F0}/{interruptDamageThreshold:F0}！中斷蓄力並進入 {stunDuration:F1} 秒僵直（結束後直接完成本招，無後搖）。</color>");
 
             chargeCoroutine = StartCoroutine(StunRoutine());

@@ -15,6 +15,7 @@
 - ◐ 陣勢範圍的粒子（降解、增幅、醫療），待 Unity 確認
 - ◐ 佩妮洛普的子彈（普通彈、獨頭彈、卡賓彈、陣勢彈），待 Unity 確認；功能彈暫用普通彈放大換成粉色
 - ◐ 屍袋爆炸，待 Unity 確認
+- ◐ 破壞機制的回饋（撞碎清槽刮板、打斷過載扣栓槍），待 Unity 確認
 
 還沒做：諾拉格擋反擊；功能彈（含炸藥彈）的專屬造型。
 
@@ -57,6 +58,13 @@
 - 震動總倍率與上限在 Main Camera 的 `Shake Scale`、`Max Shake`；同時多個震動取最強的，不疊加。
 - 震動只移動鏡頭、不縮放：跳躍高度是用鏡頭大小算的。垂直只往上，往下會看到地底。
 - 受傷紅邊在 `BattleHud` 的 `Hurt Color`、`Hurt Fade Seconds`。
+
+## 破壞機制的回饋
+- 和一般命中分開：全場頓幀 0.1 秒、震動較強，只給玩家主動破壞機制的時刻。數值與筆觸、煙塵在 `HitFxSet` 裡 `BREAK_` 開頭的規則，由 `HitFxPlayer.PlayBreak` 播放。
+- 清槽刮板：`ShatterFx` 把刮板原圖現場切碎，順著撞擊方向飛，落地彈一下、倒平、留在場上約 2 秒。每次切法不同。參數在 `OC_SweepDebris` 的 `Shatter`；`Regions` 要避開圖的透明處，碎片才會貼地。
+- 刮板的鐵鍊斷開後甩動著往上收（`ChainRecoil`）。
+- 打斷過載：槍的高壓氣體往四周洩出，煙在老卡爾後面。
+- 碎片只有外觀，沒有碰撞。音效沿用 `Sfx.Crash` 的觸發點，等新素材。
 
 ## 陣勢範圍
 - 參數在 `Assets/Effects/Resources/FormationFxSet.asset`，每種陣勢一組；`FormationArea` 開始時播放、結束時收掉，場景與 Prefab 不用接。

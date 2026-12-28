@@ -14,6 +14,7 @@ namespace Tether.Visual
         private const string ResourceName = "HitFxSet";
 
         private readonly List<Collider2D> colliders = new List<Collider2D>();
+        private static HitFxPlayer instance;
         private HitFxSet set;
         private HitFxEmitter emitter;
 
@@ -28,6 +29,20 @@ namespace Tether.Visual
             HitFxPlayer player = go.AddComponent<HitFxPlayer>();
             player.set = set;
             player.emitter = new HitFxEmitter(set);
+            instance = player;
+        }
+
+        public static Material SpriteMaterial => instance != null ? instance.set.spriteMaterial : null;
+
+        /// <summary>玩家成功破壞機制：播放編號對應的規則，並讓全場頓幀、鏡頭震動。</summary>
+        /// <param name="groundY">地面高度，碎石落到這裡消失</param>
+        public static void PlayBreak(string id, Vector3 point, float groundY, Vector2 direction)
+        {
+            if (instance == null || instance.emitter == null) return;
+            HitFxSet.Rule rule = instance.emitter.Emit(id, DamageSourceType.Environment, 0, point, groundY, direction, Time.time);
+            if (rule == null) return;
+            CameraShakeAndTilt.Shake(rule.shake, rule.shakeDuration);
+            HitStopTime.Freeze(rule.hitStop);
         }
 
         private void OnEnable()
