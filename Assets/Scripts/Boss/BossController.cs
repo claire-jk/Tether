@@ -138,6 +138,8 @@ namespace Tether.Boss
         [SerializeField] private float fillerNearDistance = 3f;
         [Tooltip("填充招的距離分段：超過此距離算遠")]
         [SerializeField] private float fillerFarDistance = 7f;
+        [Tooltip("連斬／衝撞出完招後，佩妮洛普在身後且水平距離在此以內才派生回手掏")]
+        [SerializeField] private float backhandDeriveDistance = 3f;
         private BossState lastFillerState = null;
 
         private int currentSequenceIndex = 0;
@@ -779,7 +781,7 @@ namespace Tether.Boss
                 return;
             }
 
-            // 連斬／衝撞出完招時佩妮洛普在身後，直接派生回手掏
+            // 連斬／衝撞出完招時佩妮洛普在身後近處，直接派生回手掏
             bool canDeriveBackhand = completedState == ButcherState || completedState == BloodSeekState || completedState == DashAttackState;
             if (canDeriveBackhand && IsPlayerBehind() && IsAlive && !isBreakdownActive && !pendingPhaseTransition
                 && !(berserkTimeline != null && berserkTimeline.IsBerserkActive))
@@ -817,7 +819,8 @@ namespace Tether.Boss
         private bool IsPlayerBehind()
         {
             if (playerTransform == null) return false;
-            return (playerTransform.position.x - transform.position.x) * GetFacingSignX() < -0.25f;
+            float behind = -(playerTransform.position.x - transform.position.x) * GetFacingSignX(); // 正值表示在身後
+            return behind > 0.25f && behind <= backhandDeriveDistance;
         }
 
         public void ExecuteNextSequenceAttack()
