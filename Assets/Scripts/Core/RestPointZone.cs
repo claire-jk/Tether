@@ -60,6 +60,7 @@ public class RestPointZone : MonoBehaviour, IRestPointProvider
 
         ResetAllCombatCooldowns(player);
         hasRestedInCurrentVisit = true;
+        Tether.Core.RespawnFlow.RecordRestPoint(this);
 
         DevToolsGMAndCsvLogger.Instance?.LogEvent(
             "01_RestPoint",

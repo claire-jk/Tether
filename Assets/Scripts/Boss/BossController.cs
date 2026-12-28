@@ -198,6 +198,8 @@ namespace Tether.Boss
         public System.Action<float, float> OnPoiseChanged;
         public System.Action<BossFormType, BossFormType> OnFormChanged;
         public System.Action<bool> OnPhaseChanged;
+        [Tooltip("被擊敗的那一刻觸發一次；劇情從這裡接")]
+        public UnityEngine.Events.UnityEvent onDefeated = new UnityEngine.Events.UnityEvent();
         public System.Action OnPoiseBroken;
         public event Action OnM6Ended;
 
@@ -2117,6 +2119,7 @@ namespace Tether.Boss
             UnlockRewardsForEncounter();
             NotifyBossBattleEnded("Defeated");
             RequestShutdown();
+            onDefeated?.Invoke();
 
             Debug.Log($"<color=red>[Boss] 血量歸零，擊敗 {GetEffectiveBossName()}（{encounterType}）！</color>");
         }
