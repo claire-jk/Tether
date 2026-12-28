@@ -12,7 +12,7 @@ import hashlib
 import os
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -149,6 +149,22 @@ def debris_pieces(src):
     return out
 
 
+def white(size, points):
+    """純白的多邊形；放大四倍畫再縮小，邊緣才平滑。顏色由程式決定。"""
+    a = Image.new("L", (size[0] * 4, size[1] * 4), 0)
+    ImageDraw.Draw(a).polygon([(x * 4, y * 4) for x, y in points], fill=255)
+    alpha = np.asarray(a.resize(size, Image.LANCZOS)).astype("f4")
+    return np.dstack([np.full_like(alpha, 255)] * 3 + [alpha])
+
+
+def spores():
+    """陣勢用的不規則小顆粒，五種形狀。"""
+    rng = np.random.default_rng(3)
+    turn = np.arange(11) / 11 * 2 * np.pi
+    return [white((40, 40), [(20 + r * np.cos(t), 20 + r * np.sin(t) * (.7 + .1 * k))
+                             for t, r in zip(turn, rng.uniform(10, 18, 11))]) for k in range(5)]
+
+
 def atlas(name, groups):
     """groups: [(組名, 圖片陣列, 最大的一張縮到多寬)]。由上往下逐列擺放，印出每張的範圍（左下原點）。"""
     sheet = np.zeros((ATLAS, ATLAS, 4), "u1")
@@ -189,4 +205,6 @@ if __name__ == "__main__":
     atlas("Fx_Particles", [("dust_wide", dust_pieces("06_dust_wide.png", False), 600),
                            ("dust_round", dust_pieces("05_dust_round.png", False), 380),
                            ("dust_thin", dust_pieces("07_dust_thin.png", True), 280),
-                           ("debris", debris_pieces("08_debris.png"), 150)])
+                           ("debris", debris_pieces("08_debris.png"), 150),
+                           ("spore", spores(), 40),
+                           ("streak", [white((128, 16), [(1, 8), (90, 2), (127, 8), (90, 14)])], 128)])
