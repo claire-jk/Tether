@@ -14,8 +14,10 @@ namespace Tether.Visual
         [SerializeField] private PlayerController player;
         [SerializeField] private SpriteRenderer playerRenderer;
         [SerializeField] private SwitchManager switchManager;
-        [Tooltip("命中停頓秒數（只停諾拉的動作）")]
+        [Tooltip("普攻砸中的停頓秒數（只停諾拉的動作）")]
         [SerializeField] private float attackHitStop = 0.08f;
+        [Tooltip("追擊砍中的停頓秒數；比普攻輕，震動由 HitFxSet 的 NORA_PURSUIT 決定")]
+        [SerializeField] private float pursuitHitStop = 0.045f;
         [SerializeField] private float attackShakeIntensity = 0.1f;
         [SerializeField] private float attackShakeDuration = 0.12f;
 
@@ -192,7 +194,7 @@ namespace Tether.Visual
                 facing = partner.PursuitFacing;
                 PlayAction("pursuit", 0.33f);
             }
-            if (!pursuing && wasPursuing && IsPlayingAction("pursuit")) Impact();
+            if (!pursuing && wasPursuing && IsPlayingAction("pursuit")) Rig.HitStop(pursuitHitStop);
             wasPursuing = pursuing;
             if (pursuing) return;
 
