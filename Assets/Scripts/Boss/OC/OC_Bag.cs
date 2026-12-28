@@ -60,7 +60,7 @@ namespace Tether.Boss
         [Header("碰撞與視覺（阻擋子彈與勾爪）")]
         [SerializeField] private Collider2D blockProjectileCollider;
         [SerializeField] private SpriteRenderer bagRenderer;
-        [SerializeField] private Sprite hangRopeSprite;
+        [SerializeField] private Sprite hangChainSprite;
         [SerializeField] private GameObject warningIndicator;
         [SerializeField] private GameObject explosionVfxPrefab;
 
@@ -121,7 +121,7 @@ namespace Tether.Boss
             {
                 warningIndicator.SetActive(false);
             }
-            BagHangRope.Attach(bagRenderer, hangRopeSprite);
+            BagHangChain.Attach(bagRenderer, hangChainSprite);
             EnsureBlockingColliderEnabled();
         }
 
