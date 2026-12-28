@@ -3,24 +3,47 @@ using UnityEngine;
 
 namespace Tether.Visual
 {
-    /// <summary>屍袋爆炸：腐敗氣體撐破袋子，帶塑膠破片與屍塊。長度單位是場景 unit。</summary>
+    /// <summary>屍袋爆炸：腐敗氣體撐破袋子，帶塑膠破片與屍塊。</summary>
     [CreateAssetMenu(menuName = "Tether/屍袋爆炸特效", fileName = "BagBurstFxSet")]
     public class BagBurstFxSet : ScriptableObject
     {
+        /// <summary>一層氣團。長度以傷害半徑為 1，所以大小屍袋共用；每一團各自飛、轉、變淡。</summary>
         [Serializable]
-        public class Wave
+        public class Puffs
         {
-            public Material material;
-            public Color color = Color.white;
-            [Range(0f, 1f)] public float alpha = 1f;
-            [Tooltip("一開始的大小，1 是傷害範圍")]
-            [Range(0f, 1f)] public float startScale = 0.3f;
-            [Tooltip("撐到傷害範圍的秒數")]
-            public float openTime = 0.15f;
-            [Tooltip("第幾秒開始碎開")]
-            public float fadeStart = 0.25f;
-            [Tooltip("第幾秒完全消失")]
-            public float fadeEnd = 0.8f;
+            [Tooltip("給人看的名稱")]
+            public string name;
+            [Tooltip("畫在角色前面；濃的氣團放後面，才不會蓋住角色")]
+            public bool inFront;
+            [Tooltip("圖集裡的範圍")]
+            public Rect[] frames = Array.Empty<Rect>();
+            [Tooltip("半徑 2 的小屍袋有幾團；半徑變大時依平方根增加")]
+            public int count = 10;
+            [Tooltip("撐開後的寬度")]
+            public Vector2 width = new Vector2(0.5f, 0.8f);
+            [Tooltip("衝到離中心多遠；超出傷害範圍的會自動收回")]
+            public Vector2 reach = new Vector2(0.5f, 0.8f);
+            [Tooltip("衝到定位的大約秒數，越小越猛")]
+            public float push = 0.12f;
+            [Tooltip("出現的時間差")]
+            public float delay = 0.05f;
+            [Tooltip("存在秒數")]
+            public Vector2 life = new Vector2(0.6f, 1f);
+            [Tooltip("剛噴出時的大小，1 是撐開後")]
+            [Range(0f, 1f)] public float startScale = 0.25f;
+            [Tooltip("撐開後一生再膨脹多少")]
+            public float swell = 0.25f;
+            [Tooltip("每秒最多轉幾度，會越轉越慢")]
+            public float spin = 90f;
+            [Tooltip("一生往上飄多遠")]
+            public float rise;
+            [Tooltip("固定朝外，不隨機轉（噴流用）")]
+            public bool alignOutward;
+            public Color startColor = Color.white;
+            public Color endColor = Color.gray;
+            public Vector2 alpha = new Vector2(0.5f, 0.8f);
+            [Tooltip("從一生的哪裡開始散掉")]
+            [Range(0f, 1f)] public float fadeStart = 0.3f;
         }
 
         [Serializable]
@@ -33,7 +56,7 @@ namespace Tether.Visual
             public Color color = Color.white;
             [Tooltip("半徑 2 的小屍袋噴幾片；半徑變大時依半徑等比增加")]
             public int count = 6;
-            [Tooltip("寬度的最小與最大值")]
+            [Tooltip("寬度的最小與最大值（場景 unit）")]
             public Vector2 width = new Vector2(0.2f, 0.4f);
             [Tooltip("噴出速度的最小與最大值；依半徑的平方根增加")]
             public Vector2 speed = new Vector2(4f, 8f);
@@ -46,12 +69,17 @@ namespace Tether.Visual
             public float smear;
         }
 
-        [Tooltip("氣浪的順序；角色是 1～3，放後面才不會蓋住角色")]
-        public int gasSortingOrder;
-        [Tooltip("噴流與碎片的順序")]
+        [Tooltip("畫在後面的順序；角色是 1～3")]
+        public int backSortingOrder;
+        [Tooltip("畫在前面的順序，碎片也用這個")]
         public int sortingOrder = 6;
-        public Wave gas = new Wave();
-        public Wave jets = new Wave();
+        public Material gasMaterial;
+        [Tooltip("氣團輪廓的不規則程度，0 是正圓")]
+        [Range(0f, 1f)] public float uneven = 0.3f;
+        [Tooltip("停在中心附近的氣團，壽命縮短到幾成（中心先被推空）")]
+        [Range(0f, 1f)] public float centerLife = 0.45f;
+        [Tooltip("由下往上畫")]
+        public Puffs[] gas = Array.Empty<Puffs>();
         public Material scrapMaterial;
         public Rect smearFrame;
         public Scraps[] scraps = Array.Empty<Scraps>();

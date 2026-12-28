@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Tether.Visual
@@ -9,14 +10,22 @@ namespace Tether.Visual
         private readonly Vector3[] vertices;
         private readonly Color[] colors;
         private readonly Vector2[] uv;
+        private readonly List<Vector4> frames;   // 只有氣團用，見 FxGas.shader
+        private readonly List<Vector2> states;
         private int count;
 
-        public QuadBatch(string name, int capacity, float depth = 0f)
+        /// <param name="gas">材質是 Tether/FX/Gas 時為 true，用 AddGas 加入</param>
+        public QuadBatch(string name, int capacity, float depth = 0f, bool gas = false)
         {
             View = new FxMesh(name, depth);
             vertices = new Vector3[capacity * 4];
             colors = new Color[capacity * 4];
             uv = new Vector2[capacity * 4];
+            if (gas)
+            {
+                frames = new List<Vector4>(new Vector4[capacity * 4]);
+                states = new List<Vector2>(new Vector2[capacity * 4]);
+            }
             View.Mesh.vertices = vertices;
             View.Mesh.triangles = FxMesh.QuadTriangles(capacity);
         }
@@ -45,6 +54,19 @@ namespace Tether.Visual
             for (int k = 0; k < 4; k++) colors[v + k] = linear;
         }
 
+        /// <param name="dissolve">0 完整、1 完全散掉</param>
+        public void AddGas(Vector2 center, float width, float height, float angle, Rect frame, Color color, float alpha, float dissolve, float seed)
+        {
+            int v = count * 4;
+            Add(center, width, height, angle, new Rect(0f, 0f, 1f, 1f), color, alpha);
+            if (count * 4 == v) return;   // 看不見或放不下
+            for (int k = 0; k < 4; k++)
+            {
+                frames[v + k] = new Vector4(frame.xMin, frame.yMin, frame.width, frame.height);
+                states[v + k] = new Vector2(dissolve, seed);
+            }
+        }
+
         public void Apply()
         {
             Vector3 rest = count > 0 ? vertices[0] : new Vector3(0f, 0f, 0f);   // 沒用到的收成一點，不影響外框
@@ -52,6 +74,11 @@ namespace Tether.Visual
             View.Mesh.vertices = vertices;
             View.Mesh.uv = uv;
             View.Mesh.colors = colors;
+            if (frames != null)
+            {
+                View.Mesh.SetUVs(1, frames);
+                View.Mesh.SetUVs(2, states);
+            }
             View.Mesh.RecalculateBounds();
         }
 

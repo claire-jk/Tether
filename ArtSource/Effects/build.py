@@ -200,28 +200,22 @@ def capsule(src):
     return [p[ys.min():ys.max() + 1, xs.min():xs.max() + 1] for p in out]
 
 
-def gas_burst(name, src, size=1024):
-    """氣爆拆成兩層：噴流（較亮）與氣浪。氣浪被噴流蓋住的地方用旁邊的顏色補滿。中心與半徑對齊正方形。"""
+def gas_jets(src, count=4):
+    """從氣爆原圖取出最大的幾道噴流，各自轉成朝右。氣浪不用原圖：整張放大會像貼圖，改由煙塵素材一團團組成。"""
     lum = np.asarray(Image.open(f"{HERE}/source/{src}").convert("RGB")).max(2).astype("f4")
-    lab, n = ndimage.label(lum > 160)
-    area = ndimage.sum(lab > 0, lab, range(1, n + 1))
-    jets = np.isin(lab, np.flatnonzero(area > 60) + 1)
-    hole = ndimage.binary_dilation(jets, disk(4))
-    smooth = lambda m: ndimage.gaussian_filter(m.astype("f4"), 9)
-    known, solid = ~hole, ~hole & (lum > 20)
-    inside = smooth(solid) > smooth(known) * .5
-    gas = np.where(hole, np.where(inside, smooth(lum * solid) / np.maximum(smooth(solid), 1e-4), 0), lum)
     ys, xs = np.where(lum > 20)
     cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
-    r = max(xs.max() - xs.min(), ys.max() - ys.min()) / 2
-    box = (round(cx - r), round(cy - r), round(cx + r), round(cy + r))
-    for part, values, full in (("Gas", gas, 160), ("Jets", np.where(ndimage.binary_dilation(jets, disk(1)), lum, 0), 185)):
-        tone = np.clip(values / full, .3, 1) * 255
-        rgba = np.dstack([tone] * 3 + [np.clip(values / 70, 0, 1) * 255]).round().astype("u1")
-        img = Image.fromarray(rgba, "RGBA").crop(box).resize((size - PAD * 2,) * 2, Image.LANCZOS)
-        sheet = Image.new("RGBA", (size, size), (190, 190, 190, 0))
-        sheet.paste(img, (PAD, PAD))
-        save(name + part, sheet)
+    lab, n = ndimage.label(lum > 160)
+    area = ndimage.sum(lab > 0, lab, range(1, n + 1))
+    out = []
+    for i in np.argsort(-area)[:count] + 1:
+        y, x = ndimage.center_of_mass(lab == i)
+        mask = ndimage.binary_dilation(lab == i, disk(1))
+        img = Image.fromarray((mask * 255).astype("u1")).rotate(
+            np.degrees(np.arctan2(y - cy, x - cx)), Image.BICUBIC, center=(x, y), translate=(627 - x, 627 - y))
+        a = np.asarray(img).astype("f4")
+        out.append(trim(np.dstack([np.full_like(a, 255)] * 3 + [a])))
+    return out
 
 
 def white(size, points):
@@ -277,7 +271,6 @@ if __name__ == "__main__":
     for key, args in STROKES.items():
         stroke(key, *args)
     noise("Fx_Noise")
-    gas_burst("Fx_Burst", "10_gas_burst.png")
     plastic, flesh, bone = bag_scraps("11_bag_scraps.png")
     atlas("Fx_Particles", [("dust_wide", dust_pieces("06_dust_wide.png", False), 600),
                            ("dust_round", dust_pieces("05_dust_round.png", False), 380),
@@ -287,4 +280,5 @@ if __name__ == "__main__":
                            ("streak", [white((128, 16), [(1, 8), (90, 2), (127, 8), (90, 14)])], 128),
                            ("bullet_head", [white((128, 48), [(1, 24), (74, 2), (127, 24), (74, 46)])], 128),
                            ("capsule", capsule("12_bullets.png"), 200),
-                           ("plastic", plastic, 110), ("flesh", flesh, 90), ("bone", bone, 40)])
+                           ("plastic", plastic, 110), ("flesh", flesh, 90), ("bone", bone, 40),
+                           ("gas_jet", gas_jets("10_gas_burst.png"), 150)])

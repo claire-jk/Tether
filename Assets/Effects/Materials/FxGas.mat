@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: FxBurstJets
-  m_Shader: {fileID: 4800000, guid: a20159bb6109247129244904028a636b, type: 3}
+  m_Name: FxGas
+  m_Shader: {fileID: 4800000, guid: dc864448e685ab34003939397f04a0c3, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -24,7 +24,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: cab4802879d9b7b0b52320b09c42e334, type: 3}
+        m_Texture: {fileID: 2800000, guid: 2526731bdbc33dd633ee066f1d64785c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NoiseTex:
@@ -33,11 +33,11 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _CenterBias: 0.8
-    - _Dissolve: 0
-    - _NoiseScale: 2
-    - _Seed: 0
-    - _Softness: 0.1
+    - _Flow: 0.3
+    - _NoiseScale: 0.6
+    - _Softness: 0.4
+    - _Warp: 0.16
+    - _WarpScale: 0.3
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1
