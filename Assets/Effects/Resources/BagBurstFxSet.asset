@@ -29,8 +29,8 @@ MonoBehaviour:
     count: 7
     width: {x: 0.65, y: 1.0}
     reach: {x: 0.15, y: 0.6}
-    push: 0.1
-    delay: 0.03
+    push: 0.07
+    delay: 0.01
     life: {x: 0.8, y: 1.2}
     startScale: 0.2
     swell: 0.25
@@ -62,8 +62,8 @@ MonoBehaviour:
     count: 17
     width: {x: 0.32, y: 0.68}
     reach: {x: 0.3, y: 0.95}
-    push: 0.1
-    delay: 0.08
+    push: 0.065
+    delay: 0.04
     life: {x: 0.5, y: 1.05}
     startScale: 0.18
     swell: 0.4
@@ -105,8 +105,8 @@ MonoBehaviour:
     count: 20
     width: {x: 0.16, y: 0.42}
     reach: {x: 0.55, y: 1}
-    push: 0.12
-    delay: 0.1
+    push: 0.075
+    delay: 0.06
     life: {x: 0.4, y: 1.0}
     startScale: 0.2
     swell: 0.55
@@ -155,6 +155,29 @@ MonoBehaviour:
     endColor: {r: 0.455, g: 0.439, b: 0.361, a: 1}
     alpha: {x: 0.08, y: 0.17}
     fadeStart: 0.05
+  - name: "\u7206\u9583"
+    inFront: 0
+    frames:
+    - serializedVersion: 2
+      x: 0.5977
+      y: 0.665
+      width: 0.3711
+      height: 0.3311
+    count: 4
+    width: {x: 0.65, y: 0.95}
+    reach: {x: 0, y: 0.18}
+    push: 0.025
+    delay: 0
+    life: {x: 0.14, y: 0.22}
+    startScale: 0.35
+    swell: 0.2
+    spin: 50
+    rise: 0
+    alignOutward: 0
+    startColor: {r: 1.000, g: 0.969, b: 0.871, a: 1}
+    endColor: {r: 0.808, g: 0.769, b: 0.620, a: 1}
+    alpha: {x: 0.9, y: 1}
+    fadeStart: 0.12
   - name: "\u5674\u6d41"
     inFront: 1
     frames:

@@ -45,6 +45,12 @@ namespace Tether.Visual
             HitStopTime.Freeze(rule.hitStop);
         }
 
+        /// <summary>子彈打在沒有扣血的東西上（牆、屍袋、功能彈命中）：只播放筆觸與碎光。</summary>
+        public static void PlayBulletImpact(string attackId, Vector3 point, Vector2 direction)
+        {
+            if (instance != null && instance.emitter != null) instance.emitter.Emit(attackId, DamageSourceType.PlayerBullet, 0, point, point.y, direction, Time.time);
+        }
+
         private void OnEnable()
         {
             CombatHitUtility.DamageLanded += HandleDamage;
@@ -82,7 +88,7 @@ namespace Tether.Visual
 
             bool playerHurt = target.GetComponentInParent<PlayerController>() != null
                 || target.GetComponentInParent<PartnerController>() != null;
-            if (playerHurt || hit.SourceType == DamageSourceType.PartnerAttack) CameraShakeAndTilt.Shake(rule.shake, rule.shakeDuration);
+            if (playerHurt || hit.SourceType == DamageSourceType.PartnerAttack || hit.SourceType == DamageSourceType.PlayerMelee) CameraShakeAndTilt.Shake(rule.shake, rule.shakeDuration);
             if (playerHurt)
             {
                 HitStopTime.Freeze(rule.hitStop);

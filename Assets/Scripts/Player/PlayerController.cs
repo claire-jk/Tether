@@ -1589,6 +1589,7 @@ public class PlayerController : MonoBehaviour, IDamageable
                         attacker: gameObject,
                         hitDirection: hitDir,
                         canBeParried: false,
+                        attackId: "NORA_DASH",
                         hitPosition: col.ClosestPoint(transform.position)
                     );
                     CombatHitUtility.SendHit(targetRoot, hitInfo);

@@ -16,6 +16,721 @@ MonoBehaviour:
   flashColor: {r: 0.941, g: 0.929, b: 0.902, a: 1}
   spriteMaterial: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
   rules:
+  - name: "\u8001\u5361\u723e\u7834\u97cc"
+    attackIds:
+    - BREAK_POISE
+    sources: 
+    minInterval: 0
+    flashStrength: 0
+    flashDuration: 0.1
+    hitStop: 0.14
+    shake: 0.34
+    shakeDuration: 0.4
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 3.6, y: 2.672}
+      startScale: {x: 0.25, y: 0.25}
+      angle: -90
+      angleJitter: 8
+      color: {r: 0.925, g: 0.894, b: 0.816, a: 1}
+      sortingOrder: 7
+      expand: 0.03
+      hold: 0.07
+      dissolve: 0.16
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 3.2, y: 2.375}
+      startScale: {x: 0.25, y: 0.25}
+      angle: 90
+      angleJitter: 12
+      color: {r: 0.925, g: 0.894, b: 0.816, a: 0.95}
+      sortingOrder: 7
+      expand: 0.035
+      hold: 0.065
+      dissolve: 0.16
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.2, y: 0.3}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.925, g: 0.894, b: 0.816, a: 0.95}
+      sortingOrder: 7
+      count: 10
+      bothSides: 1
+      directional: 1
+      speedMin: {x: 9, y: -9}
+      speedMax: {x: 18, y: 9}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.5, y: 1.0}
+      growth: 0.5
+      life: {x: 0.16, y: 0.3}
+      fadeStart: 0.3
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.3, y: 0.4}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.1143
+        y: 0.2676
+        width: 0.123
+        height: 0.1191
+      - serializedVersion: 2
+        x: 0.2451
+        y: 0.3379
+        width: 0.1465
+        height: 0.0488
+      - serializedVersion: 2
+        x: 0.3994
+        y: 0.2969
+        width: 0.1221
+        height: 0.0898
+      - serializedVersion: 2
+        x: 0.5293
+        y: 0.3076
+        width: 0.0996
+        height: 0.0791
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.588, g: 0.580, b: 0.557, a: 1}
+      sortingOrder: 7
+      count: 9
+      bothSides: 1
+      directional: 0
+      speedMin: {x: 2, y: 3}
+      speedMax: {x: 7, y: 9}
+      drag: 0.5
+      gravity: 22
+      angle: 180
+      spin: 700
+      width: {x: 0.1, y: 0.24}
+      growth: 1
+      life: {x: 0.6, y: 1.1}
+      fadeStart: 0.8
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.4, y: 0.3}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.5977
+        y: 0.665
+        width: 0.3711
+        height: 0.3311
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.729, g: 0.690, b: 0.643, a: 0.45}
+      sortingOrder: 1
+      count: 7
+      bothSides: 1
+      directional: 0
+      speedMin: {x: 0.8, y: 0.1}
+      speedMax: {x: 5, y: 1.2}
+      drag: 3.5
+      gravity: 0
+      angle: 180
+      spin: 25
+      width: {x: 0.9, y: 1.7}
+      growth: 1.8
+      life: {x: 0.7, y: 1.3}
+      fadeStart: 0.1
+  - name: "\u8afe\u62c9\u683c\u64cb\u53cd\u64ca\uff1a\u6e05\u8106\u7206\u767c"
+    attackIds:
+    - NORA_COUNTER
+    sources: 
+    minInterval: 0
+    flashStrength: 0.95
+    flashDuration: 0.18
+    hitStop: 0.12
+    shake: 0.26
+    shakeDuration: 0.24
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 2.3, y: 1.707}
+      startScale: {x: 0.25, y: 0.25}
+      angle: -90
+      angleJitter: 6
+      color: {r: 0.910, g: 0.949, b: 0.973, a: 1}
+      sortingOrder: 7
+      expand: 0.02
+      hold: 0.05
+      dissolve: 0.1
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 1.7, y: 1.262}
+      startScale: {x: 0.25, y: 0.25}
+      angle: 90
+      angleJitter: 10
+      color: {r: 0.910, g: 0.949, b: 0.973, a: 0.95}
+      sortingOrder: 7
+      expand: 0.02
+      hold: 0.05
+      dissolve: 0.1
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+      image: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+      pivot: {x: 0.5, y: 0.5}
+      size: {x: 2.8, y: 0.32}
+      startScale: {x: 0.15, y: 1}
+      angle: -90
+      angleJitter: 6
+      color: {r: 0.910, g: 0.949, b: 0.973, a: 1}
+      sortingOrder: 7
+      expand: 0.02
+      hold: 0.04
+      dissolve: 0.14
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.910, g: 0.949, b: 0.973, a: 1}
+      sortingOrder: 7
+      count: 9
+      bothSides: 0
+      directional: 1
+      speedMin: {x: 8, y: -6}
+      speedMax: {x: 18, y: 6}
+      drag: 8
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.35, y: 0.75}
+      growth: 0.5
+      life: {x: 0.12, y: 0.22}
+      fadeStart: 0.3
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.910, g: 0.949, b: 0.973, a: 0.9}
+      sortingOrder: 7
+      count: 5
+      bothSides: 0
+      directional: 1
+      speedMin: {x: -10, y: -6}
+      speedMax: {x: -4, y: 6}
+      drag: 8
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.25, y: 0.5}
+      growth: 0.5
+      life: {x: 0.1, y: 0.2}
+      fadeStart: 0.3
+  - name: "\u8afe\u62c9\u8d85\u7d1a\u885d\uff1a\u649e\u64ca"
+    attackIds:
+    - NORA_DASH
+    sources: 
+    minInterval: 0
+    flashStrength: 0.6
+    flashDuration: 0.12
+    hitStop: 0.06
+    shake: 0.16
+    shakeDuration: 0.18
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 1.7, y: 1.0}
+      startScale: {x: 0.3, y: 0.5}
+      angle: -90
+      angleJitter: 5
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.9}
+      sortingOrder: 7
+      expand: 0.03
+      hold: 0.03
+      dissolve: 0.12
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+      image: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+      pivot: {x: 0.5, y: 0.5}
+      size: {x: 3, y: 0.34}
+      startScale: {x: 0.2, y: 1}
+      angle: 0
+      angleJitter: 3
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.85}
+      sortingOrder: 7
+      expand: 0.03
+      hold: 0.02
+      dissolve: 0.14
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.1, y: 0.5}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.9}
+      sortingOrder: 7
+      count: 5
+      bothSides: 0
+      directional: 1
+      speedMin: {x: 9, y: -1}
+      speedMax: {x: 17, y: 1}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.45, y: 0.9}
+      growth: 0.6
+      life: {x: 0.12, y: 0.2}
+      fadeStart: 0.3
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.1, y: 0.3}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.729, g: 0.690, b: 0.643, a: 0.5}
+      sortingOrder: 7
+      count: 5
+      bothSides: 0
+      directional: 0
+      speedMin: {x: 2, y: -0.3}
+      speedMax: {x: 6, y: 0.8}
+      drag: 5
+      gravity: 0
+      angle: 30
+      spin: 40
+      width: {x: 0.35, y: 0.7}
+      growth: 1.6
+      life: {x: 0.25, y: 0.45}
+      fadeStart: 0.2
+  - name: "\u8afe\u62c9\u8ffd\u64ca\uff1a\u4fd0\u843d"
+    attackIds:
+    - NORA_PURSUIT
+    sources: 
+    minInterval: 0
+    flashStrength: 0.5
+    flashDuration: 0.1
+    hitStop: 0.045
+    shake: 0.07
+    shakeDuration: 0.12
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+      image: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+      pivot: {x: 0.5, y: 0.5}
+      size: {x: 2.6, y: 0.3}
+      startScale: {x: 0.25, y: 1}
+      angle: -62
+      angleJitter: 12
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.95}
+      sortingOrder: 7
+      expand: 0.025
+      hold: 0.02
+      dissolve: 0.12
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.9}
+      sortingOrder: 7
+      count: 4
+      bothSides: 0
+      directional: 1
+      speedMin: {x: 4, y: -2}
+      speedMax: {x: 10, y: 2.5}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.25, y: 0.5}
+      growth: 0.5
+      life: {x: 0.1, y: 0.18}
+      fadeStart: 0.3
+  - name: "\u8afe\u62c9\u666e\u653b\uff1a\u7838\u64ca"
+    attackIds:
+    - NORA_SLAM
+    sources: 
+    minInterval: 0
+    flashStrength: 0.65
+    flashDuration: 0.13
+    hitStop: 0.07
+    shake: 0.13
+    shakeDuration: 0.16
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 1.35, y: 1.002}
+      startScale: {x: 0.35, y: 0.35}
+      angle: -90
+      angleJitter: 12
+      color: {r: 0.808, g: 0.847, b: 0.878, a: 0.9}
+      sortingOrder: 7
+      expand: 0.03
+      hold: 0.03
+      dissolve: 0.11
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.1, y: 0.15}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.729, g: 0.690, b: 0.643, a: 0.55}
+      sortingOrder: 7
+      count: 5
+      bothSides: 0
+      directional: 0
+      speedMin: {x: 0.8, y: -0.4}
+      speedMax: {x: 3.4, y: 1.6}
+      drag: 5
+      gravity: 0
+      angle: 40
+      spin: 60
+      width: {x: 0.2, y: 0.36}
+      growth: 1.5
+      life: {x: 0.22, y: 0.36}
+      fadeStart: 0.25
+  - name: "\u5b50\u5f48\u6253\u4e2d"
+    attackIds:
+    - PLY_
+    sources: 
+    minInterval: 0.05
+    flashStrength: 0.4
+    flashDuration: 0.08
+    hitStop: 0
+    shake: 0
+    shakeDuration: 0.2
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 0.8, y: 0.594}
+      startScale: {x: 0.3, y: 0.3}
+      angle: -90
+      angleJitter: 16
+      color: {r: 0.769, g: 0.886, b: 0.957, a: 0.95}
+      sortingOrder: 7
+      expand: 0.025
+      hold: 0.025
+      dissolve: 0.07
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.463, g: 0.651, b: 0.808, a: 0.95}
+      sortingOrder: 7
+      count: 3
+      bothSides: 0
+      directional: 1
+      speedMin: {x: 3, y: -3}
+      speedMax: {x: 8, y: 3}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.2, y: 0.36}
+      growth: 0.4
+      life: {x: 0.16, y: 0.28}
+      fadeStart: 0.3
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.769, g: 0.886, b: 0.957, a: 0.95}
+      sortingOrder: 7
+      count: 3
+      bothSides: 0
+      directional: 1
+      speedMin: {x: -6, y: -4.5}
+      speedMax: {x: -2, y: 4.5}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.14, y: 0.28}
+      growth: 0.4
+      life: {x: 0.16, y: 0.3}
+      fadeStart: 0.3
+  - name: "\u529f\u80fd\u5f48\u547d\u4e2d"
+    attackIds:
+    - FUNC_
+    sources: 
+    minInterval: 0.05
+    flashStrength: 0.4
+    flashDuration: 0.08
+    hitStop: 0
+    shake: 0
+    shakeDuration: 0.2
+    stamps:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      followMuzzle: 0
+      aimPoint: {x: 0, y: 0}
+      followBody: 0
+      requireGround: 0
+      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
+      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
+      pivot: {x: 0.5504, y: 0.009}
+      size: {x: 0.8, y: 0.594}
+      startScale: {x: 0.3, y: 0.3}
+      angle: -90
+      angleJitter: 16
+      color: {r: 0.957, g: 0.839, b: 0.918, a: 0.95}
+      sortingOrder: 7
+      expand: 0.025
+      hold: 0.025
+      dissolve: 0.07
+    particles:
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.769, g: 0.502, b: 0.698, a: 0.95}
+      sortingOrder: 7
+      count: 3
+      bothSides: 0
+      directional: 1
+      speedMin: {x: 3, y: -3}
+      speedMax: {x: 8, y: 3}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.2, y: 0.36}
+      growth: 0.4
+      life: {x: 0.16, y: 0.28}
+      fadeStart: 0.3
+    - clip: 
+      startTime: 0
+      position: {x: 0, y: 0}
+      spread: {x: 0.05, y: 0.05}
+      requireGround: 0
+      material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      mirrorByDirection: 0
+      pivotAtBottom: 0
+      color: {r: 0.957, g: 0.839, b: 0.918, a: 0.95}
+      sortingOrder: 7
+      count: 3
+      bothSides: 0
+      directional: 1
+      speedMin: {x: -6, y: -4.5}
+      speedMax: {x: -2, y: 4.5}
+      drag: 7
+      gravity: 0
+      angle: 0
+      spin: 0
+      width: {x: 0.14, y: 0.28}
+      growth: 0.4
+      life: {x: 0.16, y: 0.3}
+      fadeStart: 0.3
   - name: "\u649e\u788e\u6e05\u69fd\u522e\u677f"
     attackIds:
     - BREAK_SCRAPER
@@ -99,6 +814,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 14
       bothSides: 0
+      directional: 0
       speedMin: {x: 4, y: -1}
       speedMax: {x: 13, y: 8}
       drag: 0.6
@@ -137,6 +853,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 7
       bothSides: 0
+      directional: 0
       speedMin: {x: 12, y: -3}
       speedMax: {x: 20, y: 5}
       drag: 7
@@ -165,6 +882,7 @@ MonoBehaviour:
       sortingOrder: 6
       count: 6
       bothSides: 1
+      directional: 0
       speedMin: {x: 1, y: 0}
       speedMax: {x: 4.5, y: 0.25}
       drag: 3.2
@@ -193,6 +911,7 @@ MonoBehaviour:
       sortingOrder: 1
       count: 6
       bothSides: 0
+      directional: 0
       speedMin: {x: 0.8, y: 0.1}
       speedMax: {x: 4.5, y: 1.2}
       drag: 3.5
@@ -281,6 +1000,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 10
       bothSides: 1
+      directional: 0
       speedMin: {x: 7, y: -5}
       speedMax: {x: 15, y: 8}
       drag: 6
@@ -324,6 +1044,7 @@ MonoBehaviour:
       sortingOrder: 1
       count: 14
       bothSides: 1
+      directional: 0
       speedMin: {x: 1.5, y: -0.6}
       speedMax: {x: 6.5, y: 3.2}
       drag: 4
@@ -367,6 +1088,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 6
       bothSides: 1
+      directional: 0
       speedMin: {x: 2, y: 2}
       speedMax: {x: 6, y: 7}
       drag: 0.5
@@ -470,6 +1192,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 4
       bothSides: 0
+      directional: 0
       speedMin: {x: 0.8, y: -0.4}
       speedMax: {x: 3.4, y: 1.6}
       drag: 5
@@ -550,6 +1273,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 6
       bothSides: 0
+      directional: 0
       speedMin: {x: 0.8, y: -0.4}
       speedMax: {x: 3.4, y: 1.6}
       drag: 5
@@ -678,6 +1402,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 6
       bothSides: 0
+      directional: 0
       speedMin: {x: 0.8, y: -0.4}
       speedMax: {x: 3.4, y: 1.6}
       drag: 5
@@ -688,36 +1413,6 @@ MonoBehaviour:
       growth: 1.5
       life: {x: 0.22, y: 0.36}
       fadeStart: 0.25
-  - name: "\u5b50\u5f48\u6253\u4e2d"
-    attackIds: []
-    sources: 0000000001000000
-    minInterval: 0.05
-    flashStrength: 0.4
-    flashDuration: 0.08
-    hitStop: 0
-    shake: 0
-    shakeDuration: 0.2
-    stamps:
-    - clip: 
-      startTime: 0
-      position: {x: 0, y: 0}
-      followMuzzle: 0
-      aimPoint: {x: 0, y: 0}
-      followBody: 0
-      requireGround: 0
-      material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
-      image: {fileID: 2800000, guid: 40f120a8a594e5337efcfec63d6eda7f, type: 3}
-      pivot: {x: 0.5504, y: 0.009}
-      size: {x: 0.55, y: 0.408}
-      startScale: {x: 0.35, y: 0.35}
-      angle: -90
-      angleJitter: 12
-      color: {r: 0.91, g: 0.878, b: 0.831, a: 0.85}
-      sortingOrder: 7
-      expand: 0.03
-      hold: 0.03
-      dissolve: 0.06
-    particles: []
   - name: "\u5176\u4ed6\u6575\u65b9\u653b\u64ca\u8207\u5834\u5730\u50b7\u5bb3"
     attackIds: []
     sources: 0400000005000000
@@ -786,6 +1481,7 @@ MonoBehaviour:
       sortingOrder: 7
       count: 4
       bothSides: 0
+      directional: 0
       speedMin: {x: 0.8, y: -0.4}
       speedMax: {x: 3.4, y: 1.6}
       drag: 5

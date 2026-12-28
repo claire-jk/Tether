@@ -1167,7 +1167,8 @@ public class PartnerController : MonoBehaviour, IDamageable
             sourceType: DamageSourceType.PartnerAttack,
             attacker: gameObject,
             hitDirection: hitDir,
-            canBeParried: false
+            canBeParried: false,
+            attackId: "NORA_COUNTER"
         );
 
         CombatHitUtility.SendHit(target.gameObject, counterHit);
@@ -1869,7 +1870,8 @@ public class PartnerController : MonoBehaviour, IDamageable
             sourceType: DamageSourceType.PartnerAttack,
             attacker: gameObject,
             hitDirection: attackDir,
-            canBeParried: false
+            canBeParried: false,
+            attackId: "NORA_SLAM"
         );
 
         string detail = $"Target={target.name},Damage={finalDamage:F1},Poise={finalPoise:F2},Interval={attackInterval:F2}s";
@@ -2062,7 +2064,8 @@ public class PartnerController : MonoBehaviour, IDamageable
             sourceType: DamageSourceType.PartnerAttack,
             attacker: gameObject,
             hitDirection: hitDir,
-            canBeParried: false
+            canBeParried: false,
+            attackId: "NORA_PURSUIT"
         );
 
         CombatHitUtility.SendHit(target.gameObject, hitInfo);

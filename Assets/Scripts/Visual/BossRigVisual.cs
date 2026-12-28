@@ -40,12 +40,21 @@ namespace Tether.Visual
             boss.HookMuzzle = Muzzle;
             lastPosition = transform.position;
             if (overcharge != null) overcharge.OnShockwaveTriggered += HandleShockwave;
+            boss.OnPoiseBroken += HandlePoiseBroken;
         }
 
         protected override void OnDestroy()
         {
             if (overcharge != null) overcharge.OnShockwaveTriggered -= HandleShockwave;
+            if (boss != null) boss.OnPoiseBroken -= HandlePoiseBroken;
             base.OnDestroy();
+        }
+
+        /// <summary>破韌：整場戰鬥的節奏停一下。</summary>
+        private void HandlePoiseBroken()
+        {
+            Vector3 body = transform.position + new Vector3(0f, 0.6f, 0f);
+            HitFxPlayer.PlayBreak("BREAK_POISE", body, transform.position.y - 0.5f, Vector2.up);
         }
 
         private void HandleShockwave()

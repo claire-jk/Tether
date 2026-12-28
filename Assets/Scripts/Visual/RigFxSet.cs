@@ -133,6 +133,8 @@ namespace Tether.Visual
             [Min(0)] public int count = 6;
             [Tooltip("前後交替往兩側飛；不勾則全部往前")]
             public bool bothSides = true;
+            [Tooltip("以受力方向為前方噴出，圖也朝著飛行方向（子彈碎光、火花用）；只有命中特效有作用")]
+            public bool directional;
             [Tooltip("初速範圍：x 往外、y 往上")]
             public Vector2 speedMin;
             public Vector2 speedMax = Vector2.one;

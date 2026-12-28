@@ -45,7 +45,7 @@ namespace Tether.Visual
             {
                 if (def.material == null || def.count <= 0 || def.frames.Length == 0) continue;
                 var foot = new Vector3(point.x, groundY, point.z);
-                RigFxPlayer.Rent(particles).Begin(def, foot, new Vector2(side, 1f), new Vector2(0f, point.y - groundY));
+                RigFxPlayer.Rent(particles).Begin(def, foot, new Vector2(def.directional ? 1f : side, 1f), new Vector2(0f, point.y - groundY), angle * Mathf.Deg2Rad);
             }
             return rule;
         }

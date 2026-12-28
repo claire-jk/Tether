@@ -554,6 +554,7 @@ public class Bullet : MonoBehaviour
                 }
 
                 SpawnHitEffect(hitPos, -moveDirection);
+                PlayImpactFx(hitPos);
                 Destroy(gameObject);
                 return;
             }
@@ -638,6 +639,7 @@ public class Bullet : MonoBehaviour
         if (isFunctionalBullet)
         {
             ExecuteFunctionalBulletHit(hitTarget, hitPos, effectiveAttackId);
+            PlayImpactFx(hitPos);
             Tether.Audio.CombatAudio.FunctionalHit(functionalType, hitPos);
             SpawnHitEffect(hitPos, -moveDirection);
             Destroy(gameObject);
@@ -727,8 +729,16 @@ public class Bullet : MonoBehaviour
 
     private void HandleTerrainHit(Collider2D collision)
     {
-        SpawnHitEffect(collision.ClosestPoint(transform.position), -moveDirection);
+        Vector2 hitPos = collision.ClosestPoint(transform.position);
+        SpawnHitEffect(hitPos, -moveDirection);
+        PlayImpactFx(hitPos);
         Destroy(gameObject);
+    }
+
+    /// <summary>沒有扣血時的命中外觀；有扣血的由 HitFxPlayer 自動播放。</summary>
+    private void PlayImpactFx(Vector2 position)
+    {
+        Tether.Visual.HitFxPlayer.PlayBulletImpact(isFunctionalBullet ? "FUNC_" : "PLY_NORMAL", position, moveDirection);
     }
 
     private void SpawnHitEffect(Vector3 spawnPosition, Vector2 hitNormal)

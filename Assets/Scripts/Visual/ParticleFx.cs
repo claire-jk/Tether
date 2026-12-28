@@ -27,9 +27,11 @@ namespace Tether.Visual
 
         public bool Active { get; private set; }
 
-        public void Begin(RigFxSet.Particles particles, Vector3 foot, Vector2 scale, Vector2 offset = default)
+        /// <param name="direction">受力方向（弧度），只有勾 directional 的會用到</param>
+        public void Begin(RigFxSet.Particles particles, Vector3 foot, Vector2 scale, Vector2 offset = default, float direction = 0f)
         {
             if (!view.Alive) return;
+            float turnCos = Mathf.Cos(direction), turnSin = Mathf.Sin(direction);
             def = particles;
             Active = true;
             if (items.Length != def.count) Allocate(def.count);
@@ -50,6 +52,12 @@ namespace Tether.Visual
                     life = Mathf.Max(0.02f, Random.Range(def.life.x, def.life.y)),
                     mirror = def.mirrorByDirection && side < 0f,
                 };
+
+                if (def.directional)
+                {
+                    items[i].velocity = Turn(items[i].velocity, turnCos, turnSin);
+                    items[i].position = offset + Turn(items[i].position - offset, turnCos, turnSin);
+                }
 
                 float x0 = items[i].mirror ? frame.xMax : frame.xMin, x1 = items[i].mirror ? frame.xMin : frame.xMax;
                 uv[i * 4] = new Vector2(x0, frame.yMin);
@@ -119,7 +127,7 @@ namespace Tether.Visual
                 float size = p.age >= p.life ? 0f : Mathf.Lerp(1f, def.growth, 1f - (1f - t) * (1f - t));
                 float w = p.width * size * 0.5f, h = p.height * size;
                 float bottom = def.pivotAtBottom ? 0f : -h * 0.5f, top = bottom + h;
-                float a = p.angle * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                float a = def.directional ? Mathf.Atan2(p.velocity.y, p.velocity.x) : p.angle * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
                 vertices[i * 4] = Corner(p.position, -w, bottom, c, s);
                 vertices[i * 4 + 1] = Corner(p.position, w, bottom, c, s);
                 vertices[i * 4 + 2] = Corner(p.position, -w, top, c, s);
@@ -133,6 +141,8 @@ namespace Tether.Visual
             view.Mesh.colors = colors;
             view.Mesh.RecalculateBounds();
         }
+
+        private static Vector2 Turn(Vector2 v, float c, float s) => new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
 
         private static Vector3 Corner(Vector2 origin, float x, float y, float c, float s) =>
             new Vector3(origin.x + x * c - y * s, origin.y + x * s + y * c, 0f);
