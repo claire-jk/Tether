@@ -4,10 +4,10 @@ using UnityEngine;
 namespace Tether.Boss
 {
     /// <summary>
-    /// 爆炸範圍的顯示（只有外觀，不做判定）。半徑由呼叫端傳入，跟實際判定用同一個數值。
-    /// - Idle：淡淡的外圈，讓玩家先知道打破後會炸多大。
-    /// - Warn：外圈變亮，內圈在預警時間內由中心填滿，填滿的瞬間爆炸。
-    /// - Burst：爆炸當下整個範圍閃一下後淡出。
+    /// 圓形範圍的顯示（只有外觀，不做判定）。半徑由呼叫端傳入，跟實際判定用同一個數值。
+    /// - WeakPoint：過載弱點，黃色，內圈在蓄力時間內由中心填滿。
+    /// - Burst：屍袋爆炸的備用顯示，沒有設定 BagBurstFx 時才用。
+    /// 屍袋爆炸前不畫範圍，預警只靠屍袋閃爍。
     /// </summary>
     public class ExplosionRangeVisual : MonoBehaviour
     {
@@ -23,7 +23,7 @@ namespace Tether.Boss
         private static readonly Dictionary<int, Sprite> RingSprites = new Dictionary<int, Sprite>();
         private static Sprite discSprite;
 
-        private enum Mode { Idle, Warn, Burst, WeakPoint }
+        private enum Mode { Burst, WeakPoint }
 
         private Mode mode;
         private Transform target;
@@ -43,13 +43,7 @@ namespace Tether.Boss
             discSprite = null;
         }
 
-        /// <summary>平常的範圍提示，跟著 target；target 消失時自動移除。</summary>
-        public static void Idle(Transform target, float radius) => Follow(target, radius, 0f, Mode.Idle);
-
-        /// <summary>爆炸預警，seconds 秒後會爆。同一個 target 已有提示時會取代。</summary>
-        public static void Warn(Transform target, float radius, float seconds) => Follow(target, radius, seconds, Mode.Warn);
-
-        /// <summary>過載弱點：黃色，跟爆炸的紅色區別；seconds 為蓄力時間。</summary>
+        /// <summary>過載弱點：黃色；seconds 為蓄力時間。</summary>
         public static void WeakPoint(Transform target, Vector2 offset, float radius, float seconds) => Follow(target, radius, seconds, Mode.WeakPoint, offset);
 
         /// <summary>爆炸瞬間；不需要 target。</summary>
@@ -143,16 +137,6 @@ namespace Tether.Boss
 
             switch (mode)
             {
-                case Mode.Idle:
-                    areaAlpha = 0.04f;
-                    ringAlpha = 0.3f + 0.08f * Mathf.Sin(Time.time * 3f);
-                    break;
-                case Mode.Warn:
-                    areaAlpha = 0.16f;
-                    fillScale = t;
-                    fillAlpha = 0.24f;
-                    ringAlpha = 0.95f;
-                    break;
                 case Mode.WeakPoint:
                     color = WeakPointColor;
                     areaAlpha = 0.1f;
