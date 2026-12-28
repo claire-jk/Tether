@@ -9519,13 +9519,12 @@ MonoBehaviour:
   - 6
   - 12
   bagsPerWave: 5
-  damagePerRemainingBag: 10
+  settlementWarningSec: 0.5
   maxHarvestStepDuration: 4
   waveSpawnPoints: []
   groundY: 0
   waveStartX: -6
   waveSpacingX: 3
-  overlapDetonateRadius: 1.1
   bagDropDuration: 0.6
 --- !u!114 &2049437899
 MonoBehaviour:
