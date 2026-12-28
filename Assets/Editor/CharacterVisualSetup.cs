@@ -10,38 +10,69 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// 把三個角色的綁骨外觀接到目前開啟的場景。
+/// 把三個角色的綁骨外觀接到目前開啟的場景，小怪則接到它的 Prefab。
 /// 可以重複執行：已經接過的角色只更新引用，手動調過的大小等數值不會被蓋掉。
 /// </summary>
 public static class CharacterVisualSetup
 {
     const string Root = "Assets/Characters";
-    static readonly string[] Names = { "Penelope", "Nora", "Boss" };
+    static readonly string[] Names = { "Penelope", "Nora", "Boss", Minion };
+    const string Minion = "TrashZombie";
+    const string MinionPrefab = "Assets/Prefabs/BossMechanics/Minion.prefab";
 
     static string Psb(string name) => $"{Root}/{name}/{name}.psb";
 
     [MenuItem("Tether/角色動畫/一鍵全部：綁骨 → 動畫 → 接到目前場景", priority = 0)]
     static void DoAll()
     {
-        foreach (string name in Names)
+        if (!Process(Names)) return;
+        WireMinion();
+        Wire();
+    }
+
+    [MenuItem("Tether/角色動畫/只處理小怪：綁骨 → 動畫 → 接到 Minion Prefab", priority = 1)]
+    static void DoMinion()
+    {
+        if (Process(Minion)) WireMinion();
+    }
+
+    static bool Process(params string[] names)
+    {
+        foreach (string name in names)
         {
             try
             {
-                EditorUtility.DisplayProgressBar("角色外觀", $"處理 {name}…", (float)Array.IndexOf(Names, name) / Names.Length);
+                EditorUtility.DisplayProgressBar("角色外觀", $"處理 {name}…", (float)Array.IndexOf(names, name) / names.Length);
                 CharacterRigApplier.Apply(Psb(name));
                 CharacterClipBuilder.Build(Psb(name));
             }
             catch (Exception e)
             {
                 Debug.LogError($"[角色外觀] {name} 處理失敗：{e.Message}\n{e.StackTrace}");
-                return;
+                return false;
             }
             finally
             {
                 EditorUtility.ClearProgressBar();
             }
         }
-        Wire();
+        return true;
+    }
+
+    /// <summary>小怪是執行時才生成的，所以外觀接在 Prefab 上，不需要存場景。</summary>
+    static void WireMinion()
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(MinionPrefab);
+        try
+        {
+            if (!Attach<MinionRigVisual>(root, Minion, 1, 0.08f, useUndo: false)) return;
+            PrefabUtility.SaveAsPrefabAsset(root, MinionPrefab);
+            Debug.Log("[角色外觀] 小怪已接到 Minion.prefab");
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
     }
 
     [MenuItem("Tether/角色動畫/接到目前場景的角色")]
@@ -75,7 +106,7 @@ public static class CharacterVisualSetup
         Debug.Log($"[角色外觀] 已接上：{string.Join("、", done)}。確認沒問題後請存檔場景。");
     }
 
-    static bool Attach<T>(GameObject target, string character, int sortingOrder, float flipDuration) where T : RigVisual
+    static bool Attach<T>(GameObject target, string character, int sortingOrder, float flipDuration, bool useUndo = true) where T : RigVisual
     {
         string path = CharacterClipBuilder.RigSetPath(Psb(character));
         var set = AssetDatabase.LoadAssetAtPath<CharacterRigSet>(path);
@@ -87,7 +118,7 @@ public static class CharacterVisualSetup
 
         var visual = target.GetComponent<T>();
         bool isNew = visual == null;
-        if (isNew) visual = Undo.AddComponent<T>(target);
+        if (isNew) visual = useUndo ? Undo.AddComponent<T>(target) : target.AddComponent<T>();
 
         var source = target.GetComponent<SpriteRenderer>();
         SpriteRenderer[] others = target.GetComponentsInChildren<SpriteRenderer>(true).Where(r => r != source).ToArray();

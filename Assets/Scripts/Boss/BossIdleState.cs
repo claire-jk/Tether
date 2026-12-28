@@ -54,7 +54,7 @@ namespace Tether.Boss
 
             if (!boss.HasPlayerEnteredArena || boss.IsBerserkTimelineActive) return;
             if (boss.PlayerTransform == null || boss.HasPendingPhaseTransition || boss.IsInBreakdown || boss.IsStunned) return;
-            if (boss.CurrentForm == BossFormType.Angry) return;
+            if (boss.CurrentForm == BossFormType.Angry || !boss.CanApproachPlayer) return;
 
             float deltaX = boss.PlayerTransform.position.x - boss.transform.position.x;
             float absDeltaX = Mathf.Abs(deltaX);

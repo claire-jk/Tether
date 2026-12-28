@@ -199,6 +199,21 @@ namespace Tether.Visual
             actionCommit = commit;
         }
 
+        /// <summary>角色物件即將銷毀時，把外觀留在原地播完最後的動作，再淡出消失。</summary>
+        protected void LeaveCorpse(string clip, float hold, float fade)
+        {
+            if (!Ready || !Rig.Has(clip)) return;
+            Vector3 position = Pivot.position;
+            float facing = FacingSign >= 0f ? 1f : -1f;
+            Pivot.SetParent(null, true);
+            Pivot.SetPositionAndRotation(position, Quaternion.identity);
+            Pivot.localScale = new Vector3(Scale * facing, Scale, 1f);
+
+            Rig.Play(clip, 1f, 0.06f, 0f, true);
+            Pivot.gameObject.AddComponent<RigCorpse>().Begin(Rig, parts, Rig.Length + hold, fade);
+            Rig = null;   // 之後由 RigCorpse 負責更新與釋放
+        }
+
         /// <summary>一次性動作是否還要繼續播。</summary>
         protected bool ActionHolds(bool wantsInterrupt)
         {

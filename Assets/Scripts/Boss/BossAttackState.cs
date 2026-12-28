@@ -52,6 +52,9 @@ namespace Tether.Boss
             currentPhase = SwingPhase.Telegraph;
             phaseTimer = 0f;
             damagedTargets.Clear();
+            // 出招當下決定面向，到後搖結束前都不轉身
+            boss.FacePlayerNow();
+            boss.SetFacingLocked(true);
             facingDirX = ResolveFacingDirectionX();
             Cue("swing", 0f, 0.6f / Mathf.Max(0.05f, settings.telegraphDuration));
 
@@ -89,6 +92,7 @@ namespace Tether.Boss
                 case SwingPhase.Recovery:
                     if (phaseTimer >= settings.recoveryDuration)
                     {
+                        boss.BeginSwingMoveCooldown();
                         boss.NotifyAttackCompleted(this);
                         if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
                         {
@@ -97,6 +101,12 @@ namespace Tether.Boss
                     }
                     break;
             }
+        }
+
+        public override void Exit()
+        {
+            base.Exit();
+            boss.SetFacingLocked(false);
         }
 
         private float ResolveFacingDirectionX()

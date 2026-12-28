@@ -33,7 +33,7 @@ namespace Tether.Boss
         {
             base.PhysicsUpdate();
 
-            if (boss.PlayerTransform == null || boss.HasPendingPhaseTransition || boss.IsInBreakdown || boss.IsStunned) return;
+            if (boss.PlayerTransform == null || boss.HasPendingPhaseTransition || boss.IsInBreakdown || boss.IsStunned || !boss.CanApproachPlayer) return;
 
             float deltaX = boss.PlayerTransform.position.x - boss.transform.position.x;
             if (Mathf.Abs(deltaX) > 0.05f)

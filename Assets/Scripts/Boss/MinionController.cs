@@ -7,6 +7,10 @@ namespace Tether.Boss
     {
         private const float GroundBagExplosionDamage = 150f;
         private const float HighAirBagThresholdY = 2.5f;
+        private const float FacingDeadZone = 0.25f;   // 幾乎重疊時不換邊，否則會每格來回翻面
+
+        /// <summary>一次攻擊的階段；整段期間面向固定、站定不動。</summary>
+        public enum AttackPhase { None, Telegraph, ActiveHit, Recovery }
 
         [Header("基礎數值（22 規格）")]
         [SerializeField] private float maxHealth = 300f;
@@ -17,6 +21,8 @@ namespace Tether.Boss
         [SerializeField] private float telegraphDuration = 0.5f;   // 預警 0.5s
         [SerializeField] private float activeHitDuration = 0.2f;   // 判定 0.2s
         [SerializeField] private float attackCooldown = 1.5f;      // 冷卻 1.5s
+        [Tooltip("判定結束後站在原地、不轉向的秒數，之後才能再朝玩家移動（與下次攻擊的冷卻同時計時）")]
+        [SerializeField] private float postAttackStandDuration = 0.8f;
         [SerializeField] private float attackDamage = 10f;         // 傷害 10
         [SerializeField] private Vector2 attackBoxSize = new Vector2(1.5f, 1.5f); // 範圍 1.5 x 1.5
         [SerializeField] private Vector2 attackBoxOffset = new Vector2(0.8f, 0f);
@@ -39,6 +45,14 @@ namespace Tether.Boss
         public bool IsAlive => !isDead && currentHealth > 0f;
         public float CurrentHealth => currentHealth;
         public float MaxHealth => maxHealth;
+        public int FacingDir => facingDir;
+        public bool IsAttacking => isAttacking;
+        public AttackPhase CurrentAttackPhase { get; private set; } = AttackPhase.None;
+        public float TelegraphDuration => telegraphDuration;
+        public float ActiveHitDuration => activeHitDuration;
+        public float PostAttackStandDuration => postAttackStandDuration;
+        /// <summary>死亡當下、物件銷毀之前觸發（外觀層用來留下倒地動作）。</summary>
+        public event System.Action Died;
 
         private void Awake()
         {
@@ -113,7 +127,12 @@ namespace Tether.Boss
             FindPlayerIfNeeded();
             CheckInstantSawContact();
 
-            if (isAttacking) return;
+            if (isAttacking)
+            {
+                // 站定：被推擠時也不滑動
+                StopHorizontalVelocity();
+                return;
+            }
 
             if (targetPlayer == null)
             {
@@ -123,7 +142,7 @@ namespace Tether.Boss
 
             float dx = targetPlayer.position.x - transform.position.x;
             float absDx = Mathf.Abs(dx);
-            if (absDx > 0.05f)
+            if (absDx > FacingDeadZone)
             {
                 facingDir = dx >= 0f ? 1 : -1;
                 ApplyFacingVisual();
@@ -173,10 +192,12 @@ namespace Tether.Boss
 
         private IEnumerator AttackRoutine()
         {
+            // 面向在進入攻擊的這一格已經決定，之後到站定結束前都不再改變
             isAttacking = true;
             StopHorizontalVelocity();
 
             // 1. 預警 0.5s
+            CurrentAttackPhase = AttackPhase.Telegraph;
             if (telegraphIndicator != null) telegraphIndicator.SetActive(true);
             if (spriteRenderer != null) spriteRenderer.color = new Color(1f, 0.7f, 0.2f, 1f);
 
@@ -197,6 +218,7 @@ namespace Tether.Boss
             }
 
             // 2. 判定 0.2s（範圍 1.5 x 1.5，傷害 10）
+            CurrentAttackPhase = AttackPhase.ActiveHit;
             if (attackHitboxVisual != null) attackHitboxVisual.SetActive(true);
             float hitElapsed = 0f;
             bool dealtDamageThisSwing = false;
@@ -213,8 +235,17 @@ namespace Tether.Boss
 
             if (attackHitboxVisual != null) attackHitboxVisual.SetActive(false);
 
-            // 3. 冷卻 1.5s
+            // 3. 冷卻 1.5s；其中前 0.8s 站在原地、不轉向，之後才能再朝玩家移動
             cooldownTimer = attackCooldown;
+            CurrentAttackPhase = AttackPhase.Recovery;
+            float standElapsed = 0f;
+            while (standElapsed < postAttackStandDuration && !isDead)
+            {
+                standElapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            CurrentAttackPhase = AttackPhase.None;
             isAttacking = false;
             attackCoroutine = null;
         }
@@ -353,6 +384,7 @@ namespace Tether.Boss
             );
 
             Debug.Log($"<color=red>[Minion] {name} 死亡！原因：{reason}</color>");
+            Died?.Invoke();
             Destroy(gameObject);
         }
 

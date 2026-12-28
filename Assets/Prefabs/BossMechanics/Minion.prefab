@@ -186,6 +186,7 @@ MonoBehaviour:
   telegraphDuration: 0.5
   activeHitDuration: 0.2
   attackCooldown: 1.5
+  postAttackStandDuration: 0.8
   attackDamage: 10
   attackBoxSize: {x: 1.5, y: 1.5}
   attackBoxOffset: {x: 0.8, y: 0}

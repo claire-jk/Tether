@@ -96,6 +96,9 @@ namespace Tether.Boss
         [Header("開場連招與近身揮砍設定（Charge -> Bolt -> Backhand，之後走向玩家 < 2 unit 用 OC_Swing）")]
         [SerializeField] private bool playOpeningComboOnBattleStart = true;
         [SerializeField] private float swingTriggerRange = 2.0f;
+        [Tooltip("揮砍後搖結束後，再停在原地這麼多秒才會繼續走向玩家；玩家還在範圍內時不影響下一次揮砍")]
+        [SerializeField] private float swingMoveCooldown = 0.6f;
+        private float approachAllowedTime = 0f;
         private bool isRunningOpeningCombo = false;
         private bool openingComboCompleted = false;
 
@@ -208,6 +211,9 @@ namespace Tether.Boss
         public bool HasM6Ended => m6EndedTriggered;
         public bool HasCompletedOpeningCombo => openingComboCompleted;
         public float SwingTriggerRange => Mathf.Max(0.1f, swingTriggerRange);
+        /// <summary>揮砍後的移動冷卻是否已結束。</summary>
+        public bool CanApproachPlayer => Time.time >= approachAllowedTime;
+        public void BeginSwingMoveCooldown() => approachAllowedTime = Time.time + Mathf.Max(0f, swingMoveCooldown);
         public float AngrySkillIntervalSec => Mathf.Max(0f, angrySkillIntervalSec);
         public float ChaseMoveSpeed => Mathf.Max(0.1f, chaseMoveSpeed);
         public bool IsWaitingAngryNextSkill => waitingAngryNextSkill;
@@ -919,6 +925,9 @@ namespace Tether.Boss
 
             return transform.localScale.x >= 0f ? 1f : -1f;
         }
+
+        /// <summary>出招前立刻轉向玩家（平常的轉向在狀態更新之後才跑，會慢一格）。</summary>
+        public void FacePlayerNow() => HandleFacing();
 
         private void HandleFacing()
         {
