@@ -311,20 +311,7 @@ namespace Tether.Boss
 
         private GameObject ResolveControlledTarget()
         {
-            SwitchManager switchMgr = UnityEngine.Object.FindAnyObjectByType<SwitchManager>();
-            if (switchMgr != null && switchMgr.currentState == GameControlState.Deployed)
-            {
-                PartnerController partner = UnityEngine.Object.FindAnyObjectByType<PartnerController>();
-                if (partner != null && partner.gameObject.activeInHierarchy)
-                {
-                    IDamageable partnerDamageable = partner.GetComponent<IDamageable>() ?? partner.GetComponentInParent<IDamageable>();
-                    if (partnerDamageable != null && partnerDamageable.IsAlive)
-                    {
-                        return partnerDamageable is Component pComp ? pComp.gameObject : partner.gameObject;
-                    }
-                }
-            }
-
+            // 一律打在 PlayerController：收回時它帶著諾拉的受擊框（含招架）；放出時諾拉不受傷，打她等於沒傷害
             PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
             if (player != null && player.gameObject.activeInHierarchy)
             {
