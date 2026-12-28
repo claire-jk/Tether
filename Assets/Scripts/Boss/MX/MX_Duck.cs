@@ -56,6 +56,7 @@ namespace Tether.Boss
         [SerializeField] private float leftSawStartX = -8.9f;
         [SerializeField] private float rightSawStartX = 8.9f;
         [SerializeField] private float lowerSawY = 1.5f;
+        [SerializeField] private float sawWarningDuration = 1.4f;      // 雙邊圓鋸啟動前的預警（比一般圓鋸長）
         [SerializeField] private GameObject minionPrefab;
         [SerializeField] private float leftMinionX = -8.5f;
         [SerializeField] private float rightMinionX = 8.5f;
@@ -505,10 +506,12 @@ namespace Tether.Boss
             if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
             {
                 leftOcSaw.SetCollideWithOtherSaw(true);
+                leftOcSaw.SetWarningDuration(sawWarningDuration);
             }
             if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
             {
                 rightOcSaw.SetCollideWithOtherSaw(true);
+                rightOcSaw.SetWarningDuration(sawWarningDuration);
             }
 
             if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))

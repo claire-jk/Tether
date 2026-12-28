@@ -9606,6 +9606,7 @@ MonoBehaviour:
   leftSawStartX: -8.9
   rightSawStartX: 8.9
   lowerSawY: 1.5
+  sawWarningDuration: 1.4
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
   leftMinionX: -8.5
   rightMinionX: 8.5
@@ -9652,6 +9653,7 @@ MonoBehaviour:
   leftSawStartX: -8.9
   rightSawStartX: 8.9
   lowerSawY: 1.5
+  sawWarningDuration: 1.4
   minionPrefab: {fileID: 8908867719122062001, guid: d9f2ff953845e0441937b02aa96f9c4e, type: 3}
   leftMinionX: -8.5
   rightMinionX: 8.5

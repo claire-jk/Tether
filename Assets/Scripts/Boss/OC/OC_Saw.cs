@@ -15,7 +15,7 @@ namespace Tether.Boss
         [Header("高度帶與移動設定")]
         [SerializeField] private SawLaneBand laneBand = SawLaneBand.LowerLane_0_to_3;
         [SerializeField] private float lowerMinY = 0f;
-        [SerializeField] private float lowerMaxY = 3f;
+        [SerializeField] private float lowerMaxY = 2.5f;
         [SerializeField] private float upperMinY = 2.5f;
         [SerializeField] private float upperMaxY = 10f;
         [SerializeField] private float moveSpeed = 10f;
@@ -58,6 +58,12 @@ namespace Tether.Boss
         public void SetCollideWithOtherSaw(bool enabled)
         {
             collideWithOtherSaw = enabled;
+        }
+
+        /// <summary>個別招式調整預警時間；需在生成當下（Start 之前）呼叫。</summary>
+        public void SetWarningDuration(float seconds)
+        {
+            warningDuration = Mathf.Max(0f, seconds);
         }
 
         public void Initialize(Vector2 direction, SawLaneBand band, GameObject owner)

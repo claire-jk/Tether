@@ -88,6 +88,12 @@ namespace Tether.Boss
                     continue;
                 }
 
+                // 諾拉不擋勾爪也不會被勾中：放出時她是 AI 夥伴；收回時由主角身上的受擊框代表
+                if (col.GetComponentInParent<PartnerController>() != null)
+                {
+                    continue;
+                }
+
                 // 1. 優先檢查地形／地面屍袋／障礙物
                 if (IsTerrainCorpseOrObstacle(col))
                 {
