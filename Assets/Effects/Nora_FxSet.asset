@@ -56,6 +56,8 @@ MonoBehaviour:
     pivot: {x: 0.5035, y: 0.0316}
     size: {x: 2.5, y: 0.36}
     startScale: {x: 0.35, y: 0.5}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.769, g: 0.8, b: 0.824, a: 0.92}
     sortingOrder: 2
     expand: 0.05

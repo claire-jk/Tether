@@ -356,6 +356,8 @@ MonoBehaviour:
     pivot: {x: 0.0061, y: 0.4785}
     size: {x: 2.42, y: 1.352}
     startScale: {x: 0.35, y: 0.45}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.816, g: 0.808, b: 0.792, a: 0.92}
     sortingOrder: 6
     expand: 0.05
@@ -373,6 +375,8 @@ MonoBehaviour:
     pivot: {x: 0.0061, y: 0.4785}
     size: {x: 2.926, y: 1.908}
     startScale: {x: 0.3, y: 0.4}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.816, g: 0.808, b: 0.792, a: 0.92}
     sortingOrder: 6
     expand: 0.05
@@ -390,6 +394,8 @@ MonoBehaviour:
     pivot: {x: 0.5035, y: 0.0316}
     size: {x: 8.27, y: 1.272}
     startScale: {x: 0.25, y: 0.5}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
     sortingOrder: 6
     expand: 0.07
@@ -407,6 +413,8 @@ MonoBehaviour:
     pivot: {x: 0, y: 0.5}
     size: {x: 20.356, y: 0.954}
     startScale: {x: 0.12, y: 0.7}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.8}
     sortingOrder: 6
     expand: 0.16
@@ -424,6 +432,8 @@ MonoBehaviour:
     pivot: {x: 0, y: 0.5}
     size: {x: -20.356, y: 0.954}
     startScale: {x: 0.12, y: 0.7}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.8}
     sortingOrder: 6
     expand: 0.16
@@ -441,6 +451,8 @@ MonoBehaviour:
     pivot: {x: 1, y: 0.5}
     size: {x: 4.326, y: 0.585}
     startScale: {x: 0.3, y: 0.8}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.85}
     sortingOrder: 1
     expand: 0.07
@@ -458,6 +470,8 @@ MonoBehaviour:
     pivot: {x: 1, y: 0.5}
     size: {x: 3.308, y: 0.331}
     startScale: {x: 0.3, y: 0.8}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.6}
     sortingOrder: 1
     expand: 0.07
@@ -475,6 +489,8 @@ MonoBehaviour:
     pivot: {x: 1, y: 0.5}
     size: {x: 3.562, y: 0.356}
     startScale: {x: 0.3, y: 0.8}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.6}
     sortingOrder: 1
     expand: 0.07
@@ -492,6 +508,8 @@ MonoBehaviour:
     pivot: {x: 0.5035, y: 0.0316}
     size: {x: 7.634, y: 1.209}
     startScale: {x: 0.2, y: 0.5}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.9}
     sortingOrder: 6
     expand: 0.07
@@ -509,6 +527,8 @@ MonoBehaviour:
     pivot: {x: 0.0061, y: 0.4785}
     size: {x: 1.272, y: 0.789}
     startScale: {x: 0.35, y: 0.5}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.816, g: 0.808, b: 0.792, a: 0.8}
     sortingOrder: 6
     expand: 0.03
@@ -526,6 +546,8 @@ MonoBehaviour:
     pivot: {x: 0.5035, y: 0.0316}
     size: {x: 3.308, y: 0.458}
     startScale: {x: 0.35, y: 0.5}
+    angle: 0
+    angleJitter: 0
     color: {r: 0.847, g: 0.816, b: 0.769, a: 0.8}
     sortingOrder: 1
     expand: 0.05

@@ -11,6 +11,7 @@ namespace Tether.Visual
         private Vector3 origin;
         private Vector2 scale;
         private float elapsed;
+        private float baseAngle;
 
         public bool Active { get; private set; }
 
@@ -21,7 +22,7 @@ namespace Tether.Visual
             view.Mesh.triangles = FxMesh.QuadTriangles(1);
         }
 
-        public void Begin(RigFxSet.Stamp stamp, Vector3 foot, Vector2 rigScale)
+        public void Begin(RigFxSet.Stamp stamp, Vector3 foot, Vector2 rigScale, float direction = 0f)
         {
             if (!view.Alive) return;
             def = stamp;
@@ -29,6 +30,7 @@ namespace Tether.Visual
             origin = foot + new Vector3(def.position.x * scale.x, def.position.y * scale.y, 0f);
             elapsed = 0f;
             Active = true;
+            baseAngle = direction + def.angle + Random.Range(-def.angleJitter, def.angleJitter);
 
             float left = -def.pivot.x * def.size.x, bottom = -def.pivot.y * def.size.y;
             vertices[0] = new Vector3(left, bottom);
@@ -40,7 +42,7 @@ namespace Tether.Visual
 
             view.UseInstance(def.material);
             FxStroke.Setup(view.Material, def.image, def.color, 1f);
-            view.Show(origin, scale * def.startScale, def.sortingOrder);
+            view.Show(origin, scale * def.startScale, def.sortingOrder);   // 角度由同一格的 Tick 套用
         }
 
         public void Tick(float dt, string clip, Vector3 foot, Vector2 rigScale, Transform muzzle)
@@ -53,7 +55,7 @@ namespace Tether.Visual
             float grow = def.expand > 0f ? Mathf.Clamp01(elapsed / def.expand) : 1f;
             grow = 1f - (1f - grow) * (1f - grow);   // 先快後慢
             Vector2 size = Vector2.Lerp(def.startScale, Vector2.one, grow);
-            float angle = 0f;
+            float angle = scale.x < 0f ? -baseAngle : baseAngle;
             if (def.followBody)
             {
                 scale = rigScale;

@@ -27,7 +27,7 @@ namespace Tether.Visual
 
         public bool Active { get; private set; }
 
-        public void Begin(RigFxSet.Particles particles, Vector3 foot, Vector2 scale)
+        public void Begin(RigFxSet.Particles particles, Vector3 foot, Vector2 scale, Vector2 offset = default)
         {
             if (!view.Alive) return;
             def = particles;
@@ -41,7 +41,7 @@ namespace Tether.Visual
                 float width = Random.Range(def.width.x, def.width.y);
                 items[i] = new Particle
                 {
-                    position = def.position + new Vector2(Random.Range(-def.spread.x, def.spread.x), Random.Range(-def.spread.y, def.spread.y)),
+                    position = def.position + offset + new Vector2(Random.Range(-def.spread.x, def.spread.x), Random.Range(-def.spread.y, def.spread.y)),
                     velocity = new Vector2(side * Random.Range(def.speedMin.x, def.speedMax.x), Random.Range(def.speedMin.y, def.speedMax.y)),
                     angle = Random.Range(-def.angle, def.angle),
                     spin = Random.Range(-def.spin, def.spin),

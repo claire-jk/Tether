@@ -115,7 +115,7 @@ namespace Tether.Visual
         private static Vector2 ToWorld(Vector2 local, Vector3 foot, Vector2 scale) =>
             new Vector2(foot.x + local.x * scale.x, foot.y + local.y * scale.y);
 
-        private static T Rent<T>(List<T> pool) where T : IPooledFx, new()
+        internal static T Rent<T>(List<T> pool) where T : IPooledFx, new()
         {
             foreach (T fx in pool)
             {

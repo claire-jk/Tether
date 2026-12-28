@@ -89,6 +89,10 @@ namespace Tether.Visual
             public Vector2 size = Vector2.one;
             [Tooltip("一開始的大小比例")]
             public Vector2 startScale = new Vector2(0.4f, 0.4f);
+            [Tooltip("素材要轉的角度（度）；命中特效以受力方向為 0 度")]
+            public float angle;
+            [Tooltip("每次隨機多轉的範圍（正負，度）")]
+            public float angleJitter;
             [Tooltip("顏色；A 是最高不透明度")]
             public Color color = Color.white;
             [Tooltip("和角色相同數字時，畫在角色後面")]
