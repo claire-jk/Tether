@@ -65,6 +65,8 @@ namespace Tether.Boss
         [SerializeField] private GameObject explosionVfxPrefab;
 
         private bool isDetonating = false;
+        private const float SwellWarningSec = 1.5f;   // 引信剩多久時開始鼓脹
+        private bool swellStarted = false;
         private bool isExploded = false;
         private bool isDescending = false;
         private float lifeTimer = 0f;
@@ -247,22 +249,10 @@ namespace Tether.Boss
 
             isDescending = false;
             dropCoroutine = null;
-
-            // 會自己爆的屍袋落定後先顯示範圍；由混合機制控制的屍袋由該機制顯示
-            if (!disableSelfFuse && !externallyControlled && !isDetonating) ShowRange(0f);
-        }
-
-        /// <param name="warnSeconds">大於 0 為爆炸預警，0 為平常的範圍提示</param>
-        private void ShowRange(float warnSeconds)
-        {
-            if (explosionShape == ExplosionShape.StraightBeam) return;
-            if (warnSeconds > 0f) ExplosionRangeVisual.Warn(transform, radialRadius, warnSeconds);
-            else ExplosionRangeVisual.Idle(transform, radialRadius);
         }
 
         public void ForceClearWithoutExplosion()
         {
-            ExplosionRangeVisual.Clear(transform);
             isExploded = true;
             isDetonating = false;
             isDescending = false;
@@ -289,16 +279,25 @@ namespace Tether.Boss
             if (isDescending && !damageDuringDrop) return;
 
             lifeTimer += Time.deltaTime;
+            float untilExplosion = fuseDuration - lifeTimer + preExplosionFlashDelay;
+            if (!swellStarted && untilExplosion <= SwellWarningSec) BeginSwell(untilExplosion);
             if (lifeTimer >= fuseDuration)
             {
                 StartFlashThenDetonate(Mathf.Max(0.05f, preExplosionFlashDelay), "FuseExpired");
             }
         }
 
+        /// <summary>爆炸前鼓脹漏氣，只有外觀。</summary>
+        private void BeginSwell(float seconds)
+        {
+            swellStarted = true;
+            if (explosionShape == ExplosionShape.RadialRadius2) Tether.Visual.BagSwellFx.Begin(bagRenderer, radialRadius, seconds);
+        }
+
         private IEnumerator PreExplosionFlashAndDetonate(float flashDuration)
         {
             isDetonating = true;
-            ShowRange(flashDuration);
+            BeginSwell(flashDuration);
             Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Alert, transform.position);
             if (warningIndicator != null)
             {
@@ -316,7 +315,7 @@ namespace Tether.Boss
                 if (bagRenderer != null)
                 {
                     dimmed = !dimmed;
-                    Color c = dimmed ? new Color(1f, 0.35f, 0.35f, 0.25f) : originalColor;
+                    Color c = dimmed ? new Color(1f, 0.35f, 0.35f, 0.6f) : originalColor;
                     bagRenderer.color = c;
                 }
                 yield return new WaitForSeconds(interval);
@@ -361,7 +360,7 @@ namespace Tether.Boss
             }
             else
             {
-                ExplosionRangeVisual.Burst(transform.position, radialRadius);
+                if (!Tether.Visual.BagBurstFx.Play(transform.position, radialRadius)) ExplosionRangeVisual.Burst(transform.position, radialRadius);
                 Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, radialRadius);
                 ApplyBlastDamage(hits, radialDamage, Vector2.zero);
                 Debug.Log($"<color=red>[OC_Bag] 半徑 {radialRadius} 爆炸完成！傷害 {radialDamage}</color>");

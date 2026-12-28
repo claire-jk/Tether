@@ -45,7 +45,8 @@ namespace Tether.Boss
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
         [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 6.2：屍袋停在高度 7 時，圓在角色受擊框上緣（約 1.6）的寬度約 6.1，接近一條直條（5.9）")]
         [SerializeField] private float bagExplosionRadius = 6.2f;
-        private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時顯示爆炸範圍
+        private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時，剩下的屍袋開始閃爍
+        private static readonly Color BagFlashColor = new Color(1f, 0.35f, 0.35f, 0.6f);
         [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
         [SerializeField] private float highBagRestWorldY = 7.0f;
         [Tooltip("高空屍袋從停留位置上方多高開始降下")]
@@ -288,19 +289,23 @@ namespace Tether.Boss
 
             // 1.0s ~ 9.0s：共用引信 8 秒
             remainingFuse = sharedFuseDuration;
-            bool finalWarningShown = false;
+            bool swellStarted = false;
             while (remainingFuse > 0f)
             {
                 remainingFuse = Mathf.Max(0f, remainingFuse - Time.deltaTime);
-                // 引信快到底時，顯示剩下的屍袋會炸到哪裡
-                if (!finalWarningShown && remainingFuse <= FinalWarningSec)
+                // 引信快到底時，剩下的屍袋鼓脹並閃爍預警（只有外觀，不影響時間）
+                if (remainingFuse <= FinalWarningSec)
                 {
-                    finalWarningShown = true;
+                    bool dim = Mathf.FloorToInt(remainingFuse / Mathf.Max(0.03f, flashInterval)) % 2 == 1;
                     foreach (DuckLane lane in lanes)
                     {
-                        if (lane.activeBag != null && !lane.isTriggered && !lane.isExploded)
-                            ExplosionRangeVisual.Warn(lane.activeBag.transform, bagExplosionRadius, remainingFuse);
+                        if (lane.activeBag == null || lane.isTriggered || lane.isExploded) continue;
+                        SpriteRenderer bagRenderer = lane.activeBag.GetComponentInChildren<SpriteRenderer>();
+                        if (bagRenderer == null) continue;
+                        bagRenderer.color = dim ? BagFlashColor : Color.white;
+                        if (!swellStarted) Tether.Visual.BagSwellFx.Begin(bagRenderer, bagExplosionRadius, remainingFuse);
                     }
+                    swellStarted = true;
                 }
                 yield return null;
             }
@@ -372,7 +377,7 @@ namespace Tether.Boss
 
             if (flashDuration > 0f && bagObj != null)
             {
-                ExplosionRangeVisual.Warn(bagObj.transform, bagExplosionRadius, flashDuration);
+                Tether.Visual.BagSwellFx.Begin(sr, bagExplosionRadius, flashDuration);
                 Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Alert, bagObj.transform.position);
                 float timer = 0f;
                 bool dim = false;
@@ -384,7 +389,7 @@ namespace Tether.Boss
                     dim = !dim;
                     if (sr != null)
                     {
-                        sr.color = dim ? new Color(1f, 0.35f, 0.35f, 0.3f) : Color.white;
+                        sr.color = dim ? BagFlashColor : Color.white;
                     }
                     yield return new WaitForSeconds(interval);
                 }
@@ -427,7 +432,7 @@ namespace Tether.Boss
         /// <summary>以屍袋為中心的圓形爆炸（半徑 bagExplosionRadius）：操控角色受傷、小怪直接擊殺。</summary>
         private void ExplodeAroundBag(int laneIndex, Vector2 center)
         {
-            ExplosionRangeVisual.Burst(center, bagExplosionRadius);
+            if (!Tether.Visual.BagBurstFx.Play(center, bagExplosionRadius)) ExplosionRangeVisual.Burst(center, bagExplosionRadius);
             Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Burst, center);
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, bagExplosionRadius);
 

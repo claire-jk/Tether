@@ -1,0 +1,330 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a0837b384ddd39655ceb5949d5b5f7c, type: 3}
+  m_Name: BagBurstFxSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.BagBurstFxSet
+  backSortingOrder: 0
+  sortingOrder: 6
+  gasMaterial: {fileID: 2100000, guid: 96a075d37af57965f24cc386b9e76a41, type: 2}
+  uneven: 0.35
+  centerLife: 0.45
+  gas:
+  - name: "\u5e95\u5c64\u8584\u6c23"
+    inFront: 0
+    frames:
+    - serializedVersion: 2
+      x: 0.5977
+      y: 0.665
+      width: 0.3711
+      height: 0.3311
+    count: 7
+    width: {x: 0.65, y: 1.0}
+    reach: {x: 0.15, y: 0.6}
+    push: 0.1
+    delay: 0.03
+    life: {x: 0.8, y: 1.2}
+    startScale: 0.2
+    swell: 0.25
+    spin: 70
+    rise: 0.08
+    alignOutward: 0
+    startColor: {r: 0.698, g: 0.675, b: 0.549, a: 1}
+    endColor: {r: 0.376, g: 0.369, b: 0.306, a: 1}
+    alpha: {x: 0.1, y: 0.18}
+    fadeStart: 0.15
+  - name: "\u7ffb\u6efe\u6c23\u5718"
+    inFront: 0
+    frames:
+    - serializedVersion: 2
+      x: 0.5977
+      y: 0.665
+      width: 0.3711
+      height: 0.3311
+    - serializedVersion: 2
+      x: 0.0039
+      y: 0.3945
+      width: 0.2734
+      height: 0.2627
+    - serializedVersion: 2
+      x: 0.2852
+      y: 0.4854
+      width: 0.1787
+      height: 0.1719
+    count: 17
+    width: {x: 0.32, y: 0.68}
+    reach: {x: 0.3, y: 0.95}
+    push: 0.1
+    delay: 0.08
+    life: {x: 0.5, y: 1.05}
+    startScale: 0.18
+    swell: 0.4
+    spin: 170
+    rise: 0.07
+    alignOutward: 0
+    startColor: {r: 0.863, g: 0.831, b: 0.698, a: 1}
+    endColor: {r: 0.439, g: 0.424, b: 0.345, a: 1}
+    alpha: {x: 0.24, y: 0.46}
+    fadeStart: 0.08
+  - name: "\u5916\u7de3\u6372\u6c23"
+    inFront: 0
+    frames:
+    - serializedVersion: 2
+      x: 0.0039
+      y: 0.3945
+      width: 0.2734
+      height: 0.2627
+    - serializedVersion: 2
+      x: 0.2852
+      y: 0.4854
+      width: 0.1787
+      height: 0.1719
+    - serializedVersion: 2
+      x: 0.4717
+      y: 0.5439
+      width: 0.1992
+      height: 0.1133
+    - serializedVersion: 2
+      x: 0.6787
+      y: 0.5176
+      width: 0.1592
+      height: 0.1396
+    - serializedVersion: 2
+      x: 0.8457
+      y: 0.5889
+      width: 0.1338
+      height: 0.0684
+    count: 20
+    width: {x: 0.16, y: 0.42}
+    reach: {x: 0.55, y: 1}
+    push: 0.12
+    delay: 0.1
+    life: {x: 0.4, y: 1.0}
+    startScale: 0.2
+    swell: 0.55
+    spin: 220
+    rise: 0.08
+    alignOutward: 0
+    startColor: {r: 0.894, g: 0.863, b: 0.737, a: 1}
+    endColor: {r: 0.494, g: 0.478, b: 0.392, a: 1}
+    alpha: {x: 0.26, y: 0.52}
+    fadeStart: 0.05
+  - name: "\u524d\u65b9\u98c4\u6c23"
+    inFront: 1
+    frames:
+    - serializedVersion: 2
+      x: 0.2852
+      y: 0.4854
+      width: 0.1787
+      height: 0.1719
+    - serializedVersion: 2
+      x: 0.4717
+      y: 0.5439
+      width: 0.1992
+      height: 0.1133
+    - serializedVersion: 2
+      x: 0.6787
+      y: 0.5176
+      width: 0.1592
+      height: 0.1396
+    - serializedVersion: 2
+      x: 0.8457
+      y: 0.5889
+      width: 0.1338
+      height: 0.0684
+    count: 7
+    width: {x: 0.25, y: 0.45}
+    reach: {x: 0.3, y: 0.9}
+    push: 0.14
+    delay: 0.08
+    life: {x: 0.7, y: 1.2}
+    startScale: 0.25
+    swell: 0.45
+    spin: 120
+    rise: 0.14
+    alignOutward: 0
+    startColor: {r: 0.784, g: 0.761, b: 0.627, a: 1}
+    endColor: {r: 0.455, g: 0.439, b: 0.361, a: 1}
+    alpha: {x: 0.08, y: 0.17}
+    fadeStart: 0.05
+  - name: "\u5674\u6d41"
+    inFront: 1
+    frames:
+    - serializedVersion: 2
+      x: 0.2656
+      y: 0.1045
+      width: 0.1465
+      height: 0.0342
+    - serializedVersion: 2
+      x: 0.4199
+      y: 0.1162
+      width: 0.1455
+      height: 0.0225
+    - serializedVersion: 2
+      x: 0.5732
+      y: 0.1123
+      width: 0.1152
+      height: 0.0264
+    - serializedVersion: 2
+      x: 0.6963
+      y: 0.1201
+      width: 0.0986
+      height: 0.0186
+    count: 9
+    width: {x: 0.3, y: 0.6}
+    reach: {x: 0.5, y: 0.9}
+    push: 0.05
+    delay: 0.025
+    life: {x: 0.12, y: 0.22}
+    startScale: 0.35
+    swell: 0.1
+    spin: 0
+    rise: 0
+    alignOutward: 1
+    startColor: {r: 0.941, g: 0.918, b: 0.824, a: 1}
+    endColor: {r: 0.808, g: 0.784, b: 0.667, a: 1}
+    alpha: {x: 0.6, y: 0.9}
+    fadeStart: 0.2
+  swell:
+    amount: {x: 0.35, y: 0.9}
+    pulse: 0.22
+    pulseRate: {x: 2, y: 7}
+    shake: 0.03
+    holes: {x: 2, y: 5}
+    leakReach: {x: 0.9, y: 2.4}
+    leakRate: 34
+    spread: 14
+    leakWidth: {x: 0.35, y: 0.7}
+    leakLife: {x: 0.3, y: 0.6}
+    leakAlpha: {x: 0.32, y: 0.58}
+    jetShare: 0.25
+    startColor: {r: 0.894, g: 0.863, b: 0.737, a: 1}
+    endColor: {r: 0.471, g: 0.455, b: 0.369, a: 1}
+    gasFrames:
+    - serializedVersion: 2
+      x: 0.2852
+      y: 0.4854
+      width: 0.1787
+      height: 0.1719
+    - serializedVersion: 2
+      x: 0.4717
+      y: 0.5439
+      width: 0.1992
+      height: 0.1133
+    - serializedVersion: 2
+      x: 0.6787
+      y: 0.5176
+      width: 0.1592
+      height: 0.1396
+    - serializedVersion: 2
+      x: 0.8457
+      y: 0.5889
+      width: 0.1338
+      height: 0.0684
+    jetFrames:
+    - serializedVersion: 2
+      x: 0.2656
+      y: 0.1045
+      width: 0.1465
+      height: 0.0342
+    - serializedVersion: 2
+      x: 0.4199
+      y: 0.1162
+      width: 0.1455
+      height: 0.0225
+    - serializedVersion: 2
+      x: 0.5732
+      y: 0.1123
+      width: 0.1152
+      height: 0.0264
+  scrapMaterial: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+  smearFrame:
+    serializedVersion: 2
+    x: 0.8711
+    y: 0.3711
+    width: 0.125
+    height: 0.0156
+  scraps:
+  - name: "\u5851\u81a0\u7834\u7247"
+    frames:
+    - serializedVersion: 2
+      x: 0.543
+      y: 0.1465
+      width: 0.1074
+      height: 0.1133
+    - serializedVersion: 2
+      x: 0.6582
+      y: 0.1572
+      width: 0.043
+      height: 0.1025
+    - serializedVersion: 2
+      x: 0.709
+      y: 0.1689
+      width: 0.0967
+      height: 0.0908
+    - serializedVersion: 2
+      x: 0.8135
+      y: 0.1963
+      width: 0.0713
+      height: 0.0635
+    color: {r: 0.439, g: 0.384, b: 0.439, a: 1}
+    count: 7
+    width: {x: 0.2, y: 0.42}
+    speed: {x: 2, y: 8.5}
+    life: {x: 0.7, y: 1.1}
+    gravity: 10
+    spin: 420
+    smear: 0
+  - name: "\u5c4d\u584a"
+    frames:
+    - serializedVersion: 2
+      x: 0.8926
+      y: 0.1992
+      width: 0.0723
+      height: 0.0605
+    - serializedVersion: 2
+      x: 0.0039
+      y: 0.0869
+      width: 0.0566
+      height: 0.0518
+    - serializedVersion: 2
+      x: 0.0684
+      y: 0.0801
+      width: 0.0879
+      height: 0.0586
+    - serializedVersion: 2
+      x: 0.1641
+      y: 0.0947
+      width: 0.0469
+      height: 0.0439
+    color: {r: 0.588, g: 0.243, b: 0.235, a: 1}
+    count: 6
+    width: {x: 0.16, y: 0.34}
+    speed: {x: 1.8, y: 8}
+    life: {x: 0.65, y: 1}
+    gravity: 16
+    spin: 500
+    smear: 0.5
+  - name: "\u65b7\u9aa8"
+    frames:
+    - serializedVersion: 2
+      x: 0.2188
+      y: 0.1025
+      width: 0.0391
+      height: 0.0361
+    color: {r: 0.871, g: 0.831, b: 0.753, a: 1}
+    count: 1
+    width: {x: 0.16, y: 0.24}
+    speed: {x: 4, y: 7}
+    life: {x: 0.7, y: 1}
+    gravity: 16
+    spin: 700
+    smear: 0

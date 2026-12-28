@@ -12,7 +12,7 @@ import hashlib
 import os
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -134,8 +134,8 @@ def dust_pieces(src, split):
     return [p for _, p in sorted(out, key=lambda q: -q[0])]
 
 
-def debris_pieces(src):
-    """洋紅底去背；去掉混進邊緣的洋紅。"""
+def debris_pieces(src, full=193):
+    """洋紅底去背；去掉混進邊緣的洋紅。full 是變成全白的亮度。"""
     rgb = np.asarray(Image.open(f"{HERE}/source/{src}").convert("RGB")).astype("f4")
     key = (rgb[..., 0] + rgb[..., 2]) / 2 - rgb[..., 1]
     alpha = 1 - np.clip(key / key[:60].mean(), 0, 1)
@@ -144,9 +144,94 @@ def debris_pieces(src):
     out = []
     for i, box in enumerate(ndimage.find_objects(lab), 1):
         if (lab[box] == i).sum() > 500:
-            tone = np.clip(gray[box] / 193, 0, 1) * 255
+            tone = np.clip(gray[box] / full, 0, 1) * 255
             out.append(np.dstack([tone] * 3 + [alpha[box] * 255]))
     return out
+
+
+def disk(r):
+    y, x = np.mgrid[-r:r + 1, -r:r + 1]
+    return x * x + y * y <= r * r
+
+
+def trim(p):
+    ys, xs = np.where(p[..., 3] > 8)
+    return p[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def bag_scraps(src):
+    """上排塑膠破片、下排屍塊。屍塊去掉垂下的細絲（看起來像長腳），斷骨拆成獨立的一片，才能另外上色。"""
+    pieces = debris_pieces(src, 225)     # 標籤由上往下編號，前四個是上排
+    flesh, bone = [], []
+    for p in pieces[4:]:
+        light = ndimage.binary_opening((p[..., 0] > 215) & (p[..., 3] > 200), disk(4))
+        light[light.shape[0] // 3:] = False
+        light[:, :light.shape[1] * 2 // 3] = False
+        if light.sum() > 1200:
+            q = p.copy()
+            q[..., 3] *= ndimage.binary_dilation(light, disk(5))
+            bone.append(trim(q))
+            p[..., 3] *= ~ndimage.binary_dilation(light, disk(5))
+        body = ndimage.binary_opening(p[..., 3] > 128, disk(13))
+        p[..., 3] *= ndimage.binary_dilation(body, disk(3))
+        flesh.append(trim(p))
+    return pieces[:4], flesh, bone
+
+
+def capsule(src):
+    """陣勢彈的膠囊，不含尾跡。金屬蓋與玻璃分成兩張同樣大小的圖，才能只讓裡面跟著陣勢換色。"""
+    lum = np.asarray(Image.open(f"{HERE}/source/{src}").convert("L")).astype("f4")[600:920, 540:1360]
+    solid = ndimage.binary_opening(lum > 60, disk(3))
+    dark = ndimage.binary_opening((lum > 60) & (lum < 150), disk(3))
+    lab, _ = ndimage.label(dark)
+    glass = ndimage.binary_fill_holes(lab == lab[150, 130])     # 左右蓋子之間
+    glass = ndimage.binary_closing(np.pad(glass, 40), disk(30))[40:-40, 40:-40] & solid
+    metal = solid & ~glass
+    metal[:, :60] &= lum[:, :60] > 145     # 切掉連在左蓋上的尾跡
+    lab, _ = ndimage.label(metal)
+    metal = (lab == lab[150, 60]) | (lab == lab[150, 600]) | (lab == lab[150, 730])     # 左蓋、右蓋、圓頭；尾跡不要
+    out = []
+    for part in (metal, glass):
+        a = ndimage.gaussian_filter(part.astype("f4"), 1)
+        near = ndimage.distance_transform_edt(~part, return_distances=False, return_indices=True)
+        tone = np.clip(lum[tuple(near)] / 215, 0, 1) * 255
+        out.append(np.dstack([tone] * 3 + [a * 255]))
+    ys, xs = np.where(solid & (metal | glass))
+    return [p[ys.min():ys.max() + 1, xs.min():xs.max() + 1] for p in out]
+
+
+def gas_jets(src, count=4):
+    """從氣爆原圖取出最大的幾道噴流，各自轉成朝右。氣浪不用原圖：整張放大會像貼圖，改由煙塵素材一團團組成。"""
+    lum = np.asarray(Image.open(f"{HERE}/source/{src}").convert("RGB")).max(2).astype("f4")
+    ys, xs = np.where(lum > 20)
+    cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    lab, n = ndimage.label(lum > 160)
+    area = ndimage.sum(lab > 0, lab, range(1, n + 1))
+    out = []
+    for i in np.argsort(-area)[:count] + 1:
+        y, x = ndimage.center_of_mass(lab == i)
+        mask = ndimage.binary_dilation(lab == i, disk(1))
+        img = Image.fromarray((mask * 255).astype("u1")).rotate(
+            np.degrees(np.arctan2(y - cy, x - cx)), Image.BICUBIC, center=(x, y), translate=(627 - x, 627 - y))
+        a = np.asarray(img).astype("f4")
+        out.append(trim(np.dstack([np.full_like(a, 255)] * 3 + [a])))
+    return out
+
+
+def white(size, points):
+    """純白的多邊形；放大四倍畫再縮小，邊緣才平滑。顏色由程式決定。"""
+    a = Image.new("L", (size[0] * 4, size[1] * 4), 0)
+    ImageDraw.Draw(a).polygon([(x * 4, y * 4) for x, y in points], fill=255)
+    alpha = np.asarray(a.resize(size, Image.LANCZOS)).astype("f4")
+    return np.dstack([np.full_like(alpha, 255)] * 3 + [alpha])
+
+
+def spores():
+    """陣勢用的不規則小顆粒，五種形狀。"""
+    rng = np.random.default_rng(3)
+    turn = np.arange(11) / 11 * 2 * np.pi
+    return [white((40, 40), [(20 + r * np.cos(t), 20 + r * np.sin(t) * (.7 + .1 * k))
+                             for t, r in zip(turn, rng.uniform(10, 18, 11))]) for k in range(5)]
 
 
 def atlas(name, groups):
@@ -186,7 +271,14 @@ if __name__ == "__main__":
     for key, args in STROKES.items():
         stroke(key, *args)
     noise("Fx_Noise")
+    plastic, flesh, bone = bag_scraps("11_bag_scraps.png")
     atlas("Fx_Particles", [("dust_wide", dust_pieces("06_dust_wide.png", False), 600),
                            ("dust_round", dust_pieces("05_dust_round.png", False), 380),
                            ("dust_thin", dust_pieces("07_dust_thin.png", True), 280),
-                           ("debris", debris_pieces("08_debris.png"), 150)])
+                           ("debris", debris_pieces("08_debris.png"), 150),
+                           ("spore", spores(), 40),
+                           ("streak", [white((128, 16), [(1, 8), (90, 2), (127, 8), (90, 14)])], 128),
+                           ("bullet_head", [white((128, 48), [(1, 24), (74, 2), (127, 24), (74, 46)])], 128),
+                           ("capsule", capsule("12_bullets.png"), 200),
+                           ("plastic", plastic, 110), ("flesh", flesh, 90), ("bone", bone, 40),
+                           ("gas_jet", gas_jets("10_gas_burst.png"), 150)])

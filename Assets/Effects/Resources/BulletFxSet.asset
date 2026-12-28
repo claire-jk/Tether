@@ -1,0 +1,118 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfc00b1fcff35c245629b1811dc9dd15, type: 3}
+  m_Name: BulletFxSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.BulletFxSet
+  material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+  sortingOrder: 4
+  headFrame:
+    serializedVersion: 2
+    x: 0.0039
+    y: 0.2129
+    width: 0.125
+    height: 0.0469
+  shardFrame:
+    serializedVersion: 2
+    x: 0.8711
+    y: 0.3711
+    width: 0.125
+    height: 0.0156
+  capsuleMetal:
+    serializedVersion: 2
+    x: 0.1367
+    y: 0.1865
+    width: 0.1953
+    height: 0.0732
+  capsuleGlass:
+    serializedVersion: 2
+    x: 0.3398
+    y: 0.1865
+    width: 0.1953
+    height: 0.0732
+  styles:
+  - id: NB_Normal
+    capsule: 0
+    head: {x: 0.42, y: 0.15}
+    outer: {r: 0.549, g: 0.761, b: 0.894, a: 1}
+    inner: {r: 0.925, g: 0.973, b: 0.992, a: 1}
+    trailNear: {r: 0.361, g: 0.541, b: 0.714, a: 1}
+    trailFar: {r: 0.259, g: 0.384, b: 0.549, a: 1}
+    spacing: 0.15
+    shard: {x: 0.32, y: 0.085}
+    side: 0.055
+    life: 0.075
+  - id: NB_Heavy
+    capsule: 0
+    head: {x: 0.6, y: 0.24}
+    outer: {r: 0.549, g: 0.761, b: 0.894, a: 1}
+    inner: {r: 0.925, g: 0.973, b: 0.992, a: 1}
+    trailNear: {r: 0.361, g: 0.541, b: 0.714, a: 1}
+    trailFar: {r: 0.259, g: 0.384, b: 0.549, a: 1}
+    spacing: 0.22
+    shard: {x: 0.46, y: 0.15}
+    side: 0.08
+    life: 0.085
+  - id: NB_Light
+    capsule: 0
+    head: {x: 0.36, y: 0.1}
+    outer: {r: 0.549, g: 0.761, b: 0.894, a: 1}
+    inner: {r: 0.925, g: 0.973, b: 0.992, a: 1}
+    trailNear: {r: 0.361, g: 0.541, b: 0.714, a: 1}
+    trailFar: {r: 0.259, g: 0.384, b: 0.549, a: 1}
+    spacing: 0.24
+    shard: {x: 0.28, y: 0.055}
+    side: 0.03
+    life: 0.06
+  - id: Functional
+    capsule: 0
+    head: {x: 0.52, y: 0.19}
+    outer: {r: 0.871, g: 0.620, b: 0.800, a: 1}
+    inner: {r: 0.992, g: 0.941, b: 0.976, a: 1}
+    trailNear: {r: 0.690, g: 0.424, b: 0.620, a: 1}
+    trailFar: {r: 0.494, g: 0.306, b: 0.463, a: 1}
+    spacing: 0.17
+    shard: {x: 0.38, y: 0.11}
+    side: 0.065
+    life: 0.08
+  - id: FB_Normal
+    capsule: 1
+    head: {x: 0.72, y: 0.27}
+    outer: {r: 0.675, g: 0.675, b: 0.706, a: 1}
+    inner: {r: 0.690, g: 0.729, b: 0.439, a: 1}
+    trailNear: {r: 0.557, g: 0.580, b: 0.361, a: 1}
+    trailFar: {r: 0.384, g: 0.408, b: 0.259, a: 1}
+    spacing: 0.16
+    shard: {x: 0.3, y: 0.12}
+    side: 0.09
+    life: 0.05
+  - id: FB_Haste
+    capsule: 1
+    head: {x: 0.72, y: 0.27}
+    outer: {r: 0.675, g: 0.675, b: 0.706, a: 1}
+    inner: {r: 0.886, g: 0.706, b: 0.408, a: 1}
+    trailNear: {r: 0.808, g: 0.635, b: 0.369, a: 1}
+    trailFar: {r: 0.573, g: 0.431, b: 0.243, a: 1}
+    spacing: 0.16
+    shard: {x: 0.3, y: 0.12}
+    side: 0.09
+    life: 0.05
+  - id: FB_Heal
+    capsule: 1
+    head: {x: 0.72, y: 0.27}
+    outer: {r: 0.675, g: 0.675, b: 0.706, a: 1}
+    inner: {r: 0.659, g: 0.839, b: 0.800, a: 1}
+    trailNear: {r: 0.510, g: 0.698, b: 0.675, a: 1}
+    trailFar: {r: 0.337, g: 0.486, b: 0.478, a: 1}
+    spacing: 0.16
+    shard: {x: 0.3, y: 0.12}
+    side: 0.09
+    life: 0.05

@@ -39,6 +39,7 @@ public class FormationArea : MonoBehaviour
 
     private bool hasRecalled = false;
     private PlayerShooting ownerShooting;
+    private Tether.Visual.FormationFx rangeFx;
 
     public FormationEffectType EffectType
     {
@@ -194,6 +195,9 @@ public class FormationArea : MonoBehaviour
     {
         ApplyVisualScale();
         SpawnVFX(spawnVfxPrefab);
+        rangeFx = Tether.Visual.FormationFx.Play(effectType, transform.position, radius);
+        // 有粒子時不顯示原本的純色圓形；沒有設定粒子才拿它當備用
+        if (rangeFx != null && TryGetComponent(out SpriteRenderer disc)) disc.enabled = false;
         Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.P_Field, transform.position);
         Destroy(gameObject, duration);
         Debug.Log($"<color=purple>[Formation] 陣式已部署！類型: {effectType}，半徑: {radius}，持續: {duration}s</color>");
@@ -339,6 +343,7 @@ public class FormationArea : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (rangeFx != null) rangeFx.End();
         if (!hasRecalled && gameObject.scene.isLoaded)
         {
             SpawnVFX(destroyVfxPrefab);

@@ -1,0 +1,284 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 95af3be651d599b9783fd37a16db044f, type: 3}
+  m_Name: FormationFxSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.FormationFxSet
+  material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
+  sortingOrder: 5
+  spreadTime: 0.6
+  endTime: 0.7
+  formations:
+  - type: 0
+    layers:
+    - name: "\u83cc\u9727"
+      frames:
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3945
+        width: 0.2734
+        height: 0.2627
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3271
+        width: 0.1025
+        height: 0.0596
+      color: {r: 0.463, g: 0.478, b: 0.306, a: 1}
+      density: 0.33
+      width: {x: 1.6, y: 2.8}
+      alpha: {x: 0.06, y: 0.11}
+      life: {x: 3.5, y: 4.5}
+      rimShare: 0.55
+      motion: 0
+      drift: {x: 0.3, y: 0.2}
+      spin: 20
+      orbit: 0
+    - name: "\u83cc\u7d72\u5718"
+      frames:
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3945
+        width: 0.2734
+        height: 0.2627
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3271
+        width: 0.1025
+        height: 0.0596
+      color: {r: 0.588, g: 0.588, b: 0.361, a: 1}
+      density: 0.9
+      width: {x: 0.45, y: 1}
+      alpha: {x: 0.17, y: 0.29}
+      life: {x: 2, y: 4}
+      rimShare: 0.6
+      motion: 0
+      drift: {x: 0.4, y: 0.3}
+      spin: 60
+      orbit: 0
+    - name: "\u5b62\u5b50"
+      frames:
+      - serializedVersion: 2
+        x: 0.6367
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.6836
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.7305
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.7773
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.8242
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      color: {r: 0.745, g: 0.729, b: 0.471, a: 1}
+      density: 5.4
+      width: {x: 0.05, y: 0.13}
+      alpha: {x: 0.4, y: 0.9}
+      life: {x: 2, y: 4}
+      rimShare: 0.45
+      motion: 0
+      drift: {x: 0.5, y: 0.5}
+      spin: 90
+      orbit: 0
+  - type: 1
+    layers:
+    - name: "\u8584\u9727"
+      frames:
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3945
+        width: 0.2734
+        height: 0.2627
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3271
+        width: 0.1025
+        height: 0.0596
+      color: {r: 0.588, g: 0.439, b: 0.243, a: 1}
+      density: 0.6
+      width: {x: 0.9, y: 1.5}
+      alpha: {x: 0.07, y: 0.12}
+      life: {x: 3.5, y: 4.5}
+      rimShare: 0.6
+      motion: 0
+      drift: {x: 0.2, y: 0.2}
+      spin: 20
+      orbit: 0
+    - name: "\u6d41\u7dda"
+      frames:
+      - serializedVersion: 2
+        x: 0.8711
+        y: 0.3711
+        width: 0.125
+        height: 0.0156
+      color: {r: 0.871, g: 0.698, b: 0.408, a: 1}
+      density: 3.6
+      width: {x: 0.3, y: 0.75}
+      alpha: {x: 0.35, y: 0.75}
+      life: {x: 1, y: 2}
+      rimShare: 0.6
+      motion: 1
+      drift: {x: 0, y: 0}
+      spin: 0
+      orbit: 92
+  - type: 2
+    layers:
+    - name: "\u8584\u9727"
+      frames:
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3945
+        width: 0.2734
+        height: 0.2627
+      - serializedVersion: 2
+        x: 0.2852
+        y: 0.4854
+        width: 0.1787
+        height: 0.1719
+      - serializedVersion: 2
+        x: 0.4717
+        y: 0.5439
+        width: 0.1992
+        height: 0.1133
+      - serializedVersion: 2
+        x: 0.6787
+        y: 0.5176
+        width: 0.1592
+        height: 0.1396
+      - serializedVersion: 2
+        x: 0.8457
+        y: 0.5889
+        width: 0.1338
+        height: 0.0684
+      - serializedVersion: 2
+        x: 0.0039
+        y: 0.3271
+        width: 0.1025
+        height: 0.0596
+      color: {r: 0.361, g: 0.533, b: 0.525, a: 1}
+      density: 0.7
+      width: {x: 0.9, y: 1.5}
+      alpha: {x: 0.07, y: 0.12}
+      life: {x: 3.5, y: 4.5}
+      rimShare: 0.6
+      motion: 0
+      drift: {x: 0.2, y: 0.4}
+      spin: 20
+      orbit: 0
+    - name: "\u4e0a\u98c4\u9846\u7c92"
+      frames:
+      - serializedVersion: 2
+        x: 0.6367
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.6836
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.7305
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.7773
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      - serializedVersion: 2
+        x: 0.8242
+        y: 0.3477
+        width: 0.0391
+        height: 0.0391
+      color: {r: 0.690, g: 0.847, b: 0.808, a: 1}
+      density: 6.6
+      width: {x: 0.06, y: 0.15}
+      alpha: {x: 0.4, y: 0.9}
+      life: {x: 2, y: 4}
+      rimShare: 0.5
+      motion: 0
+      drift: {x: 0.2, y: 1.1}
+      spin: 40
+      orbit: 0
