@@ -20,6 +20,7 @@ namespace Tether.Boss
 
         [Header("過載扣栓槍參數")]
         [SerializeField] private float chargeDuration = 4.0f;       // 蓄力 4 秒
+        [SerializeField] private float interruptDamageThreshold = 220f; // 蓄力期間累積這麼多傷害就中斷
         [SerializeField] private float stunDuration = 3.0f;         // 中斷後僵直 3 秒
         [SerializeField] private float recoveryDuration = 1.0f;     // 衝擊波後 1 秒後搖
         [SerializeField] private float shockwaveDamage = 35f;       // 全場衝擊波 35 傷害
@@ -35,9 +36,15 @@ namespace Tether.Boss
         [SerializeField] private SpriteRenderer weakPointRenderer;
 
         private static readonly Vector2 WeakPointOffset = new Vector2(0f, 0.6f);   // 物件中心在小腿高度，弱點移到身體中段
-        private PartnerController cachedPartner;
+        private const float BarWidth = 2.4f;
+        private const float BarHeight = 0.18f;
+        private const float BarOffsetY = 2.6f;
+        private static Sprite barSprite;
+        private Transform barRoot;
+        private Transform barFill;
+        private float damageTaken = 0f;
         private bool isCharging = false;
-        private bool isWeakPointBroken = false;
+        private bool isInterrupted = false;
         private bool hasLoggedOverchargeResult = false;
         private float chargeTimer = 0f;
         private Coroutine chargeCoroutine;
@@ -49,7 +56,7 @@ namespace Tether.Boss
         public float ChargeProgress => chargeDuration > 0f ? Mathf.Clamp01(chargeTimer / chargeDuration) : 0f;
 
         public event Action OnChargeStarted;
-        public event Action OnWeakPointInterrupted;
+        public event Action OnInterrupted;
         public event Action OnShockwaveTriggered;
         public event Action OnSequenceFinished;
 
@@ -95,16 +102,19 @@ namespace Tether.Boss
 
             StopSequence();
             isCharging = true;
-            isWeakPointBroken = false;
+            isInterrupted = false;
+            damageTaken = 0f;
             hasLoggedOverchargeResult = false;
             chargeTimer = 0f;
 
             SpawnMinionsOnBothSides();
             SetWeakPointActive(true);
-            // 弱點標示：圈起老卡爾，黃色由中心填滿的瞬間放出衝擊波
+            ShowDamageBar();
+            if (bossController != null) bossController.OnDamageTaken += HandleBossDamaged;
+            // 圈起老卡爾，黃色由中心填滿的瞬間放出衝擊波；頭上的條是打斷進度
             if (weakPointTransform != null) ExplosionRangeVisual.WeakPoint(weakPointTransform, WeakPointOffset, weakPointRadius, chargeDuration);
             OnChargeStarted?.Invoke();
-            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），場地寬 {GetEffectiveArenaWidth():F2}（半寬 {GetResolvedArenaHalfWidth():F2}）左右兩端各生成 1 隻小怪，弱點僅可被夥伴球破壞！</color>");
+            Debug.Log($"<color=orange>[MX_Overcharge] 過載扣栓槍開始蓄力（{chargeDuration:F1} 秒），場地寬 {GetEffectiveArenaWidth():F2}（半寬 {GetResolvedArenaHalfWidth():F2}）左右兩端各生成 1 隻小怪，累積 {interruptDamageThreshold:F0} 傷害即可中斷！</color>");
 
             chargeCoroutine = StartCoroutine(ChargeRoutine());
         }
@@ -118,11 +128,11 @@ namespace Tether.Boss
                 chargeCoroutine = null;
             }
             isCharging = false;
-            SetWeakPointActive(false);
+            EndChargeVisuals();
 
             if (wasCharging && !hasLoggedOverchargeResult)
             {
-                RecordOverchargeResult("Stopped", interrupted: isWeakPointBroken, damageDealt: 0f);
+                RecordOverchargeResult("Stopped", interrupted: isInterrupted, damageDealt: 0f);
             }
         }
 
@@ -181,19 +191,18 @@ namespace Tether.Boss
             }
         }
 
-        /// <summary>
-        /// 外部碰撞／夥伴球命中弱點時呼叫此方法。只有「夥伴球」能破壞弱點。
-        /// </summary>
-        public bool TryHitWeakPoint(GameObject attacker, DestructionSourceFlags sourceFlag = DestructionSourceFlags.PartnerBallFlight)
+        private void HandleBossDamaged(float amount)
         {
-            if (!isCharging || isWeakPointBroken) return false;
-            if (!IsPartnerBallSource(attacker, sourceFlag))
-            {
-                Debug.Log("<color=gray>[MX_Overcharge] 弱點只能被夥伴球破壞，其他攻擊無效。</color>");
-                return false;
-            }
+            if (!isCharging) return;
 
-            isWeakPointBroken = true;
+            damageTaken += amount;
+            UpdateDamageBar();
+            if (damageTaken >= interruptDamageThreshold) Interrupt();
+        }
+
+        private void Interrupt()
+        {
+            isInterrupted = true;
             isCharging = false;
 
             if (chargeCoroutine != null)
@@ -202,72 +211,78 @@ namespace Tether.Boss
                 chargeCoroutine = null;
             }
 
-            SetWeakPointActive(false);
-            RecordOverchargeResult("InterruptedByPartnerBall", interrupted: true, damageDealt: 0f);
-            OnWeakPointInterrupted?.Invoke();
-            Debug.Log($"<color=green>[MX_Overcharge] 弱點被夥伴球擊破！中斷蓄力並進入 {stunDuration:F1} 秒僵直（結束後直接完成本招，無後搖）。</color>");
+            EndChargeVisuals();
+            RecordOverchargeResult("InterruptedByDamage", interrupted: true, damageDealt: 0f);
+            OnInterrupted?.Invoke();
+            Debug.Log($"<color=green>[MX_Overcharge] 累積傷害 {damageTaken:F0}/{interruptDamageThreshold:F0}！中斷蓄力並進入 {stunDuration:F1} 秒僵直（結束後直接完成本招，無後搖）。</color>");
 
             chargeCoroutine = StartCoroutine(StunRoutine());
-            return true;
         }
 
-        private void OnTriggerEnter2D(Collider2D other)
+        /// <summary>停止計算傷害並收掉蓄力中的圈與進度條。</summary>
+        private void EndChargeVisuals()
         {
-            if (other != null)
-            {
-                TryHitWeakPoint(other.gameObject, DestructionSourceFlags.PartnerBallFlight);
-            }
+            if (bossController != null) bossController.OnDamageTaken -= HandleBossDamaged;
+            SetWeakPointActive(false);
+            if (barRoot != null) Destroy(barRoot.gameObject);
+            barRoot = null;
+            barFill = null;
         }
 
-        private void OnCollisionEnter2D(Collision2D collision)
+        private void ShowDamageBar()
         {
-            if (collision != null && collision.gameObject != null)
+            if (barSprite == null)
             {
-                TryHitWeakPoint(collision.gameObject, DestructionSourceFlags.PartnerBallFlight);
+                Texture2D tex = Texture2D.whiteTexture;
+                barSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0f, 0.5f), tex.width);
             }
+
+            barRoot = new GameObject("OverchargeDamageBar").transform;
+            CreateBarPart("Back", new Color(0f, 0f, 0f, 0.7f), 60, BarWidth + 0.08f, BarHeight + 0.08f, -0.04f);
+            barFill = CreateBarPart("Fill", new Color(1f, 0.85f, 0.2f, 1f), 61, 0f, BarHeight, 0f);
+            FollowDamageBar();
         }
 
-        /// <summary>弱點在老卡爾身上，這個腳本所在的物件沒有碰撞框，收不到碰撞事件，所以用距離判斷。</summary>
-        private bool IsPartnerBallAtWeakPoint(out GameObject ball)
+        private Transform CreateBarPart(string partName, Color color, int order, float width, float height, float x)
         {
-            ball = null;
-            if (cachedPartner == null) cachedPartner = UnityEngine.Object.FindAnyObjectByType<PartnerController>();
-            if (cachedPartner == null || !cachedPartner.IsBallFlying) return false;
-
-            Vector2 center = (Vector2)(weakPointTransform != null ? weakPointTransform.position : transform.position) + WeakPointOffset;
-            if (Vector2.Distance(cachedPartner.transform.position, center) > weakPointRadius) return false;
-            ball = cachedPartner.gameObject;
-            return true;
+            Transform part = new GameObject(partName).transform;
+            part.SetParent(barRoot, false);
+            part.localPosition = new Vector3(x, 0f, 0f);
+            part.localScale = new Vector3(width, height, 1f); // 圖是 1 unit、pivot 在左端
+            SpriteRenderer sr = part.gameObject.AddComponent<SpriteRenderer>();
+            sr.sprite = barSprite;
+            sr.color = color;
+            sr.sortingOrder = order;
+            return part;
         }
 
-        private static bool IsPartnerBallSource(GameObject obj, DestructionSourceFlags sourceFlag)
+        private void UpdateDamageBar()
         {
-            if ((sourceFlag & DestructionSourceFlags.PartnerBallFlight) != 0)
-            {
-                if (obj == null) return true;
-                if (obj.GetComponent<OC_Overcharge>() != null || obj.GetComponentInParent<OC_Overcharge>() != null)
-                {
-                    return true;
-                }
-            }
+            if (barFill == null) return;
+            float ratio = Mathf.Clamp01(damageTaken / Mathf.Max(1f, interruptDamageThreshold));
+            barFill.localScale = new Vector3(BarWidth * ratio, BarHeight, 1f);
+        }
 
-            if (obj == null) return false;
+        private void FollowDamageBar()
+        {
+            if (barRoot == null || bossTransform == null) return;
+            barRoot.position = bossTransform.position + new Vector3(-BarWidth * 0.5f, BarOffsetY, 0f);
+        }
 
-            if (obj.GetComponent<PartnerController>() != null || obj.GetComponentInParent<PartnerController>() != null)
-            {
-                return true;
-            }
+        private void LateUpdate()
+        {
+            FollowDamageBar();
+        }
 
-            return false;
+        private void OnDestroy()
+        {
+            EndChargeVisuals();
         }
 
         private IEnumerator ChargeRoutine()
         {
             while (chargeTimer < chargeDuration)
             {
-                if (isWeakPointBroken) yield break;
-                if (IsPartnerBallAtWeakPoint(out GameObject ball) && TryHitWeakPoint(ball)) yield break;
-
                 chargeTimer += Time.deltaTime;
                 if (weakPointRenderer != null)
                 {
@@ -278,7 +293,7 @@ namespace Tether.Boss
             }
 
             isCharging = false;
-            SetWeakPointActive(false);
+            EndChargeVisuals();
 
             TriggerShockwaveOnControlledTarget();
             RecordOverchargeResult("ShockwaveTriggered", interrupted: false, damageDealt: shockwaveDamage);

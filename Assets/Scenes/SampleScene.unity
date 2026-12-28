@@ -9546,6 +9546,7 @@ MonoBehaviour:
   arenaCenterX: 0
   edgeInset: 0
   chargeDuration: 4
+  interruptDamageThreshold: 220
   stunDuration: 3
   recoveryDuration: 1
   shockwaveDamage: 35

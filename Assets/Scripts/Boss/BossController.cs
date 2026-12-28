@@ -174,6 +174,8 @@ namespace Tether.Boss
         public BossBreakdownState BreakdownState { get; private set; }
 
         public System.Action<float, float> OnHealthChanged;
+        /// <summary>每次實際受擊的傷害量；一階段鎖血時血量不動，仍會發出。</summary>
+        public System.Action<float> OnDamageTaken;
         public System.Action<float, float> OnPoiseChanged;
         public System.Action<BossFormType, BossFormType> OnFormChanged;
         public System.Action<bool> OnPhaseChanged;
@@ -1949,6 +1951,8 @@ namespace Tether.Boss
 
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
+
+            OnDamageTaken?.Invoke(amount);
 
             float nextHealth = currentHealth - amount;
 
