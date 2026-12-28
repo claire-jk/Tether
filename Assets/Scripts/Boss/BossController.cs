@@ -291,9 +291,26 @@ namespace Tether.Boss
             if (!IsAlive || isTransitionInvulnerable) return;
             float clampedDuration = Mathf.Max(0.05f, duration);
             bossStunTimer = Mathf.Max(bossStunTimer, clampedDuration);
+            PinForStun(true);
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
             Debug.Log($"<color=yellow>[Boss] 受到僵直／暈眩 {clampedDuration:F2}s！</color>");
+        }
+
+        /// <summary>僵直時固定水平位置：小怪有實體碰撞，走路會把站著不動的老卡爾推走。</summary>
+        private void PinForStun(bool pinned)
+        {
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb == null) return;
+            if (pinned)
+            {
+                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
+                rb.constraints |= RigidbodyConstraints2D.FreezePositionX;
+            }
+            else
+            {
+                rb.constraints &= ~RigidbodyConstraints2D.FreezePositionX;
+            }
         }
 
         public void ApplyStagger(float duration)
@@ -341,6 +358,7 @@ namespace Tether.Boss
             battleEndedLogged = false;
             battleStartTime = -1f;
             bossStunTimer = 0f;
+            PinForStun(false);
             lastTimelineMilestone = string.Empty;
             activeAngrySkillName = string.Empty;
             activeSkillIsAngry = false;
@@ -486,6 +504,7 @@ namespace Tether.Boss
             if (bossStunTimer > 0f)
             {
                 bossStunTimer = Mathf.Max(0f, bossStunTimer - Time.deltaTime);
+                if (bossStunTimer <= 0f) PinForStun(false);
                 return;
             }
 
