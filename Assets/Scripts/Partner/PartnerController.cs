@@ -76,8 +76,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float pursuitDamageMultiplier = 0.75f;
     [SerializeField] private float pursuitPoiseMultiplier = 0.75f; // 保留相容欄位（實際以 傷害 / 1.875 計算）
 
-    [Header("防禦模式移動設定 (04 規格：12 unit/s / 空中各限 1 次跳躍)")]
-    [SerializeField] private float defenseMoveSpeed = 12f;        // 防禦模式移動速度 12 unit/s
+    [Header("防禦模式移動設定 (7 unit/s / 空中各限 1 次跳躍)")]
+    [SerializeField] private float defenseMoveSpeed = 7f;         // 防禦模式移動速度 7 unit/s（約 5 m/s，1 unit＝72 cm）
     [SerializeField] private float defenseJumpVelocity = 12f;       // 防禦模式一段跳初速
     [SerializeField] private float defenseDoubleJumpVelocity = 10.5f;// 防禦模式二段跳初速
     [SerializeField] private Transform groundCheck;
@@ -159,8 +159,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private float followSpeed = 8f;      // 平滑追隨速度
 
     [Header("夥伴機體移動參數 (企劃第 1 項)")]
-    [SerializeField] private MovementData partnerMechGroundMove = new MovementData(12f, 70f, 90f, 140f);
-    [SerializeField] private MovementData partnerMechAirMove = new MovementData(12f, 35f, 15f, 70f);
+    [SerializeField] private MovementData partnerMechGroundMove = new MovementData(7f, 70f, 90f, 140f);
+    [SerializeField] private MovementData partnerMechAirMove = new MovementData(7f, 35f, 15f, 70f);
 
     [Header("夥伴 NPC 移動參數 (企劃第 1 項)")]
     [SerializeField] private MovementData partnerNPCGroundMove = new MovementData(8f, 40f, 60f, 80f);

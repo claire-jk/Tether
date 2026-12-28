@@ -175,7 +175,7 @@ namespace Tether.Visual
                 return;
             }
 
-            DriveGround(moving, "run", velocity.x);
+            DriveGround(moving, ControlledRunClip(), velocity.x);
         }
 
         /// <summary>普通模式：夥伴 AI。</summary>
@@ -220,6 +220,15 @@ namespace Tether.Visual
             }
 
             DriveGround(moving, "follow", smoothVelocity.x);
+        }
+
+        /// <summary>操控時的跑步動作：選原設計速度最接近目前最高速度的，避免腳步變成慢動作。</summary>
+        private string ControlledRunClip()
+        {
+            float maxSpeed = partner.GetCurrentMovementData(true, true).maxSpeed;
+            float runGap = Mathf.Abs(Rig.ClipSpeed("run") * Scale - maxSpeed);
+            float followGap = Mathf.Abs(Rig.ClipSpeed("follow") * Scale - maxSpeed);
+            return followGap < runGap ? "follow" : "run";
         }
 
         private void DriveGround(bool moving, string runClip, float speed)

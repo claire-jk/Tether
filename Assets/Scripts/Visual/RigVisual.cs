@@ -45,7 +45,7 @@ namespace Tether.Visual
         public float HeadTopY => rigSet != null && rigSet.bodyHeight > 0f ? footOffset + rigSet.bodyHeight * Scale : 0f;
         public Vector2 HurtSize => rigSet.hurtSize * Scale;
         protected bool Ready => Rig != null;
-        private float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
+        protected float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
 
         protected virtual void Awake()
         {

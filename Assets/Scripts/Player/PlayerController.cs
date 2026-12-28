@@ -82,12 +82,12 @@ public class PlayerController : MonoBehaviour, IDamageable
     [Header("5.2 二段跳破壞物件設定")]
     [SerializeField] private float doubleJumpBreakRadius = 0.85f;
 
-    [Header("Dash 與 滑步 (衝刺速度 16 / 蓄力後按住 Shift 持續超級衝＝移動速度 × 1.04 / 沒按方向不衝刺)")]
+    [Header("Dash 與 滑步 (衝刺速度 16 / 蓄力後按住 Shift 持續超級衝＝移動速度 × 1.357 / 沒按方向不衝刺)")]
     [SerializeField] private float slideDistance = 3.2f;       // 滑步參考距離 3.2 unit
     [SerializeField] private float normalDashSpeed = 16f;      // 5.1 規格：衝刺速度統一為 16 unit/s
     [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s
-    [Tooltip("超級衝（蓄力衝刺）的速度＝防禦模式地面移動速度 × 此倍率（原速 5 → 5.2）")]
-    [SerializeField] private float chargeDashSpeedMultiplier = 1.04f;
+    [Tooltip("超級衝（蓄力衝刺）的速度＝防禦模式地面移動速度 × 此倍率（7 × 1.357 ≈ 9.5）")]
+    [SerializeField] private float chargeDashSpeedMultiplier = 1.357f;
     [Tooltip("超級衝的最短時間；之後按住 Shift 就一直持續，放開才停")]
     [SerializeField] private float chargeDashDuration = 0.35f;
     [SerializeField] private float dashCooldown = 0.8f;        // 冷卻 0.8s

@@ -3344,7 +3344,7 @@ MonoBehaviour:
   pursuitDashDuration: 0.12
   pursuitDamageMultiplier: 0.75
   pursuitPoiseMultiplier: 0.75
-  defenseMoveSpeed: 12
+  defenseMoveSpeed: 7
   defenseJumpVelocity: 12
   defenseDoubleJumpVelocity: 10.5
   groundCheck: {fileID: 0}
@@ -3369,12 +3369,12 @@ MonoBehaviour:
   followOffset: {x: -1.5, y: 0, z: 0}
   followSpeed: 5
   partnerMechGroundMove:
-    maxSpeed: 12
+    maxSpeed: 7
     acceleration: 70
     deceleration: 90
     turnAcceleration: 140
   partnerMechAirMove:
-    maxSpeed: 12
+    maxSpeed: 7
     acceleration: 35
     deceleration: 15
     turnAcceleration: 70
@@ -7716,7 +7716,7 @@ MonoBehaviour:
   slideDistance: 3.2
   normalDashSpeed: 16
   dashDuration: 0.2
-  chargeDashSpeedMultiplier: 1.04
+  chargeDashSpeedMultiplier: 1.357
   chargeDashDuration: 0.35
   dashCooldown: 0.8
   chargeThreshold: 0.4
