@@ -12,6 +12,12 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
+        [SerializeField] private float leapDuration = 0.7f;    // 退到場邊的跳躍時間
+        [SerializeField] private float leapHeight = 3.0f;
+        private bool isLeaping = false;
+        private Vector3 leapStartPos;
+        private float leapGravityScale = 1f;
+
         [Header("工坊全力運轉時間軸（秒）")]
         [SerializeField] private float totalDuration = 8.0f;
         [SerializeField] private float lowerSawWarningTime = 0.0f;
@@ -72,7 +78,6 @@ namespace Tether.Boss
                 directionResolver.CaptureWarningContext();
             }
 
-            RetreatBossToFarSide();
             OnWorkshopStarted?.Invoke();
             Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉啟動！以場地遠側為基準退位與生成。</color>");
 
@@ -88,6 +93,7 @@ namespace Tether.Boss
                 workshopCoroutine = null;
             }
 
+            EndLeap();
             ClearSpawnedObjects();
 
             if (!isFullPowerActive) return;
@@ -98,15 +104,61 @@ namespace Tether.Boss
             Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉已停止。</color>");
         }
 
-        private void RetreatBossToFarSide()
+        /// <summary>跳到遠側場邊；落地後才開始時間軸。</summary>
+        private IEnumerator LeapToFarSideRoutine()
         {
-            if (bossTransform == null) return;
+            if (bossTransform == null) yield break;
 
             // 站在遠側牆內，而不是牆上：場地只有 17.8 寬，站到牆的 x 會一半在場外而掉下去
             float targetX = directionResolver != null
                 ? directionResolver.GetBossStandXForSide(RelativeSide.Far)
                 : Tether.Core.ArenaBounds.ClampX(ResolveFarSpawnX(), 1.2f);
-            bossTransform.position = new Vector3(targetX, bossTransform.position.y, bossTransform.position.z);
+
+            BeginLeap();
+            Vector3 start = leapStartPos;
+            float duration = Mathf.Max(0.05f, leapDuration);
+            for (float time = 0f; time < duration; time += Time.deltaTime)
+            {
+                float t = time / duration;
+                float height = 4f * leapHeight * t * (1f - t); // 拋物線
+                bossTransform.position = new Vector3(Mathf.Lerp(start.x, targetX, t), start.y + height, start.z);
+                yield return null;
+            }
+
+            bossTransform.position = new Vector3(targetX, start.y, start.z);
+            EndLeap();
+        }
+
+        private void BeginLeap()
+        {
+            leapStartPos = bossTransform.position;
+            isLeaping = true;
+            bossController?.SetLeaping(true);
+            Rigidbody2D rb = bossTransform.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                leapGravityScale = rb.gravityScale;
+                rb.gravityScale = 0f;
+                rb.linearVelocity = Vector2.zero;
+            }
+        }
+
+        private void EndLeap()
+        {
+            if (!isLeaping) return;
+            isLeaping = false;
+            bossController?.SetLeaping(false);
+            if (bossTransform == null) return;
+
+            // 中途被打斷也要回到地面
+            Vector3 pos = bossTransform.position;
+            bossTransform.position = new Vector3(pos.x, leapStartPos.y, pos.z);
+            Rigidbody2D rb = bossTransform.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.gravityScale = leapGravityScale;
+                rb.linearVelocity = Vector2.zero;
+            }
         }
 
         private float ResolveFarSpawnX()
@@ -128,6 +180,8 @@ namespace Tether.Boss
 
         private IEnumerator WorkshopTimelineRoutine()
         {
+            yield return LeapToFarSideRoutine();
+
             float elapsed = 0f;
             float spawnX = ResolveFarSpawnX();
             Vector2 sweepDir = ResolveSweepDirectionFromX(spawnX);

@@ -216,6 +216,9 @@ namespace Tether.Boss
         public bool IsAttackableByPlayerAndPartner => isAttackableByPlayerAndPartner;
         public bool IsFacingLocked => isFacingLocked;
         public bool IsStunned => bossStunTimer > 0f;
+        /// <summary>招式中的跳躍移動，供外觀播放滯空與落地動作。</summary>
+        public bool IsLeaping { get; private set; }
+        public void SetLeaping(bool leaping) => IsLeaping = leaping;
         public bool HasPendingPhaseTransition => pendingPhaseTransition;
         public bool IsInBreakdown => isBreakdownActive || currentForm == BossFormType.Breakdown;
         /// <summary>狂暴時間軸進行中：老卡爾的位置與行動全由時間軸控制，不走路、不出招。</summary>

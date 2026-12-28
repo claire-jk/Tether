@@ -90,7 +90,7 @@ namespace Tether.Boss
                     if (phaseTimer >= settings.recoveryDuration)
                     {
                         boss.NotifyAttackCompleted(this);
-                        if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                        if (boss.StateMachine.CurrentState == this)
                         {
                             boss.StateMachine.ChangeState(boss.IdleState);
                         }

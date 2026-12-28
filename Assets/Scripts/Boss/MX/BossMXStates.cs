@@ -46,7 +46,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -107,7 +107,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -168,7 +168,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -230,7 +230,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -291,7 +291,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -352,7 +352,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
@@ -413,7 +413,7 @@ namespace Tether.Boss
                 wasRunning = false;
                 completedReported = true;
                 boss.NotifyAttackCompleted(this);
-                if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                if (boss.StateMachine.CurrentState == this)
                 {
                     boss.StateMachine.ChangeState(boss.IdleState);
                 }
