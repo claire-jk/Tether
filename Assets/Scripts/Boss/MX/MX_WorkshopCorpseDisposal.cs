@@ -25,7 +25,7 @@ namespace Tether.Boss
         [Header("時間軸節點（秒）")]
         [SerializeField] private float totalDuration = 13.0f;
         [SerializeField] private float lowerSaw1Time = 0.0f;
-        [SerializeField] private float upperSawTime = 0.9f;         // 加上 0.8s 預警，慢鋸走到畫面 1/4 時快鋸啟動
+        [SerializeField] private float upperSawTime = 0.9f;         // 快鋸和慢鋸同時現身；啟動時間＝此值＋0.8s 預警（慢鋸走到畫面 1/4）
         [SerializeField] private float debris1Time = 5.0f;
         [SerializeField] private float debris2Time = 7.5f;
         [SerializeField] private float lowerSaw2Time = 11.0f;
@@ -129,7 +129,6 @@ namespace Tether.Boss
             GameObject owner = bossTransform != null ? bossTransform.gameObject : gameObject;
 
             bool s0Done = false;
-            bool s1Done = false;
             bool d1Done = false;
             bool d2Done = false;
             bool s2Done = false;
@@ -144,12 +143,10 @@ namespace Tether.Boss
                         directionResolver.CaptureWarningContext();
                     }
                     SpawnSawAtSide(RelativeSide.Far, OC_Saw.SawLaneBand.LowerLane_0_to_3, lowerSawY, lowerSaw1Speed, owner, "LowerSaw_0.0s");
-                }
 
-                if (!s1Done && elapsed >= upperSawTime)
-                {
-                    s1Done = true;
-                    SpawnSawAtSide(RelativeSide.Opposite, OC_Saw.SawLaneBand.UpperLane_2_5_to_10, upperSawY, upperSawSpeed, owner, "UpperSaw");
+                    // 快鋸同時現身讓玩家預先看到，啟動時間不變
+                    OC_Saw upperSaw = SpawnSawAtSide(RelativeSide.Opposite, OC_Saw.SawLaneBand.UpperLane_2_5_to_10, upperSawY, upperSawSpeed, owner, "UpperSaw");
+                    if (upperSaw != null) upperSaw.ExtendWarning(upperSawTime - lowerSaw1Time);
                 }
 
                 if (!d1Done && elapsed >= debris1Time)
@@ -191,7 +188,7 @@ namespace Tether.Boss
             OnDisposalCompleted?.Invoke(spawnedObjects.Count);
         }
 
-        private void SpawnSawAtSide(
+        private OC_Saw SpawnSawAtSide(
             RelativeSide side,
             OC_Saw.SawLaneBand band,
             float yPos,
@@ -199,7 +196,7 @@ namespace Tether.Boss
             GameObject owner,
             string label)
         {
-            if (sawPrefab == null) return;
+            if (sawPrefab == null) return null;
 
             float spawnX = ResolveSideX(side);
             Vector2 sweepDir = ResolveSweepDirectionFromX(spawnX);
@@ -216,6 +213,7 @@ namespace Tether.Boss
             }
 
             OnDisposalHazardSpawned?.Invoke(label, side);
+            return saw;
         }
 
         private void SpawnDebrisAtSide(
