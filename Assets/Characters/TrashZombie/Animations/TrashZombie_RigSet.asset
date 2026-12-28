@@ -1,0 +1,175 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd12013ea3e74bceaa89f84586813965, type: 3}
+  m_Name: TrashZombie_RigSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.CharacterRigSet
+  prefab: {fileID: -8653719598885068355, guid: 61776628591fd0d61e13f91024e34166, type: 3}
+  displayScale: 1
+  rootBone: hip
+  rootHeight: 0.61844486
+  bodyHeight: 1.4972875
+  muzzleBone: 
+  muzzleOffset: {x: 0, y: 0}
+  hiddenLayers: []
+  hurtCenterY: 0
+  hurtSize: {x: 0, y: 0}
+  hurtOutline:
+  - bone: hip
+    point: {x: 0.004520796, y: -0.2938517}
+  - bone: hip
+    point: {x: 0.04466546, y: -0.26220614}
+  - bone: hip
+    point: {x: 0.06962025, y: 0.29023507}
+  - bone: hip
+    point: {x: -0.03345389, y: 0.2323689}
+  - bone: hip
+    point: {x: -0.084990956, y: 0.08227848}
+  - bone: hip
+    point: {x: -0.067811936, y: -0.20524412}
+  - bone: spine
+    point: {x: 0.068716094, y: -0.34231466}
+  - bone: spine
+    point: {x: 0.180651, y: -0.19403255}
+  - bone: spine
+    point: {x: 0.21374322, y: -0.08625678}
+  - bone: spine
+    point: {x: 0.23833635, y: 0.3705244}
+  - bone: spine
+    point: {x: 0.03074141, y: 0.32911393}
+  - bone: spine
+    point: {x: -0.03851718, y: 0.28336346}
+  - bone: spine
+    point: {x: 0.04050633, y: -0.31627485}
+  - bone: chest
+    point: {x: 0.4556962, y: -0.44629294}
+  - bone: chest
+    point: {x: 0.50831825, y: -0.36509946}
+  - bone: chest
+    point: {x: 0.5576854, y: -0.06925859}
+  - bone: chest
+    point: {x: 0.48716095, y: 0.11808318}
+  - bone: chest
+    point: {x: 0.27233273, y: 0.2960217}
+  - bone: chest
+    point: {x: -0.037432186, y: 0.36292946}
+  - bone: chest
+    point: {x: -0.069801085, y: -0.38933092}
+  - bone: chest
+    point: {x: 0.25786617, y: -0.49566004}
+  - bone: chest
+    point: {x: 0.3551537, y: -0.49168172}
+  - bone: machine
+    point: {x: 0.094936706, y: -0.1681736}
+  - bone: machine
+    point: {x: 0.118444845, y: -0.14556962}
+  - bone: machine
+    point: {x: 0.13743219, y: 0.10216998}
+  - bone: machine
+    point: {x: 0.08770344, y: 0.17088607}
+  - bone: machine
+    point: {x: 0.008137432, y: 0.1790235}
+  - bone: machine
+    point: {x: -0.011754069, y: 0.1528029}
+  - bone: machine
+    point: {x: -0.02983725, y: -0.12748644}
+  - bone: machine
+    point: {x: 0.00090415915, y: -0.1681736}
+  - bone: thigh_B
+    point: {x: -0.096564196, y: 0.013381555}
+  - bone: thigh_B
+    point: {x: -0.053887885, y: -0.08300181}
+  - bone: thigh_B
+    point: {x: 0.058047015, y: -0.09421338}
+  - bone: thigh_B
+    point: {x: 0.26057866, y: -0.032549728}
+  - bone: thigh_B
+    point: {x: 0.2692586, y: 0.06347197}
+  - bone: thigh_B
+    point: {x: 0.024593128, y: 0.11446655}
+  - bone: thigh_B
+    point: {x: -0.045931283, y: 0.091681734}
+  - bone: shin_B
+    point: {x: -0.00018083182, y: 0.035262205}
+  - bone: shin_B
+    point: {x: 0.017721519, y: -0.04647378}
+  - bone: shin_B
+    point: {x: 0.31482822, y: -0.06925859}
+  - bone: shin_B
+    point: {x: 0.2028933, y: 0.036347196}
+  - bone: shin_B
+    point: {x: 0.049547922, y: 0.070886075}
+  - bone: foot_B
+    point: {x: 0.20759493, y: 0.023508137}
+  - bone: foot_B
+    point: {x: 0.15949367, y: 0.04448463}
+  - bone: foot_B
+    point: {x: 0.035985533, y: 0.027305605}
+  - bone: foot_B
+    point: {x: -0.07016275, y: -0.054792043}
+  - bone: foot_B
+    point: {x: -0.063652806, y: -0.075587705}
+  - bone: foot_B
+    point: {x: -0.026039783, y: -0.09041591}
+  - bone: foot_B
+    point: {x: 0.20036167, y: -0.020433996}
+  - bone: thigh_F
+    point: {x: 0.2761302, y: 0.09981917}
+  - bone: thigh_F
+    point: {x: 0.1726944, y: 0.16907775}
+  - bone: thigh_F
+    point: {x: -0.05443038, y: 0.11609403}
+  - bone: thigh_F
+    point: {x: -0.110126585, y: 0.04846293}
+  - bone: thigh_F
+    point: {x: -0.10253165, y: -0.10361664}
+  - bone: thigh_F
+    point: {x: -0.034900542, y: -0.1556962}
+  - bone: thigh_F
+    point: {x: 0.14412297, y: -0.15587704}
+  - bone: thigh_F
+    point: {x: 0.21048824, y: -0.09764919}
+  - bone: shin_F
+    point: {x: 0.008860759, y: 0.07540687}
+  - bone: shin_F
+    point: {x: 0.01084991, y: -0.119349}
+  - bone: shin_F
+    point: {x: 0.07757685, y: -0.14068717}
+  - bone: shin_F
+    point: {x: 0.31555155, y: -0.09511754}
+  - bone: shin_F
+    point: {x: 0.14701627, y: 0.07323689}
+  - bone: shin_F
+    point: {x: 0.03056058, y: 0.09981917}
+  - bone: foot_F
+    point: {x: 0.29439422, y: 0.0323689}
+  - bone: foot_F
+    point: {x: 0.07486437, y: 0.050632913}
+  - bone: foot_F
+    point: {x: -0.0716094, y: -0.121157326}
+  - bone: foot_F
+    point: {x: 0.28209764, y: -0.029475588}
+  clips:
+  - name: idle
+    clip: {fileID: 7400000, guid: 21084518d11622f16a9061150027d423, type: 2}
+    speed: 0
+  - name: walk
+    clip: {fileID: 7400000, guid: c659e7c2b74f193c6128878d252db2b4, type: 2}
+    speed: 3
+  - name: attack
+    clip: {fileID: 7400000, guid: 5b19134df323031d6be5224027e88f86, type: 2}
+    speed: 0
+  - name: hit
+    clip: {fileID: 7400000, guid: 3beac804a417c046bc3d027812b8ea89, type: 2}
+    speed: 0
+  - name: death
+    clip: {fileID: 7400000, guid: 24aaf51ab4887a63c71adb2c2a1650b9, type: 2}
+    speed: 0

@@ -108,7 +108,15 @@ $PY $S/preview.py Assets/Characters/<Name>/<Name>.psb Assets/Characters/<Name>/<
 
 ## 5. 套用到 Unity
 
-雲端環境沒有 Unity，這步由使用者做：開啟專案讓 PSB 匯入 → 選取 PSB → **Tether > 角色綁骨 > 套用選取的角色**，會覆蓋該 PSB 在 Skinning Editor 的既有綁骨。然後 commit Unity 產生的 `.meta`（綁骨資料存在裡面）。圖集大於 2048 時請使用者把 Max Size 調高，否則會變糊。
+雲端可以直接產生結果檔，使用者 pull 後開專案即可，不用按選單：
+
+```bash
+$PY $S/unity_export.py <Name> && $PY $S/unity_export.py <Name> --check
+```
+
+它寫出 `.psb.meta`、`Animations/*.anim`、`RigSet.asset` 與各自的 `.meta`，沿用既有 GUID；改過 rigspec 或 animspec 並重跑 build_rig.py／anim.py 後要再跑一次。改這支腳本或 `CharacterRigApplier.cs`／`CharacterClipBuilder.cs` 時，用 `Penelope --check`、`Nora --check` 確認仍與 Unity 的輸出相符。限制：用到 `show`（顯示隱藏圖層）的角色（Boss）還不支援，要在 Unity 產生。新角色還要自己把外觀元件接到場景或 Prefab。
+
+在 Unity 手動做的方式：開啟專案讓 PSB 匯入 → 選取 PSB → **Tether > 角色綁骨 > 套用選取的角色**，會覆蓋該 PSB 在 Skinning Editor 的既有綁骨。然後 commit Unity 產生的 `.meta`（綁骨資料存在裡面）。圖集大於 2048 時請使用者把 Max Size 調高，否則會變糊。
 預覽確認前不要請使用者做這步。未在 Unity 實測過就要明講。
 
 ## 6. 角色動畫

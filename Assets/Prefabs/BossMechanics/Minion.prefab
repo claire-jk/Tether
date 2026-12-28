@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 6172189142996590956}
   - component: {fileID: 2669497168218463925}
   - component: {fileID: 9044798567656227965}
+  - component: {fileID: 4316027395815520743}
   m_Layer: 0
   m_Name: Minion
   m_TagString: Untagged
@@ -194,3 +195,25 @@ MonoBehaviour:
   telegraphIndicator: {fileID: 0}
   attackHitboxVisual: {fileID: 0}
   deathVfxPrefab: {fileID: 0}
+--- !u!114 &4316027395815520743
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8908867719122062001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f31881fedde4694a081f3f0896b6a1b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.MinionRigVisual
+  rigSet: {fileID: 11400000, guid: 9bd2ecfcab1fb6e594cb6768ae1da62f, type: 2}
+  sourceRenderer: {fileID: 6562466388325002040}
+  placeholders: []
+  visualScale: 1
+  footOffset: -0.5
+  sortingOrder: 1
+  flipDuration: 0.08
+  minion: {fileID: 9044798567656227965}
+  corpseHold: 0.3
+  corpseFade: 0.5
