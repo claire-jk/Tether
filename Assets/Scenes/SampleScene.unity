@@ -9599,7 +9599,7 @@ MonoBehaviour:
   laneGroundAnchors: []
   laneExplosionWidth: 5.9
   laneExplosionDamage: 30
-  bagExplosionRadius: 7.6
+  bagExplosionRadius: 6.2
   highBagRestWorldY: 7
   highBagDropStartOffset: 2.5
   sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}
@@ -9645,7 +9645,7 @@ MonoBehaviour:
   laneGroundAnchors: []
   laneExplosionWidth: 5.9
   laneExplosionDamage: 30
-  bagExplosionRadius: 7.6
+  bagExplosionRadius: 6.2
   highBagRestWorldY: 7
   highBagDropStartOffset: 2.5
   sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}

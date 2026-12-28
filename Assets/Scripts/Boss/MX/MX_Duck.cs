@@ -42,8 +42,8 @@ namespace Tether.Boss
         [SerializeField] private Transform[] laneGroundAnchors;
         [SerializeField] private float laneExplosionWidth = 5.9f;       // 直條爆炸寬約 5.9
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
-        [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 7.6：屍袋停在約 7 的高度時，圓在地面的寬度約等於原本一條直條（5.9）")]
-        [SerializeField] private float bagExplosionRadius = 7.6f;
+        [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 6.2：屍袋停在高度 7 時，圓在角色受擊框上緣（約 1.6）的寬度約 6.1，接近一條直條（5.9）")]
+        [SerializeField] private float bagExplosionRadius = 6.2f;
         private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時顯示爆炸範圍
         [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
         [SerializeField] private float highBagRestWorldY = 7.0f;
