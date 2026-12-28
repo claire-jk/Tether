@@ -1524,7 +1524,7 @@ MonoBehaviour:
   groundReferenceY: 0
   offscreenRiseHeight: 10
   carlRiseDuration: 1.5
-  halfAirHeight: 7
+  upperFloorY: 5.33
   carlMidAirDropDuration: 1
   bossAscendSpeed: 10
   arenaLeftEndPoint: {fileID: 656551031}
@@ -7712,6 +7712,9 @@ MonoBehaviour:
   screenHeightJumpRatio: 0.2
   fallbackJumpForce: 12
   doubleJumpForce: 10
+  jumpGravityScale: 2.5
+  fallGravityMultiplier: 1.3
+  maxFallSpeed: 18
   coyoteTime: 0.1
   jumpBufferTime: 0.15
   groundCheck: {fileID: 1550709788}

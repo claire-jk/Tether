@@ -49,7 +49,8 @@ namespace Tether.Boss
         [SerializeField] private float groundReferenceY = 0f;
         [SerializeField] private float offscreenRiseHeight = 10.0f;   // 站上升出畫面的目標高度
         [SerializeField] private float carlRiseDuration = 1.5f;       // 老卡爾站上升出畫面耗時 1.5s
-        [SerializeField] private float halfAirHeight = 7.0f;          // 老卡爾半空高度 7
+        [Tooltip("半空時站的二樓樓板高度（腳底）。對齊場地圖的樓板上緣（畫布 y=766），不是欄杆頂端")]
+        [SerializeField] private float upperFloorY = 5.33f;
         [SerializeField] private float carlMidAirDropDuration = 1.0f; // M3 降到半空耗時 1s
         [SerializeField] private float bossAscendSpeed = 10.0f;
         [SerializeField] private Transform arenaLeftEndPoint;         // 場地左盡頭（M6 出場點）
@@ -139,6 +140,8 @@ namespace Tether.Boss
         public float GroundReferenceY => groundReferenceY;
         /// <summary>老卡爾站在地面時，物件中心的高度（地面＋碰撞框底到中心的距離）。</summary>
         public float BossGroundY => groundReferenceY + bossFootToCenter;
+        /// <summary>老卡爾站在二樓樓板時，物件中心的高度。</summary>
+        public float UpperFloorCenterY => groundReferenceY + upperFloorY + bossFootToCenter;
 
         public event Action<BerserkMilestone> OnMilestoneReached;
         public event Action OnBerserkStarted;
@@ -172,10 +175,10 @@ namespace Tether.Boss
             CachePlatformInitialPositions();
         }
 
-        /// <summary>半空位置：設定高度若會讓老卡爾超出畫面，就降到剛好看得到全身。</summary>
+        /// <summary>半空位置：站在二樓樓板上（物件中心的高度）；若會讓老卡爾超出畫面，就降到剛好看得到全身。</summary>
         private float ResolveHalfAirY()
         {
-            return Mathf.Min(groundReferenceY + halfAirHeight, GetScreenTopY() - halfAirVisibleHeight + bossFootToCenter);
+            return Mathf.Min(UpperFloorCenterY, GetScreenTopY() - halfAirVisibleHeight + bossFootToCenter);
         }
 
         /// <summary>半空的水平位置：場地中央；同高度的中央還有屍袋時，移到旁邊沒有屍袋的空檔，才不會疊在一起、擋住子彈。</summary>

@@ -28,6 +28,8 @@ CAMERA_Y = 3.9           # 場景 CameraShakeAndTilt.fixedCameraPosition.y；畫
 EXT_TOP = 1040           # 長按 W 上看 3.5 + 震動 + 招架傾斜會看到畫布以外，往上補的像素
 EXT_BOTTOM = 280
 OVERLAP = 8              # 延伸圖墊在主圖下方的重疊，避免接縫露底
+RAIL_TOP, RAIL_BOTTOM = 656, 674     # 二樓欄杆橫桿的上下緣（畫布 y）
+DECK_Y, DECK_BOTTOM = 766, 838       # 二樓樓板的上下緣；老卡爾站的高度 = BossBerserkTimeline.upperFloorY
 LIT = "a97c105638bdf8b4a8650670310a4cd3"   # URP Sprite-Lit-Default
 
 
@@ -64,6 +66,20 @@ def lit_overlay(light, base):
     lit = base * (1 - a[..., None]) + color * a[..., None]
     mask = np.clip(gaussian_filter(a, 6) / .03, 0, 1)
     return np.dstack([lit, mask * 255]).clip(0, 255).round().astype("u1")
+
+
+def railing(mid, base, *front):
+    """二樓的欄杆與樓板前緣，疊在老卡爾前面，讓他看起來站在欄杆後面的樓板上（BossRigVisual.upperFloorSortingOrder）。
+    顏色取自打光後的畫面，所以平常疊在原圖上看不出來；柱子在他後面，掛鉤與燈本來就在更前面，都要挖掉。"""
+    a = np.zeros((H, W), "f4")
+    a[RAIL_TOP - 14:DECK_BOTTOM] = mid[RAIL_TOP - 14:DECK_BOTTOM, :, 3]
+    pillars = (mid[300:500, :, 3] > 8).any(0)
+    pillars = np.convolve(pillars, np.ones(9), "same") > 0
+    a[:RAIL_TOP + 2, pillars] = 0
+    a[RAIL_BOTTOM - 2:DECK_Y + 2, pillars] = 0
+    for f in front:
+        a *= 1 - f[..., 3] / 255
+    return np.dstack([base, a]).clip(0, 255).round().astype("u1")
 
 
 def reflect(n, period):
@@ -282,6 +298,7 @@ def main():
     for n in ("背景", "中景", "地板", "中景 水管"):
         flat = over(flat, L[n])
     light = lit_overlay(L["光線"], flat)
+    rail = railing(mid, over(flat, light), L["右鎖鏈"], L["左鎖鏈"], L["燈"])
     for n in ("右鎖鏈", "左鎖鏈", "前景 鋸片", "前景 鎖鏈", "光線", "燈"):
         flat = over(flat, L[n])
     print(f"與畫師合成圖平均差 {np.abs(flat - truth).mean():.2f}/255")
@@ -308,6 +325,7 @@ def main():
         "HookLeft":        (L["左鎖鏈"], 0, (1325, 70), -59, 0, 1),
         "LampLight":       (light, 0, (2180, 1010), -65, 0, 1),
         "Lamp":            (L["燈"], 0, (2180, 838), -40, 0, 1),
+        "Railing":         (rail, 0, C, -29, 0, 1),
         # 用隱藏的「完整」鋸片對齊原本被畫布切掉的那片：樞紐在圓心，之後要旋轉直接轉 z
         "ForegroundSaw":   (L["前景 鋸片（完整）"], 0, (1715, 1159.5), 50, -38.3055, 1.2977),
         "ForegroundChain": (chain, -EXT_TOP, (105, 0), 51, 0, 1),

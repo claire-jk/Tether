@@ -74,6 +74,12 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float screenHeightJumpRatio = 0.2f; // 畫面高 1/5
     [SerializeField] private float fallbackJumpForce = 12f;
     [SerializeField] private float doubleJumpForce = 10f;
+    [Tooltip("跳躍時的重力倍率。越大起落越快、越有重量；跳躍高度不變")]
+    [SerializeField, Min(0.1f)] private float jumpGravityScale = 2.5f;
+    [Tooltip("下落時重力再乘上的倍率（1 = 上升和下落一樣快）")]
+    [SerializeField, Min(1f)] private float fallGravityMultiplier = 1.3f;
+    [Tooltip("最快下落速度（unit/秒）")]
+    [SerializeField, Min(1f)] private float maxFallSpeed = 18f;
     [SerializeField] private float coyoteTime = 0.1f;
     [SerializeField] private float jumpBufferTime = 0.15f;
     [SerializeField] private Transform groundCheck;
@@ -831,6 +837,8 @@ public class PlayerController : MonoBehaviour, IDamageable
             return;
         }
 
+        ApplyJumpGravity();
+
         if (isForcedPullActive)
         {
             StepForcedPullFixed();
@@ -1386,6 +1394,21 @@ public class PlayerController : MonoBehaviour, IDamageable
         rb.linearVelocity = new Vector2(newSpeedX, rb.linearVelocity.y);
     }
 
+    /// <summary>上升用 jumpGravityScale，下落再加重，避免滯空太久。被勾走時位移由程式控制，維持原本的重力。</summary>
+    private void ApplyJumpGravity()
+    {
+        if (rb == null || rb.bodyType != RigidbodyType2D.Dynamic) return;
+        if (isForcedPullActive)
+        {
+            rb.gravityScale = 1f;
+            return;
+        }
+
+        Vector2 velocity = rb.linearVelocity;
+        rb.gravityScale = velocity.y < -0.01f ? jumpGravityScale * fallGravityMultiplier : jumpGravityScale;
+        if (velocity.y < -maxFallSpeed) rb.linearVelocity = new Vector2(velocity.x, -maxFallSpeed);
+    }
+
     private float CalculateFixedJumpVelocity()
     {
         if (!useScreenHeightJump || Camera.main == null || !Camera.main.orthographic)
@@ -1395,7 +1418,8 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         float screenWorldHeight = Camera.main.orthographicSize * 2f;
         float targetJumpHeight = screenWorldHeight * screenHeightJumpRatio;
-        float gravity = Mathf.Abs(Physics2D.gravity.y * rb.gravityScale);
+        // 用上升時的重力算：下落中二段跳時 rb.gravityScale 是下落的倍率，高度會不對
+        float gravity = Mathf.Abs(Physics2D.gravity.y * jumpGravityScale);
 
         if (gravity <= 0.01f) return fallbackJumpForce;
         return Mathf.Sqrt(2f * gravity * targetJumpHeight);
