@@ -12,8 +12,8 @@ namespace Tether.Core
     ///   - 老卡爾與小怪之間也互相忽略，否則小怪走路會把站定的老卡爾推走。
     ///   - 敵人仍站在地上、仍被牆擋住（只忽略與角色、老卡爾與小怪之間的碰撞）。
     ///   - 所有招式的命中都是 Overlap 查詢（OC_Charge 的本體衝撞也是），不受影響。
-    ///   - 例外：諾拉以夥伴球飛行時恢復碰撞，因為過載扣栓槍的弱點就是老卡爾本體，
-    ///     要靠夥伴球撞到本體來中斷（B1.7 MX_Overcharge；該招現已改為傷害門檻）。
+    ///   - 諾拉以夥伴球飛行時也一樣穿過本體；Tag 為 WeakPoint 的碰撞體不忽略，仍能被球撞破。
+    ///   - 小怪彼此之間仍會互相擋住，才不會疊在一起。
     /// 小怪會在戰鬥中生成，所以定期重新收集。
     /// </summary>
     public class EnemyBodyPassThrough : MonoBehaviour
@@ -26,7 +26,6 @@ namespace Tether.Core
         private readonly List<Collider2D> minionCols = new List<Collider2D>();
         private readonly List<Collider2D> enemyCols = new List<Collider2D>();   // 老卡爾＋小怪
         private readonly List<Collider2D> bagCols = new List<Collider2D>();
-        private PartnerController partner;
         private float nextRescanTime;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -46,9 +45,7 @@ namespace Tether.Core
             }
 
             ApplyIgnore(playerCols, true);
-            bool partnerPassThrough = partner == null || !partner.IsBallFlying;
-            ApplyIgnore(partnerCols, partnerPassThrough);
-
+            ApplyIgnore(partnerCols, true);
             ApplyIgnore(bossCols, minionCols, true);
 
             // B1.10：屍袋只擋子彈與勾爪，不擋角色、老卡爾與小怪移動
@@ -64,7 +61,7 @@ namespace Tether.Core
             if (player != null) CollectCharacter(player.gameObject, playerCols);
 
             partnerCols.Clear();
-            partner = FindAnyObjectByType<PartnerController>();
+            PartnerController partner = FindAnyObjectByType<PartnerController>();
             if (partner != null) CollectCharacter(partner.gameObject, partnerCols);
 
             bossCols.Clear();

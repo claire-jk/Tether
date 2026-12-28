@@ -297,7 +297,7 @@ namespace Tether.Boss
             Debug.Log($"<color=yellow>[Boss] 受到僵直／暈眩 {clampedDuration:F2}s！</color>");
         }
 
-        /// <summary>僵直時固定水平位置。平常本體不和角色、小怪碰撞，但諾拉以夥伴球飛行時會撞到他。</summary>
+        /// <summary>僵直時固定水平位置並清掉殘留的速度，保證站定。</summary>
         private void PinForStun(bool pinned)
         {
             Rigidbody2D rb = GetComponent<Rigidbody2D>();
