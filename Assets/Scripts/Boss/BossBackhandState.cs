@@ -37,6 +37,8 @@ namespace Tether.Boss
         private readonly HashSet<GameObject> damagedTargets = new HashSet<GameObject>();
 
         public BackhandSettings Settings => settings;
+        /// <summary>單獨出招時設為 true：掃向玩家那一側。開場連招維持掃原本的身後。</summary>
+        public bool AimAtPlayer { get; set; }
 
         public BossBackhandState(BossController boss, BackhandSettings customSettings = null)
             : base(boss, BossStateType.Attack)
@@ -103,10 +105,18 @@ namespace Tether.Boss
         {
             base.Exit();
             boss.SetFacingLocked(false);
+            AimAtPlayer = false;
         }
 
         private float ResolveFacingDirectionX()
         {
+            // 判定打在 facing 的反側，所以要掃到玩家就取反方向
+            if (AimAtPlayer && boss.PlayerTransform != null)
+            {
+                float dx = boss.PlayerTransform.position.x - boss.transform.position.x;
+                if (Mathf.Abs(dx) > 0.01f) return -Mathf.Sign(dx);
+            }
+
             float sign = boss.GetFacingSignX();
             return Mathf.Abs(sign) > 0.01f ? Mathf.Sign(sign) : 1f;
         }
