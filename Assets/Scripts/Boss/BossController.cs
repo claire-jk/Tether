@@ -324,6 +324,8 @@ namespace Tether.Boss
             angrySkillCooldownTimer = 0f;
             waitingAngryNextSkill = false;
             isDead = false;
+            shutdownRequested = false;
+            shutdownDone = false;
             isPhase2 = false;
             pendingPhaseTransition = false;
             isTransitionInvulnerable = false;
@@ -433,9 +435,32 @@ namespace Tether.Boss
             }
         }
 
+        private bool shutdownRequested;
+        private bool shutdownDone;
+
+        /// <summary>老卡爾或玩家死亡時呼叫：終止所有招式與機制。延到這一格結束才清場，避免打斷正在造成傷害的招式。</summary>
+        public void RequestShutdown() => shutdownRequested = true;
+
+        private void LateUpdate()
+        {
+            if (!shutdownRequested || shutdownDone) return;
+            shutdownDone = true;
+
+            StateMachine.ChangeState(IdleState); // 讓目前招式走 Exit
+            int cleared = BossArenaCleanupUtility.ClearArenaHazards(this);
+            foreach (MinionController minion in FindObjectsByType<MinionController>())
+            {
+                minion.KillImmediately("BattleEnded");
+            }
+
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb != null) rb.linearVelocity = Vector2.zero;
+            Debug.Log($"<color=yellow>[Boss] 戰鬥結束，已終止所有機制並清除 {cleared} 個危險物件</color>");
+        }
+
         private void Update()
         {
-            if (!IsAlive) return;
+            if (!IsAlive || shutdownRequested) return;
 
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
@@ -485,7 +510,7 @@ namespace Tether.Boss
 
         private void FixedUpdate()
         {
-            if (!IsAlive) return;
+            if (!IsAlive || shutdownRequested) return;
 
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
@@ -2081,6 +2106,7 @@ namespace Tether.Boss
 
             UnlockRewardsForEncounter();
             NotifyBossBattleEnded("Defeated");
+            RequestShutdown();
 
             Debug.Log($"<color=red>[Boss] 血量歸零，擊敗 {GetEffectiveBossName()}（{encounterType}）！</color>");
         }

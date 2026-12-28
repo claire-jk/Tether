@@ -1773,6 +1773,7 @@ public class PlayerController : MonoBehaviour, IDamageable
         if (activeBoss != null)
         {
             activeBoss.NotifyBossBattleEnded("PlayerDefeated");
+            activeBoss.RequestShutdown();
         }
 
         SetSpriteAlpha(1f);
