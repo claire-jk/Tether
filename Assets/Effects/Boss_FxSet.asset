@@ -17,8 +17,8 @@ MonoBehaviour:
     startTime: 0.555
     endTime: 0.645
     center: {x: -0.323, y: 1.761}
-    outerRadius: 2.48
-    innerRadius: 1.27
+    outerRadius: 2.14
+    innerRadius: 1.65
     startAngle: 96.4
     endAngle: -62.2
     progress:
