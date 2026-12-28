@@ -132,7 +132,7 @@ namespace Tether.Visual
             Rig.Play("idle");
             Pivot.localScale = new Vector3(Scale, Scale, 1f);
             SetupHurtbox();
-            if (fxSet != null) fx = new RigFxPlayer(fxSet);
+            if (fxSet != null) fx = new RigFxPlayer(fxSet, Muzzle, HasGroundBelow);
         }
 
         private void SetupHurtbox()
@@ -181,6 +181,9 @@ namespace Tether.Visual
             SyncAppearance();
             TickFx();
         }
+
+        /// <summary>這個位置底下有沒有地面；決定要不要出現砸地特效。</summary>
+        protected virtual bool HasGroundBelow(Vector2 point) => true;
 
         /// <summary>用這一格最後的動作時間與角色位置更新攻擊特效。</summary>
         private void TickFx()

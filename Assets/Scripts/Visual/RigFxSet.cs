@@ -58,6 +58,96 @@ namespace Tether.Visual
             }
         }
 
+        /// <summary>單張圖的瞬間特效：快速放大、停留、破碎消失。用於砸地、敲擊、噴射。</summary>
+        [Serializable]
+        public class Stamp
+        {
+            [Header("時機（動作時間，秒）")]
+            public string clip;
+            public float startTime;
+
+            [Header("位置")]
+            [Tooltip("素材基準點的位置（腳底為原點、x 朝前）；有勾 Follow Muzzle 時不使用")]
+            public Vector2 position;
+            [Tooltip("基準點貼著槍口，跟著後座力移動")]
+            public bool followMuzzle;
+            [Tooltip("Follow Muzzle 時，噴射軸線一律指向這個點，才會落在傷害範圍內")]
+            public Vector2 aimPoint;
+            [Tooltip("position 底下沒有地面就不出現（空中）")]
+            public bool requireGround;
+
+            [Header("外觀")]
+            public Material material;
+            public Texture2D image;
+            [Tooltip("素材的基準點（0–1，左下為原點）；由 build.py 印出")]
+            public Vector2 pivot = new Vector2(0.5f, 0f);
+            [Tooltip("完全展開時的寬、高")]
+            public Vector2 size = Vector2.one;
+            [Tooltip("一開始的大小比例")]
+            public Vector2 startScale = new Vector2(0.4f, 0.4f);
+            [Tooltip("顏色；A 是最高不透明度")]
+            public Color color = Color.white;
+            [Tooltip("和角色相同數字時，畫在角色後面")]
+            public int sortingOrder = 6;
+
+            [Header("時間（秒）")]
+            public float expand = 0.04f;
+            public float hold = 0.04f;
+            public float dissolve = 0.1f;
+        }
+
+        /// <summary>一次噴出一群小圖：煙塵、碎石、殘留氣流。</summary>
+        [Serializable]
+        public class Particles
+        {
+            [Header("時機（動作時間，秒）")]
+            public string clip;
+            public float startTime;
+
+            [Header("出生位置")]
+            public Vector2 position;
+            [Tooltip("位置隨機偏移的範圍（正負）")]
+            public Vector2 spread;
+            public bool requireGround;
+
+            [Header("外觀")]
+            public Material material;
+            [Tooltip("圖集中的範圍（0–1，左下為原點），逐顆輪流使用；由 build.py 印出")]
+            public Rect[] frames = Array.Empty<Rect>();
+            [Tooltip("往後飛的左右翻轉（有方向性的煙塵用）")]
+            public bool mirrorByDirection;
+            [Tooltip("基準點在圖的底部（貼地的煙塵），否則在中心")]
+            public bool pivotAtBottom;
+            public Color color = Color.white;
+            public int sortingOrder = 6;
+
+            [Header("數量與運動")]
+            [Min(0)] public int count = 6;
+            [Tooltip("前後交替往兩側飛；不勾則全部往前")]
+            public bool bothSides = true;
+            [Tooltip("初速範圍：x 往外、y 往上")]
+            public Vector2 speedMin;
+            public Vector2 speedMax = Vector2.one;
+            [Tooltip("空氣阻力，越大越快停下")]
+            public float drag;
+            public float gravity;
+            [Tooltip("初始角度範圍（正負，度）")]
+            public float angle;
+            [Tooltip("旋轉速度範圍（正負，度/秒）")]
+            public float spin;
+
+            [Header("大小與生命（最小, 最大）")]
+            [Tooltip("寬度")]
+            public Vector2 width = new Vector2(0.2f, 0.4f);
+            [Tooltip("消失時放大到幾倍")]
+            public float growth = 1f;
+            public Vector2 life = new Vector2(0.3f, 0.5f);
+            [Tooltip("生命的前面多少比例維持不透明，之後淡出")]
+            [Range(0f, 1f)] public float fadeStart = 0.4f;
+        }
+
         public Slash[] slashes = Array.Empty<Slash>();
+        public Stamp[] stamps = Array.Empty<Stamp>();
+        public Particles[] particles = Array.Empty<Particles>();
     }
 }

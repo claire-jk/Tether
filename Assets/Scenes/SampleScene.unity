@@ -3411,6 +3411,7 @@ MonoBehaviour:
   footOffset: -0.5
   sortingOrder: 2
   flipDuration: 0
+  fxSet: {fileID: 11400000, guid: c869cd9f20ab19d8383350f60e77dd99, type: 2}
   partner: {fileID: 0}
   player: {fileID: 0}
   playerRenderer: {fileID: 0}

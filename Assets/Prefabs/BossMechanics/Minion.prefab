@@ -214,6 +214,7 @@ MonoBehaviour:
   footOffset: -0.5
   sortingOrder: 1
   flipDuration: 0.08
+  fxSet: {fileID: 11400000, guid: 338ddd6cc53839dcdea6f689067a027d, type: 2}
   minion: {fileID: 9044798567656227965}
   corpseHold: 0.3
   corpseFade: 0.5
