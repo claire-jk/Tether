@@ -655,16 +655,16 @@ namespace Tether.Boss
 
         /// <summary>
         /// 依佩妮洛普的水平距離加權隨機挑填充招，不連續出同一招。
-        /// 近：連斬、回手掏為主；中：材料採集、衝撞為主；遠：死亡之勾、衝撞為主。
+        /// 近：連斬為主；中：材料採集、衝撞為主；遠：死亡之勾、衝撞為主。
         /// </summary>
         private BossState PickFillerState()
         {
             float distance = playerTransform != null ? Mathf.Abs(playerTransform.position.x - transform.position.x) : 0f;
             BossState combo = isPhase2 ? (BossState)BloodSeekState : ButcherState;
-            BossState[] pool = { combo, BackhandState, DashAttackState, HarvestState, HarpoonPullState };
-            float[] weights = distance <= fillerNearDistance ? new[] { 5f, 3f, 1f, 1f, 0f }
-                : distance <= fillerFarDistance ? new[] { 1f, 0f, 4f, 4f, 1f }
-                : new[] { 0f, 0f, 3f, 2f, 5f };
+            BossState[] pool = { combo, DashAttackState, HarvestState, HarpoonPullState };
+            float[] weights = distance <= fillerNearDistance ? new[] { 5f, 1f, 1f, 0f }
+                : distance <= fillerFarDistance ? new[] { 1f, 4f, 4f, 1f }
+                : new[] { 0f, 3f, 2f, 5f };
 
             float total = 0f;
             for (int i = 0; i < pool.Length; i++)
@@ -684,8 +684,6 @@ namespace Tether.Boss
             }
 
             lastFillerState = picked;
-            // 單獨出回手掏時要掃向佩妮洛普那一側，否則永遠打在背後空地
-            if (picked == BackhandState) BackhandState.AimAtPlayer = true;
             Debug.Log($"<color=yellow>[Boss] 填充招：距離 {distance:F1} → {GetSkillLabel(picked)}</color>");
             return picked;
         }
@@ -781,6 +779,19 @@ namespace Tether.Boss
                 return;
             }
 
+            // 連斬／衝撞出完招時佩妮洛普在身後，直接派生回手掏
+            bool canDeriveBackhand = completedState == ButcherState || completedState == BloodSeekState || completedState == DashAttackState;
+            if (canDeriveBackhand && IsPlayerBehind() && IsAlive && !isBreakdownActive && !pendingPhaseTransition
+                && !(berserkTimeline != null && berserkTimeline.IsBerserkActive))
+            {
+                activeSequenceIndex = -1;
+                activeSequenceAttackState = BackhandState;
+                TrackSkillStart(BackhandState, GetSkillLabel(BackhandState));
+                Debug.Log("<color=yellow>[Boss] 佩妮洛普在身後，派生 Backhand</color>");
+                StateMachine.ChangeState(BackhandState);
+                return;
+            }
+
             if (completedState == BackhandState && isRunningOpeningCombo)
             {
                 openingComboCompleted = true;
@@ -801,6 +812,12 @@ namespace Tether.Boss
             }
 
             TryStartBerserkTimelineIfReady();
+        }
+
+        private bool IsPlayerBehind()
+        {
+            if (playerTransform == null) return false;
+            return (playerTransform.position.x - transform.position.x) * GetFacingSignX() < -0.25f;
         }
 
         public void ExecuteNextSequenceAttack()
