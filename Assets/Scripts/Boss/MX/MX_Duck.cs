@@ -23,7 +23,8 @@ namespace Tether.Boss
         [SerializeField] private bool useArenaWidth = true;
         [SerializeField] private float arenaWidth = 17.8f;
         [SerializeField] private float arenaCenterX = 0f;
-        [SerializeField] private float sawEdgeInset = 0f;
+        [Tooltip("雙邊圓鋸起點離場地邊緣的內縮距離；負值＝往場外移，多留反應時間")]
+        [SerializeField] private float sawEdgeInset = -1.5f;
         [SerializeField] private bool alignSideMinionsToArena = true;
         [SerializeField] private float minionEdgeInset = 0.4f;
 
@@ -42,8 +43,8 @@ namespace Tether.Boss
         [SerializeField] private Transform[] laneGroundAnchors;
         [SerializeField] private float laneExplosionWidth = 5.9f;       // 直條爆炸寬約 5.9
         [SerializeField] private float laneExplosionDamage = 30f;      // 30 傷害
-        [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 7.6：屍袋停在約 7 的高度時，圓在地面的寬度約等於原本一條直條（5.9）")]
-        [SerializeField] private float bagExplosionRadius = 7.6f;
+        [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 6.2：屍袋停在高度 7 時，圓在角色受擊框上緣（約 1.6）的寬度約 6.1，接近一條直條（5.9）")]
+        [SerializeField] private float bagExplosionRadius = 6.2f;
         private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時顯示爆炸範圍
         [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
         [SerializeField] private float highBagRestWorldY = 7.0f;
@@ -330,9 +331,15 @@ namespace Tether.Boss
                 yield return new WaitForSeconds(waitToSaw);
             }
 
-            // 9.5s：兩側下半場圓鋸朝中間掃、相撞消失
+            // 9.5s：兩側下半場圓鋸朝中間掃，交錯後繼續鋸到對面場邊
             Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動！</color>");
             SpawnLowerSaws();
+
+            // 圓鋸消失後才算結束；提早回報會讓狀態離開時把圓鋸清掉
+            while (spawnedObjects.Exists(o => o != null && o.GetComponent<OC_Saw>() != null))
+            {
+                yield return null;
+            }
 
             RecordDuckHybridResult("Completed");
             isRunning = false;
@@ -500,15 +507,6 @@ namespace Tether.Boss
             GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);
             spawnedObjects.Add(leftSaw);
             spawnedObjects.Add(rightSaw);
-
-            if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
-            {
-                leftOcSaw.SetCollideWithOtherSaw(true);
-            }
-            if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
-            {
-                rightOcSaw.SetCollideWithOtherSaw(true);
-            }
 
             if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
             {

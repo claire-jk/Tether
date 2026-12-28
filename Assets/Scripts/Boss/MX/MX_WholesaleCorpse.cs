@@ -67,11 +67,11 @@ namespace Tether.Boss
         [SerializeField] private BossController bossController;
         [SerializeField] private GameObject bagPrefab;
 
-        [Header("批發屍塊時序與傷害設定")]
-        [SerializeField] private float settlementDuration = 18.0f;       // 18 秒結算
-        [SerializeField] private float[] waveDropTimes = { 0f, 6f, 12f }; // 0 / 6 / 12 秒三波
-        [SerializeField] private int bagsPerWave = 5;                   // 每波 5 個地面屍袋
-        [SerializeField] private float damagePerRemainingBag = 10f;     // 每個剩餘屍袋 10 點全場傷害
+        [Header("批發屍塊時序設定")]
+        [SerializeField] private float settlementDuration = 18.0f;       // 18 秒結算：剩下的屍袋各自爆炸
+        [SerializeField] private float[] waveDropTimes = { 0f, 6f, 12f }; // 材料採集施放時間；屍袋只在第一次落下
+        [SerializeField] private int bagsPerWave = 5;                   // 開場落下的地面屍袋數
+        [SerializeField] private float settlementWarningSec = 0.5f;     // 結算爆炸前閃爍並顯示範圍
         [SerializeField] private float maxHarvestStepDuration = 4.0f;    // 單次採集流程安全上限
 
         [Header("地面落點與重疊引爆設定")]
@@ -79,7 +79,6 @@ namespace Tether.Boss
         [SerializeField] private float groundY = 0f;
         [SerializeField] private float waveStartX = -6f;
         [SerializeField] private float waveSpacingX = 3f;
-        [SerializeField] private float overlapDetonateRadius = 1.1f;
         [SerializeField] private float bagDropDuration = 0.6f;
 
         private readonly List<OC_Bag> trackedBags = new List<OC_Bag>();
@@ -94,8 +93,8 @@ namespace Tether.Boss
         public int TrackedBagCount => CountAliveTrackedBags();
 
         public event Action OnWholesaleStarted;
-        public event Action<int, int> OnWaveSpawned;               // (波次索引, 該波生成數量)
-        public event Action<int, float> OnWholesaleSettled;         // (剩餘屍袋數, 總全場傷害)
+        public event Action<int, int> OnWaveSpawned;               // (採集次序, 生成屍袋數量)
+        public event Action<int, float> OnWholesaleSettled;         // (剩餘屍袋數, 全場傷害；已取消全場傷害，恆為 0)
         public event Action OnWholesaleEnded;
 
         private void Awake()
@@ -106,7 +105,7 @@ namespace Tether.Boss
             }
         }
 
-        [ContextMenu("測試：啟動批發屍塊（0/6/12s 各5袋 + 採集，18s 結算）")]
+        [ContextMenu("測試：啟動批發屍塊（開場 5 袋，0/6/12s 採集，18s 剩餘屍袋爆炸）")]
         public void StartWholesaleSettlement()
         {
             StopWholesaleSettlement();
@@ -117,7 +116,7 @@ namespace Tether.Boss
             trackedBags.Clear();
 
             OnWholesaleStarted?.Invoke();
-            Debug.Log($"<color=yellow>[MX_WholesaleCorpse] 批發屍塊啟動！0 / 6 / 12 秒各落 {bagsPerWave} 個地面屍袋並同時施放材料採集，{settlementDuration:F0} 秒結算。</color>");
+            Debug.Log($"<color=yellow>[MX_WholesaleCorpse] 批發屍塊啟動！開場落 {bagsPerWave} 個地面屍袋，0 / 6 / 12 秒施放材料採集，{settlementDuration:F0} 秒剩餘屍袋爆炸。</color>");
 
             settleCoroutine = StartCoroutine(WholesaleTimelineRoutine());
         }
@@ -164,12 +163,21 @@ namespace Tether.Boss
                 ? waveDropTimes
                 : new[] { 0f, 6f, 12f };
 
+            bool settlementWarned = false;
+            int remainingBags = 0;
+
             while (elapsed < settlementDuration)
             {
                 while (nextWaveIndex < waves.Length && elapsed >= waves[nextWaveIndex])
                 {
-                    SpawnWaveBagsAndHarvest(nextWaveIndex);
+                    RunWave(nextWaveIndex);
                     nextWaveIndex++;
+                }
+
+                if (!settlementWarned && elapsed >= settlementDuration - settlementWarningSec)
+                {
+                    settlementWarned = true;
+                    remainingBags = DetonateRemainingBags();
                 }
 
                 elapsed += Time.deltaTime;
@@ -177,29 +185,14 @@ namespace Tether.Boss
                 yield return null;
             }
 
-            while (nextWaveIndex < waves.Length)
-            {
-                SpawnWaveBagsAndHarvest(nextWaveIndex);
-                nextWaveIndex++;
-            }
-
+            if (!settlementWarned) remainingBags = DetonateRemainingBags();
             remainingTime = 0f;
-            int remainingBags = CountAliveTrackedBags();
-            float totalDamage = remainingBags * damagePerRemainingBag;
 
-            Debug.Log($"<color=red>[MX_WholesaleCorpse] 18 秒結算！清單剩餘屍袋 {remainingBags} 個，造成 {totalDamage} 點全場傷害！</color>");
-
-            if (totalDamage > 0f)
+            // 屍袋都炸完才算結束；提早回報會讓狀態離開時把屍袋清掉
+            while (CountAliveTrackedBags() > 0)
             {
-                // 結算是全場傷害，爆炸閃光也蓋滿整個場地
-                foreach (OC_Bag bag in trackedBags)
-                {
-                    if (bag != null && bag.IsAlive) ExplosionRangeVisual.Burst(bag.transform.position, 10f);
-                }
-                ApplyArenaWideDamage(totalDamage);
+                yield return null;
             }
-
-            CleanupTrackedBagsAtSettlement();
 
             if (!hasLoggedSettlement)
             {
@@ -208,52 +201,66 @@ namespace Tether.Boss
                     bagId: "WholesaleBatch_18s",
                     endReason: "WholesaleSettled",
                     remainingBags: remainingBags,
-                    damageDealt: totalDamage
+                    damageDealt: 0f
                 );
                 DevToolsGMAndCsvLogger.Instance?.LogHybridMechanicResult(
                     mechanicName: "MX_WholesaleCorpse",
-                    outcome: totalDamage > 0f ? "DamageDealt" : "NoRemainingBags",
-                    value: totalDamage,
-                    detail: $"RemainingBags={remainingBags},DamagePerBag={damagePerRemainingBag:F1}"
+                    outcome: remainingBags > 0 ? "BagsExploded" : "NoRemainingBags",
+                    value: remainingBags,
+                    detail: $"RemainingBags={remainingBags}"
                 );
             }
 
             isSettling = false;
             settleCoroutine = null;
-            OnWholesaleSettled?.Invoke(remainingBags, totalDamage);
+            OnWholesaleSettled?.Invoke(remainingBags, 0f);
             OnWholesaleEnded?.Invoke();
         }
 
-        private void SpawnWaveBagsAndHarvest(int waveIndex)
+        private void RunWave(int waveIndex)
         {
-            int count = Mathf.Max(1, bagsPerWave);
-            int spawnedCount = 0;
-
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 landingPos = ResolveLandingPosition(waveIndex, i, count);
-                DetonateExistingBagsAt(landingPos, overlapDetonateRadius);
-
-                if (bagPrefab != null)
-                {
-                    GameObject bagObj = Instantiate(bagPrefab, landingPos, Quaternion.identity);
-                    OC_Bag bagComp = bagObj.GetComponent<OC_Bag>();
-                    if (bagComp == null)
-                    {
-                        bagComp = bagObj.AddComponent<OC_Bag>();
-                    }
-
-                    bagComp.SetDisableSelfFuse(true);
-                    bagComp.BeginDropSequence(landingPos, bagDropDuration, allowDamageWhileDropping: false);
-                    trackedBags.Add(bagComp);
-                    spawnedCount++;
-                }
-            }
+            // 屍袋只在第一次落下，之後的波次不重置，打掉的位置維持安全
+            int spawnedCount = waveIndex == 0 ? SpawnBags() : 0;
 
             OnWaveSpawned?.Invoke(waveIndex, spawnedCount);
-            Debug.Log($"<color=cyan>[MX_WholesaleCorpse] 第 {waveIndex + 1} 波落下 {spawnedCount} 個地面屍袋，同步施放材料採集（OC_Harvest）！</color>");
+            Debug.Log($"<color=cyan>[MX_WholesaleCorpse] 第 {waveIndex + 1} 次材料採集（OC_Harvest），本次落下 {spawnedCount} 個地面屍袋。</color>");
 
             activeHarvestCoroutines.Add(StartCoroutine(TriggerHarvestStepRoutine()));
+        }
+
+        private int SpawnBags()
+        {
+            if (bagPrefab == null) return 0;
+
+            int count = Mathf.Max(1, bagsPerWave);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 landingPos = ResolveLandingPosition(i);
+                GameObject bagObj = Instantiate(bagPrefab, landingPos, Quaternion.identity);
+                OC_Bag bagComp = bagObj.GetComponent<OC_Bag>();
+                if (bagComp == null)
+                {
+                    bagComp = bagObj.AddComponent<OC_Bag>();
+                }
+
+                bagComp.SetDisableSelfFuse(true);
+                bagComp.BeginDropSequence(landingPos, bagDropDuration, allowDamageWhileDropping: false);
+                trackedBags.Add(bagComp);
+            }
+            return count;
+        }
+
+        /// <summary>讓沒被打掉的屍袋各自爆炸（只炸屍袋本身的半徑），回傳數量。</summary>
+        private int DetonateRemainingBags()
+        {
+            PruneNullOrDeadBags();
+            int count = trackedBags.FindAll(bag => !bag.IsBroken).Count; // 正在被打爆的不算剩餘
+            foreach (OC_Bag bag in trackedBags)
+            {
+                bag.TriggerDelayedExplosion(settlementWarningSec, "WholesaleSettled");
+            }
+            Debug.Log($"<color=red>[MX_WholesaleCorpse] 結算：剩餘屍袋 {count} 個各自爆炸。</color>");
+            return count;
         }
 
         private IEnumerator TriggerHarvestStepRoutine()
@@ -264,11 +271,11 @@ namespace Tether.Boss
             yield return executor.ExecuteRoutine();
         }
 
-        private Vector3 ResolveLandingPosition(int waveIndex, int indexInWave, int totalInWave)
+        private Vector3 ResolveLandingPosition(int index)
         {
             if (waveSpawnPoints != null && waveSpawnPoints.Length > 0)
             {
-                int anchorIdx = (waveIndex * totalInWave + indexInWave) % waveSpawnPoints.Length;
+                int anchorIdx = index % waveSpawnPoints.Length;
                 Transform anchor = waveSpawnPoints[anchorIdx];
                 if (anchor != null)
                 {
@@ -276,7 +283,7 @@ namespace Tether.Boss
                 }
             }
 
-            float x = waveStartX + indexInWave * waveSpacingX;
+            float x = waveStartX + index * waveSpacingX;
             return new Vector3(x, groundY + GetBagBottomToPivot(), transform.position.z);
         }
 
@@ -288,29 +295,6 @@ namespace Tether.Boss
             if (box == null) return 0f;
             float scaleY = Mathf.Abs(bagPrefab.transform.localScale.y);
             return (box.size.y * 0.5f - box.offset.y) * scaleY;
-        }
-
-        private void DetonateExistingBagsAt(Vector3 position, float radius)
-        {
-            PruneNullOrDeadBags();
-            float r = Mathf.Max(0.1f, radius);
-
-            for (int i = trackedBags.Count - 1; i >= 0; i--)
-            {
-                OC_Bag existing = trackedBags[i];
-                if (existing == null || !existing.IsAlive)
-                {
-                    trackedBags.RemoveAt(i);
-                    continue;
-                }
-
-                float dist = Vector2.Distance(existing.transform.position, position);
-                if (dist <= r)
-                {
-                    trackedBags.RemoveAt(i);
-                    existing.Explode();
-                }
-            }
         }
 
         private void PruneNullOrDeadBags()
@@ -330,47 +314,5 @@ namespace Tether.Boss
             return trackedBags.Count;
         }
 
-        private void CleanupTrackedBagsAtSettlement()
-        {
-            for (int i = trackedBags.Count - 1; i >= 0; i--)
-            {
-                if (trackedBags[i] != null)
-                {
-                    trackedBags[i].ForceClearWithoutExplosion();
-                    Destroy(trackedBags[i].gameObject);
-                }
-            }
-            trackedBags.Clear();
-        }
-
-        private void ApplyArenaWideDamage(float damage)
-        {
-            if (damage <= 0f) return;
-
-            GameObject attacker = bossController != null ? bossController.gameObject : gameObject;
-            PlayerController[] players = UnityEngine.Object.FindObjectsByType<PlayerController>();
-            for (int i = 0; i < players.Length; i++)
-            {
-                PlayerController player = players[i];
-                if (player == null) continue;
-
-                IDamageable damageable = player.GetComponent<IDamageable>() ?? player.GetComponentInParent<IDamageable>();
-                if (damageable == null || !damageable.IsAlive) continue;
-
-                GameObject root = damageable is Component comp ? comp.gameObject : player.gameObject;
-                CombatHitInfo hitInfo = new CombatHitInfo(
-                    damage: damage,
-                    poiseDamage: 0f,
-                    hitStunDuration: 0.2f,
-                    sourceType: DamageSourceType.EnemyAttack,
-                    attacker: attacker,
-                    hitDirection: Vector2.zero,
-                    canBeParried: true,
-                    attackId: "MX_WHOLESALE_CORPSE",
-                    hitPosition: root.transform.position
-                );
-                CombatHitUtility.SendHit(root, hitInfo);
-            }
-        }
     }
 }

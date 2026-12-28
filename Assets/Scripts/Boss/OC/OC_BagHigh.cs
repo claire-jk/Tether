@@ -36,6 +36,7 @@ namespace Tether.Boss
         [Header("碰撞與視覺")]
         [SerializeField] private Collider2D blockProjectileCollider;
         [SerializeField] private SpriteRenderer bagRenderer;
+        [SerializeField] private Sprite hangChainSprite;
         [SerializeField] private GameObject warningIndicator;
         [SerializeField] private GameObject explosionVfxPrefab;
 
@@ -124,6 +125,7 @@ namespace Tether.Boss
             {
                 bagRenderer = GetComponentInChildren<SpriteRenderer>();
             }
+            BagHangChain.Attach(bagRenderer, hangChainSprite);
             if (warningIndicator != null)
             {
                 warningIndicator.SetActive(false);

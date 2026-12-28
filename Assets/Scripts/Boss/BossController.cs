@@ -35,7 +35,8 @@ namespace Tether.Boss
         MX_Duck2,
         MX_Material,
         MX_Wholesale,
-        MX_Disposal
+        MX_Disposal,
+        Filler          // 填充招：輪到時依佩妮洛普的距離隨機挑一招
     }
 
     public class BossController : MonoBehaviour, IDamageable, IBossStaggerable, IPostureProvider
@@ -102,32 +103,47 @@ namespace Tether.Boss
         private bool isRunningOpeningCombo = false;
         private bool openingComboCompleted = false;
 
-        [Header("固定招式循環設定（一階段 6 招／二階段 8 招）")]
+        [Header("招式循環設定（每個混合機制前兩個填充招）")]
         [SerializeField] private float angrySkillIntervalSec = 1.0f;
         [SerializeField] private float chaseMoveSpeed = 2.0f;
         [SerializeField]
         private List<BossSequenceSkill> phase1Sequence = new List<BossSequenceSkill>
         {
-            BossSequenceSkill.Butcher,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Overcharge,
-            BossSequenceSkill.Harvest,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Duck,
-            BossSequenceSkill.Hook,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Workshop
         };
 
         [SerializeField]
         private List<BossSequenceSkill> phase2Sequence = new List<BossSequenceSkill>
         {
-            BossSequenceSkill.BloodSeek,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Duck2,
-            BossSequenceSkill.Harvest,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Material,
-            BossSequenceSkill.BloodSeek,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Wholesale,
-            BossSequenceSkill.Hook,
+            BossSequenceSkill.Filler,
+            BossSequenceSkill.Filler,
             BossSequenceSkill.MX_Disposal
         };
+
+        [Tooltip("填充招的距離分段：此距離內算近身")]
+        [SerializeField] private float fillerNearDistance = 3f;
+        [Tooltip("填充招的距離分段：超過此距離算遠")]
+        [SerializeField] private float fillerFarDistance = 7f;
+        [Tooltip("連斬／衝撞出完招後，佩妮洛普在身後且水平距離在此以內才派生回手掏")]
+        [SerializeField] private float backhandDeriveDistance = 3f;
+        private BossState lastFillerState = null;
 
         private int currentSequenceIndex = 0;
         private int activeSequenceIndex = -1;
@@ -177,6 +193,8 @@ namespace Tether.Boss
         public BossBreakdownState BreakdownState { get; private set; }
 
         public System.Action<float, float> OnHealthChanged;
+        /// <summary>每次實際受擊的傷害量；一階段鎖血時血量不動，仍會發出。</summary>
+        public System.Action<float> OnDamageTaken;
         public System.Action<float, float> OnPoiseChanged;
         public System.Action<BossFormType, BossFormType> OnFormChanged;
         public System.Action<bool> OnPhaseChanged;
@@ -312,6 +330,8 @@ namespace Tether.Boss
             angrySkillCooldownTimer = 0f;
             waitingAngryNextSkill = false;
             isDead = false;
+            shutdownRequested = false;
+            shutdownDone = false;
             isPhase2 = false;
             pendingPhaseTransition = false;
             isTransitionInvulnerable = false;
@@ -421,9 +441,32 @@ namespace Tether.Boss
             }
         }
 
+        private bool shutdownRequested;
+        private bool shutdownDone;
+
+        /// <summary>老卡爾或玩家死亡時呼叫：終止所有招式與機制。延到這一格結束才清場，避免打斷正在造成傷害的招式。</summary>
+        public void RequestShutdown() => shutdownRequested = true;
+
+        private void LateUpdate()
+        {
+            if (!shutdownRequested || shutdownDone) return;
+            shutdownDone = true;
+
+            StateMachine.ChangeState(IdleState); // 讓目前招式走 Exit
+            int cleared = BossArenaCleanupUtility.ClearArenaHazards(this);
+            foreach (MinionController minion in FindObjectsByType<MinionController>())
+            {
+                minion.KillImmediately("BattleEnded");
+            }
+
+            Rigidbody2D rb = GetComponent<Rigidbody2D>();
+            if (rb != null) rb.linearVelocity = Vector2.zero;
+            Debug.Log($"<color=yellow>[Boss] 戰鬥結束，已終止所有機制並清除 {cleared} 個危險物件</color>");
+        }
+
         private void Update()
         {
-            if (!IsAlive) return;
+            if (!IsAlive || shutdownRequested) return;
 
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
@@ -473,7 +516,7 @@ namespace Tether.Boss
 
         private void FixedUpdate()
         {
-            if (!IsAlive) return;
+            if (!IsAlive || shutdownRequested) return;
 
             if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
             {
@@ -570,7 +613,8 @@ namespace Tether.Boss
 
             int castIndex = ((currentSequenceIndex % seq.Count) + seq.Count) % seq.Count;
             BossSequenceSkill skillToCast = seq[castIndex];
-            BossState targetState = ResolveSkillState(skillToCast);
+            bool isFiller = skillToCast == BossSequenceSkill.Filler;
+            BossState targetState = isFiller ? PickFillerState() : ResolveSkillState(skillToCast);
 
             activeSequenceIndex = castIndex;
             currentSequenceIndex = (castIndex + 1) % seq.Count;
@@ -579,7 +623,7 @@ namespace Tether.Boss
             isRunningOpeningCombo = false;
             BoltState.SetChainToBackhand(false);
             activeSequenceAttackState = targetState;
-            TrackSkillStart(targetState, skillToCast.ToString());
+            TrackSkillStart(targetState, isFiller ? GetSkillLabel(targetState) : skillToCast.ToString());
             StateMachine.ChangeState(targetState);
         }
 
@@ -627,37 +671,61 @@ namespace Tether.Boss
         private List<BossSequenceSkill> GetCurrentPhaseSequence()
         {
             List<BossSequenceSkill> seq = isPhase2 ? phase2Sequence : phase1Sequence;
-            if (seq == null || seq.Count == 0)
+            if (seq != null && seq.Count > 0) return seq;
+
+            BossSequenceSkill[] mechanics = isPhase2
+                ? new[] { BossSequenceSkill.MX_Duck2, BossSequenceSkill.MX_Material, BossSequenceSkill.MX_Wholesale, BossSequenceSkill.MX_Disposal }
+                : new[] { BossSequenceSkill.MX_Overcharge, BossSequenceSkill.MX_Duck, BossSequenceSkill.MX_Workshop };
+            var fallback = new List<BossSequenceSkill>();
+            foreach (BossSequenceSkill mechanic in mechanics)
             {
-                return isPhase2
-                    ? new List<BossSequenceSkill>
-                    {
-                        BossSequenceSkill.BloodSeek,
-                        BossSequenceSkill.MX_Duck2,
-                        BossSequenceSkill.Harvest,
-                        BossSequenceSkill.MX_Material,
-                        BossSequenceSkill.BloodSeek,
-                        BossSequenceSkill.MX_Wholesale,
-                        BossSequenceSkill.Hook,
-                        BossSequenceSkill.MX_Disposal
-                    }
-                    : new List<BossSequenceSkill>
-                    {
-                        BossSequenceSkill.Butcher,
-                        BossSequenceSkill.MX_Overcharge,
-                        BossSequenceSkill.Harvest,
-                        BossSequenceSkill.MX_Duck,
-                        BossSequenceSkill.Hook,
-                        BossSequenceSkill.MX_Workshop
-                    };
+                fallback.Add(BossSequenceSkill.Filler);
+                fallback.Add(BossSequenceSkill.Filler);
+                fallback.Add(mechanic);
             }
-            return seq;
+            return fallback;
+        }
+
+        /// <summary>
+        /// 依佩妮洛普的水平距離加權隨機挑填充招，不連續出同一招。
+        /// 近：連斬為主；中：材料採集、衝撞為主；遠：死亡之勾、衝撞為主。
+        /// </summary>
+        private BossState PickFillerState()
+        {
+            float distance = playerTransform != null ? Mathf.Abs(playerTransform.position.x - transform.position.x) : 0f;
+            BossState combo = isPhase2 ? (BossState)BloodSeekState : ButcherState;
+            BossState[] pool = { combo, DashAttackState, HarvestState, HarpoonPullState };
+            float[] weights = distance <= fillerNearDistance ? new[] { 5f, 1f, 1f, 0f }
+                : distance <= fillerFarDistance ? new[] { 1f, 4f, 4f, 1f }
+                : new[] { 0f, 3f, 2f, 5f };
+
+            float total = 0f;
+            for (int i = 0; i < pool.Length; i++)
+            {
+                if (pool[i] == lastFillerState) weights[i] = 0f;
+                total += weights[i];
+            }
+
+            float roll = UnityEngine.Random.value * total;
+            BossState picked = combo;
+            for (int i = 0; i < pool.Length; i++)
+            {
+                if (weights[i] <= 0f) continue;
+                picked = pool[i];
+                roll -= weights[i];
+                if (roll <= 0f) break;
+            }
+
+            lastFillerState = picked;
+            Debug.Log($"<color=yellow>[Boss] 填充招：距離 {distance:F1} → {GetSkillLabel(picked)}</color>");
+            return picked;
         }
 
         private BossState ResolveSkillState(BossSequenceSkill skill)
         {
             switch (skill)
             {
+                case BossSequenceSkill.Filler: return null; // 沒有固定對應的招式
                 case BossSequenceSkill.Butcher: return ButcherState;
                 case BossSequenceSkill.MX_Overcharge: return MXOverchargeState;
                 case BossSequenceSkill.Harvest: return HarvestState;
@@ -744,6 +812,19 @@ namespace Tether.Boss
                 return;
             }
 
+            // 連斬／衝撞出完招時佩妮洛普在身後近處，直接派生回手掏
+            bool canDeriveBackhand = completedState == ButcherState || completedState == BloodSeekState || completedState == DashAttackState;
+            if (canDeriveBackhand && IsPlayerBehind() && IsAlive && !isBreakdownActive && !pendingPhaseTransition
+                && !(berserkTimeline != null && berserkTimeline.IsBerserkActive))
+            {
+                activeSequenceIndex = -1;
+                activeSequenceAttackState = BackhandState;
+                TrackSkillStart(BackhandState, GetSkillLabel(BackhandState));
+                Debug.Log("<color=yellow>[Boss] 佩妮洛普在身後，派生 Backhand</color>");
+                StateMachine.ChangeState(BackhandState);
+                return;
+            }
+
             if (completedState == BackhandState && isRunningOpeningCombo)
             {
                 openingComboCompleted = true;
@@ -764,6 +845,13 @@ namespace Tether.Boss
             }
 
             TryStartBerserkTimelineIfReady();
+        }
+
+        private bool IsPlayerBehind()
+        {
+            if (playerTransform == null) return false;
+            float behind = -(playerTransform.position.x - transform.position.x) * GetFacingSignX(); // 正值表示在身後
+            return behind > 0.25f && behind <= backhandDeriveDistance;
         }
 
         public void ExecuteNextSequenceAttack()
@@ -1959,6 +2047,8 @@ namespace Tether.Boss
             hasPlayerEnteredArena = true;
             LogBossBattleStart();
 
+            OnDamageTaken?.Invoke(amount);
+
             float nextHealth = currentHealth - amount;
 
             if (!isPhase2 && nextHealth <= phase1HealthLock)
@@ -2025,6 +2115,7 @@ namespace Tether.Boss
 
             UnlockRewardsForEncounter();
             NotifyBossBattleEnded("Defeated");
+            RequestShutdown();
 
             Debug.Log($"<color=red>[Boss] 血量歸零，擊敗 {GetEffectiveBossName()}（{encounterType}）！</color>");
         }

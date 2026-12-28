@@ -12,7 +12,7 @@ namespace Tether.Core
     ///   - 敵人仍站在地上、仍被牆擋住（只忽略與角色之間的碰撞）。
     ///   - 所有招式的命中都是 Overlap 查詢（OC_Charge 的本體衝撞也是），不受影響。
     ///   - 例外：諾拉以夥伴球飛行時恢復碰撞，因為過載扣栓槍的弱點就是老卡爾本體，
-    ///     要靠夥伴球撞到本體來中斷（B1.7 MX_Overcharge）。
+    ///     要靠夥伴球撞到本體來中斷（B1.7 MX_Overcharge；該招現已改為傷害門檻）。
     /// 小怪會在戰鬥中生成，所以定期重新收集。
     /// </summary>
     public class EnemyBodyPassThrough : MonoBehaviour

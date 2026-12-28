@@ -305,6 +305,13 @@ namespace Tether.Boss
             yield return new WaitForSeconds(0.5f);
 
             cachedSwitchManager?.SetHarpoonLock(false);
+
+            // 三把圓鋸都離場後才算結束
+            while (spawnedSaws.Exists(o => o != null))
+            {
+                yield return null;
+            }
+
             isActive = false;
             routine = null;
             OnBecomeMaterialEnded?.Invoke();

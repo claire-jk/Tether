@@ -212,5 +212,6 @@ MonoBehaviour:
   beamDirection: {x: 1, y: 0}
   blockProjectileCollider: {fileID: 0}
   bagRenderer: {fileID: 1340617133342035652}
+  hangChainSprite: {fileID: 21300000, guid: 2ad33d478c8f49d684073e51ee8883b9, type: 3}
   warningIndicator: {fileID: 0}
   explosionVfxPrefab: {fileID: 0}

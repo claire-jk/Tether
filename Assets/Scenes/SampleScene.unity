@@ -1445,8 +1445,8 @@ MonoBehaviour:
   swingTriggerRange: 2
   angrySkillIntervalSec: 1
   chaseMoveSpeed: 2
-  phase1Sequence: 040000000700000006000000080000000300000009000000
-  phase2Sequence: 050000000a000000060000000b000000050000000c000000030000000d000000
+  phase1Sequence: 0e0000000e000000070000000e0000000e000000080000000e0000000e00000009000000
+  phase2Sequence: 0e0000000e0000000a0000000e0000000e0000000b0000000e0000000e0000000c0000000e0000000e0000000d000000
   healthBar: {fileID: 1075084151}
   calmDurationSec: 10
   calmPoiseRegenPerSec: 200
@@ -7716,6 +7716,8 @@ MonoBehaviour:
   slideDistance: 3.2
   normalDashSpeed: 16
   dashDuration: 0.2
+  penelopeSlideSpeed: 12
+  penelopeBackSlideSpeed: 10
   chargeDashSpeedMultiplier: 1.357
   chargeDashDuration: 0.35
   dashCooldown: 0.8
@@ -9444,12 +9446,12 @@ MonoBehaviour:
   debrisPrefab: {fileID: 6778520977657885775, guid: 6bc7e0aea48fc4f4986ff700fed74f79, type: 3}
   totalDuration: 13
   lowerSaw1Time: 0
-  upperSawTime: 1.5
+  upperSawTime: 0.9
   debris1Time: 5
   debris2Time: 7.5
   lowerSaw2Time: 11
   lowerSaw1Speed: 5
-  upperSawSpeed: 15
+  upperSawSpeed: 23
   debrisSpeed: 6
   lowerSaw2Speed: 15
   lowerSawY: 1.2
@@ -9519,13 +9521,12 @@ MonoBehaviour:
   - 6
   - 12
   bagsPerWave: 5
-  damagePerRemainingBag: 10
+  settlementWarningSec: 0.5
   maxHarvestStepDuration: 4
   waveSpawnPoints: []
   groundY: 0
   waveStartX: -6
   waveSpacingX: 3
-  overlapDetonateRadius: 1.1
   bagDropDuration: 0.6
 --- !u!114 &2049437899
 MonoBehaviour:
@@ -9547,6 +9548,7 @@ MonoBehaviour:
   arenaCenterX: 0
   edgeInset: 0
   chargeDuration: 4
+  interruptDamageThreshold: 220
   stunDuration: 3
   recoveryDuration: 1
   shockwaveDamage: 35
@@ -9584,7 +9586,7 @@ MonoBehaviour:
   useArenaWidth: 1
   arenaWidth: 17.8
   arenaCenterX: 0
-  sawEdgeInset: 0
+  sawEdgeInset: -1.5
   alignSideMinionsToArena: 1
   minionEdgeInset: 0.4
   dropDuration: 1
@@ -9599,7 +9601,7 @@ MonoBehaviour:
   laneGroundAnchors: []
   laneExplosionWidth: 5.9
   laneExplosionDamage: 30
-  bagExplosionRadius: 7.6
+  bagExplosionRadius: 6.2
   highBagRestWorldY: 7
   highBagDropStartOffset: 2.5
   sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}
@@ -9630,7 +9632,7 @@ MonoBehaviour:
   useArenaWidth: 1
   arenaWidth: 17.8
   arenaCenterX: 0
-  sawEdgeInset: 0
+  sawEdgeInset: -1.5
   alignSideMinionsToArena: 1
   minionEdgeInset: 0.4
   dropDuration: 1
@@ -9645,7 +9647,7 @@ MonoBehaviour:
   laneGroundAnchors: []
   laneExplosionWidth: 5.9
   laneExplosionDamage: 30
-  bagExplosionRadius: 7.6
+  bagExplosionRadius: 6.2
   highBagRestWorldY: 7
   highBagDropStartOffset: 2.5
   sawPrefab: {fileID: 5830498716205596410, guid: c15366a7cddbe0a42bb2337e16e624c7, type: 3}

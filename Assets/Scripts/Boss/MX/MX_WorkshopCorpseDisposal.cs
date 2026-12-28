@@ -25,14 +25,14 @@ namespace Tether.Boss
         [Header("時間軸節點（秒）")]
         [SerializeField] private float totalDuration = 13.0f;
         [SerializeField] private float lowerSaw1Time = 0.0f;
-        [SerializeField] private float upperSawTime = 1.5f;
+        [SerializeField] private float upperSawTime = 0.9f;         // 加上 0.8s 預警，慢鋸走到畫面 1/4 時快鋸啟動
         [SerializeField] private float debris1Time = 5.0f;
         [SerializeField] private float debris2Time = 7.5f;
         [SerializeField] private float lowerSaw2Time = 11.0f;
 
         [Header("移動速度與高度設定")]
         [SerializeField] private float lowerSaw1Speed = 5f;
-        [SerializeField] private float upperSawSpeed = 15f;
+        [SerializeField] private float upperSawSpeed = 23f;        // 慢鋸走到畫面 1/2 時快鋸已離場
         [SerializeField] private float debrisSpeed = 6f;
         [SerializeField] private float lowerSaw2Speed = 15f;
         [SerializeField] private float lowerSawY = 1.2f;
@@ -149,7 +149,7 @@ namespace Tether.Boss
                 if (!s1Done && elapsed >= upperSawTime)
                 {
                     s1Done = true;
-                    SpawnSawAtSide(RelativeSide.Opposite, OC_Saw.SawLaneBand.UpperLane_2_5_to_10, upperSawY, upperSawSpeed, owner, "UpperSaw_1.5s");
+                    SpawnSawAtSide(RelativeSide.Opposite, OC_Saw.SawLaneBand.UpperLane_2_5_to_10, upperSawY, upperSawSpeed, owner, "UpperSaw");
                 }
 
                 if (!d1Done && elapsed >= debris1Time)
@@ -176,6 +176,12 @@ namespace Tether.Boss
                 }
 
                 elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            // 圓鋸與刮板都離場後才算結束
+            while (spawnedObjects.Exists(o => o != null))
+            {
                 yield return null;
             }
 

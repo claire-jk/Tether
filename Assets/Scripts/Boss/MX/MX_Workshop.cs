@@ -12,6 +12,10 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
+        [SerializeField] private float hopWindupDuration = 0.6f;  // 後跳預備，與尋血相同
+        [SerializeField] private float backHopSpeed = 14f;        // 後跳速度，與尋血相同
+        private bool isHopping = false;
+
         [Header("工坊全力運轉時間軸（秒）")]
         [SerializeField] private float totalDuration = 8.0f;
         [SerializeField] private float lowerSawWarningTime = 0.0f;
@@ -72,7 +76,6 @@ namespace Tether.Boss
                 directionResolver.CaptureWarningContext();
             }
 
-            RetreatBossToFarSide();
             OnWorkshopStarted?.Invoke();
             Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉啟動！以場地遠側為基準退位與生成。</color>");
 
@@ -88,6 +91,7 @@ namespace Tether.Boss
                 workshopCoroutine = null;
             }
 
+            EndHop();
             ClearSpawnedObjects();
 
             if (!isFullPowerActive) return;
@@ -98,15 +102,55 @@ namespace Tether.Boss
             Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉已停止。</color>");
         }
 
-        private void RetreatBossToFarSide()
+        /// <summary>仿二階段尋血的後跳：蹲下預備，再背向貼地跳到遠側場邊；到位後才開始時間軸。</summary>
+        private IEnumerator BackHopToFarSideRoutine()
         {
-            if (bossTransform == null) return;
+            if (bossTransform == null) yield break;
 
             // 站在遠側牆內，而不是牆上：場地只有 17.8 寬，站到牆的 x 會一半在場外而掉下去
             float targetX = directionResolver != null
                 ? directionResolver.GetBossStandXForSide(RelativeSide.Far)
                 : Tether.Core.ArenaBounds.ClampX(ResolveFarSpawnX(), 1.2f);
-            bossTransform.position = new Vector3(targetX, bossTransform.position.y, bossTransform.position.z);
+
+            float dirX = Mathf.Sign(targetX - bossTransform.position.x);
+            isHopping = true;
+            bossController?.SetFacingLocked(true);
+            FaceBoss(-dirX);
+            CueBoss("bloodseek_windup", 0.6f / Mathf.Max(0.05f, hopWindupDuration));
+            yield return new WaitForSeconds(hopWindupDuration);
+
+            CueBoss("bloodseek_hop");
+            WaitForFixedUpdate step = new WaitForFixedUpdate();
+            while (Mathf.Abs(bossTransform.position.x - targetX) > 0.001f)
+            {
+                yield return step;
+                Vector3 pos = bossTransform.position;
+                pos.x = Mathf.MoveTowards(pos.x, targetX, backHopSpeed * Time.fixedDeltaTime);
+                bossTransform.position = pos;
+            }
+
+            EndHop();
+            CueBoss("operate");
+        }
+
+        private void EndHop()
+        {
+            if (!isHopping) return;
+            isHopping = false;
+            bossController?.SetFacingLocked(false);
+        }
+
+        private void FaceBoss(float dirX)
+        {
+            if (bossController != null && bossController.SpriteRenderer != null && Mathf.Abs(dirX) > 0.01f)
+            {
+                bossController.SpriteRenderer.flipX = dirX > 0f;
+            }
+        }
+
+        private void CueBoss(string clip, float speed = 1f)
+        {
+            if (bossController != null) bossController.StateMachine?.CurrentState?.CueFromSkill(clip, 0f, speed);
         }
 
         private float ResolveFarSpawnX()
@@ -128,6 +172,8 @@ namespace Tether.Boss
 
         private IEnumerator WorkshopTimelineRoutine()
         {
+            yield return BackHopToFarSideRoutine();
+
             float elapsed = 0f;
             float spawnX = ResolveFarSpawnX();
             Vector2 sweepDir = ResolveSweepDirectionFromX(spawnX);
@@ -206,6 +252,12 @@ namespace Tether.Boss
                 }
 
                 elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            // 圓鋸與刮板都離場後才算結束
+            while (spawnedObjects.Exists(o => o != null))
+            {
                 yield return null;
             }
 

@@ -140,7 +140,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Boss.OC_Saw
   laneBand: 0
   lowerMinY: 0
-  lowerMaxY: 3
+  lowerMaxY: 2.5
   upperMinY: 2.5
   upperMaxY: 10
   moveSpeed: 10

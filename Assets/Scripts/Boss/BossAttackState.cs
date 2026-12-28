@@ -94,7 +94,7 @@ namespace Tether.Boss
                     {
                         boss.BeginSwingMoveCooldown();
                         boss.NotifyAttackCompleted(this);
-                        if (!boss.HasPendingPhaseTransition && boss.StateMachine.CurrentState == this)
+                        if (boss.StateMachine.CurrentState == this)
                         {
                             boss.StateMachine.ChangeState(boss.IdleState);
                         }
