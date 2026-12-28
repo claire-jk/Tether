@@ -63,6 +63,14 @@ namespace Tether.Visual
         }
         protected float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
 
+        private SortingGroup sortingGroup;
+
+        /// <summary>執行中改整個角色的前後順序（例如站到欄杆後面）。</summary>
+        protected void SetSortingOrder(int order)
+        {
+            if (sortingGroup != null && sortingGroup.sortingOrder != order) sortingGroup.sortingOrder = order;
+        }
+
         protected virtual void Awake()
         {
             if (rigSet == null || rigSet.prefab == null)
@@ -121,8 +129,8 @@ namespace Tether.Visual
                 Muzzle.localPosition = rigSet.muzzleOffset;
             }
 
-            SortingGroup group = Pivot.gameObject.AddComponent<SortingGroup>();
-            group.sortingOrder = sortingOrder;
+            sortingGroup = Pivot.gameObject.AddComponent<SortingGroup>();
+            sortingGroup.sortingOrder = sortingOrder;
             parts = body.GetComponentsInChildren<SpriteRenderer>(true);
 
             // 用 forceRenderingOff 而不是 enabled：遊戲邏輯會自己開關 enabled

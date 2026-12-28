@@ -14,6 +14,8 @@ namespace Tether.Visual
         [SerializeField] private MX_Overcharge overcharge;
         [Tooltip("狂暴時間軸中，離地這麼高就算在半空")]
         [SerializeField] private float airborneHeight = 0.3f;
+        [Tooltip("站在二樓時的排序：在場地圖（-40 以下）前面、欄杆 Railing（-29）後面")]
+        [SerializeField] private int upperFloorSortingOrder = -30;
 
         // enter 動作裡腳碰到地面的時間；落地那一刻從這裡播
         private const float EnterTouchdown = 0.12f;
@@ -23,6 +25,7 @@ namespace Tether.Visual
         private Vector3 lastPosition;
         private float smoothSpeed;
         private bool wasAirborne;
+        private bool behindRailing;
         private bool wasKneeling;
 
         protected override float FacingSign => boss.GetFacingSignX();
@@ -69,6 +72,8 @@ namespace Tether.Visual
             lastPosition = transform.position;
             smoothSpeed = Mathf.Lerp(smoothSpeed, speed, 1f - Mathf.Exp(-dt * 15f));
 
+            UpdateRailingOrder();
+
             if (!boss.IsAlive)
             {
                 // 爆條跪著時被擊敗，直接從動作裡跪下之後的部分接，不要先站起來
@@ -100,6 +105,22 @@ namespace Tether.Visual
             DriveLocomotion();
         }
 
+        /// <summary>在二樓時排到欄杆後面；離場時要等升出畫面、被打下來時等離開樓板，才換回平常的順序。</summary>
+        private void UpdateRailingOrder()
+        {
+            if (berserkTimeline == null) return;
+            if (boss.IsHalfAir)
+            {
+                behindRailing = true;
+            }
+            else if (behindRailing)
+            {
+                float aboveFloor = transform.position.y - berserkTimeline.UpperFloorCenterY;
+                behindRailing = berserkTimeline.IsBerserkActive && aboveFloor > -0.1f && aboveFloor < 4f;
+            }
+            SetSortingOrder(behindRailing ? upperFloorSortingOrder : sortingOrder);
+        }
+
         private void DriveCue(BossState state)
         {
             if (state != lastState || state.CueSerial != lastSerial)
@@ -125,7 +146,9 @@ namespace Tether.Visual
         private void DriveLocomotion()
         {
             float ground = berserkTimeline != null ? berserkTimeline.BossGroundY : float.NegativeInfinity;
-            bool airborne = boss.IsHalfAir || (berserkTimeline != null && berserkTimeline.IsBerserkActive && transform.position.y > ground + airborneHeight);
+            // 降到二樓樓板後就站著，不再飄在半空
+            bool onUpperFloor = boss.IsHalfAir && berserkTimeline != null && transform.position.y <= berserkTimeline.UpperFloorCenterY + 0.02f;
+            bool airborne = !onUpperFloor && (boss.IsHalfAir || (berserkTimeline != null && berserkTimeline.IsBerserkActive && transform.position.y > ground + airborneHeight));
             if (wasAirborne && !airborne)
             {
                 PlayAction("enter", 0.6f, 1f, EnterTouchdown);

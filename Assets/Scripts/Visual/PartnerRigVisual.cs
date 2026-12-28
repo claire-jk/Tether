@@ -17,7 +17,7 @@ namespace Tether.Visual
         [Tooltip("普攻砸中的停頓秒數（只停諾拉的動作）")]
         [SerializeField] private float attackHitStop = 0.08f;
         [Tooltip("追擊砍中的停頓秒數；比普攻輕，震動由 HitFxSet 的 NORA_PURSUIT 決定")]
-        [SerializeField] private float pursuitHitStop = 0.045f;
+        [SerializeField] private float pursuitHitStop = 0.06f;
         [SerializeField] private float attackShakeIntensity = 0.1f;
         [SerializeField] private float attackShakeDuration = 0.12f;
 

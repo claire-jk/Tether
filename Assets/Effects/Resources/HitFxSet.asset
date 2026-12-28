@@ -423,10 +423,10 @@ MonoBehaviour:
     - NORA_PURSUIT
     sources: 
     minInterval: 0
-    flashStrength: 0.5
+    flashStrength: 0.6
     flashDuration: 0.1
-    hitStop: 0.045
-    shake: 0.07
+    hitStop: 0.06
+    shake: 0.11
     shakeDuration: 0.12
     stamps:
     - clip: 
@@ -483,10 +483,10 @@ MonoBehaviour:
     - NORA_SLAM
     sources: 
     minInterval: 0
-    flashStrength: 0.65
+    flashStrength: 0.7
     flashDuration: 0.13
-    hitStop: 0.07
-    shake: 0.13
+    hitStop: 0.08
+    shake: 0.14
     shakeDuration: 0.16
     stamps:
     - clip: 
