@@ -37,7 +37,9 @@ namespace Tether.Boss
             public float slashDamage = 15f;
             public float poiseDamage = 0f;
             public float hitStunDuration = 0.2f;
-            public Vector2 hitBoxSize = new Vector2(2.5f, 2.0f);
+            [Tooltip("判定框後緣離老卡爾中心的距離（身體半寬）；身體內側與背後不算命中")]
+            public float hitBoxStart = 0.5f;
+            public Vector2 hitBoxSize = new Vector2(1.875f, 2.0f);   // 最遠到 0.5 + 1.875 = 2.375
         }
 
         [Header("尋血可調參數")]
@@ -347,7 +349,7 @@ namespace Tether.Boss
 
         private void ExecuteSlashHit()
         {
-            Vector2 center = (Vector2)boss.transform.position + new Vector2(moveDirX * (settings.hitBoxSize.x * 0.45f), 0f);
+            Vector2 center = (Vector2)boss.transform.position + new Vector2(moveDirX * (settings.hitBoxStart + settings.hitBoxSize.x * 0.5f), 0f);
             Collider2D[] hits = Physics2D.OverlapBoxAll(center, settings.hitBoxSize, 0f);
 
             for (int i = 0; i < hits.Length; i++)
