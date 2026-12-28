@@ -74,26 +74,86 @@ MonoBehaviour:
     followWhileRevealing: 1
     followUntilEnd: 0
   - clip: pursuit
-    startTime: 0.07
-    endTime: 0.15
-    center: {x: 0.441, y: 1.501}
-    outerRadius: 1.9
-    innerRadius: 1.15
-    startAngle: 90.9
-    endAngle: -30.1
+    startTime: 0.06
+    endTime: 0.12
+    center: {x: 0.244, y: 1.135}
+    outerRadius: 2.32
+    innerRadius: 1.58
+    startAngle: 83.5
+    endAngle: -9.6
     progress:
     - 0
-    - 0.1139
-    - 0.2158
-    - 0.3179
-    - 0.4433
-    - 0.5736
-    - 0.6889
-    - 0.7713
-    - 0.8138
-    - 0.8585
-    - 0.9075
-    - 0.9559
+    - 0.0535
+    - 0.1093
+    - 0.1637
+    - 0.2558
+    - 0.3847
+    - 0.5212
+    - 0.6362
+    - 0.7318
+    - 0.8403
+    - 0.9339
+    - 0.9831
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 9b8a140295a36ea03d8a49c5f04be240, type: 3}
+    color: {r: 0.769, g: 0.8, b: 0.824, a: 0.9}
+    sortingOrder: 6
+    hold: 0.05
+    dissolve: 0.2
+    followWhileRevealing: 1
+    followUntilEnd: 0
+  - clip: pursuit
+    startTime: 0.16
+    endTime: 0.25
+    center: {x: 1.641, y: 6.53}
+    outerRadius: 6.43
+    innerRadius: 5.99
+    startAngle: -83.7
+    endAngle: -94.6
+    progress:
+    - 0
+    - 0.0332
+    - 0.1207
+    - 0.2441
+    - 0.3811
+    - 0.5057
+    - 0.6068
+    - 0.7142
+    - 0.8167
+    - 0.8996
+    - 0.9488
+    - 0.9756
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 9b8a140295a36ea03d8a49c5f04be240, type: 3}
+    color: {r: 0.769, g: 0.8, b: 0.824, a: 0.75}
+    sortingOrder: 6
+    hold: 0.05
+    dissolve: 0.2
+    followWhileRevealing: 1
+    followUntilEnd: 0
+  - clip: parry_counter
+    startTime: 0.16
+    endTime: 0.212
+    center: {x: 0.25, y: 1.138}
+    outerRadius: 2.32
+    innerRadius: 1.58
+    startAngle: 99.6
+    endAngle: -9.8
+    progress:
+    - 0
+    - 0.0524
+    - 0.1273
+    - 0.2143
+    - 0.3041
+    - 0.4131
+    - 0.5336
+    - 0.6466
+    - 0.7396
+    - 0.848
+    - 0.9447
+    - 0.987
     - 1
     material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
     stroke: {fileID: 2800000, guid: 9b8a140295a36ea03d8a49c5f04be240, type: 3}
@@ -104,30 +164,30 @@ MonoBehaviour:
     followWhileRevealing: 1
     followUntilEnd: 0
   - clip: parry_counter
-    startTime: 0.17
-    endTime: 0.24
-    center: {x: 0.445, y: 1.504}
-    outerRadius: 1.9
-    innerRadius: 1.15
-    startAngle: 105
-    endAngle: -30.8
+    startTime: 0.252
+    endTime: 0.34
+    center: {x: 1.641, y: 6.527}
+    outerRadius: 6.43
+    innerRadius: 5.99
+    startAngle: -83.6
+    endAngle: -94.7
     progress:
     - 0
-    - 0.1359
-    - 0.2658
-    - 0.3774
-    - 0.5137
-    - 0.6518
-    - 0.7615
-    - 0.8179
-    - 0.8527
-    - 0.8903
-    - 0.9284
-    - 0.9654
+    - 0.0347
+    - 0.1258
+    - 0.2534
+    - 0.393
+    - 0.5166
+    - 0.6203
+    - 0.7309
+    - 0.8328
+    - 0.91
+    - 0.9495
+    - 0.9762
     - 1
     material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
     stroke: {fileID: 2800000, guid: 9b8a140295a36ea03d8a49c5f04be240, type: 3}
-    color: {r: 0.769, g: 0.8, b: 0.824, a: 0.9}
+    color: {r: 0.769, g: 0.8, b: 0.824, a: 0.75}
     sortingOrder: 6
     hold: 0.05
     dissolve: 0.2
@@ -184,8 +244,8 @@ MonoBehaviour:
     life: {x: 0.25, y: 0.4}
     fadeStart: 0.25
   - clip: pursuit
-    startTime: 0.155
-    position: {x: 1.45, y: 0.05}
+    startTime: 0.175
+    position: {x: 1.9, y: 0.05}
     spread: {x: 0.2, y: 0.04}
     requireGround: 1
     material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
@@ -232,8 +292,8 @@ MonoBehaviour:
     life: {x: 0.25, y: 0.4}
     fadeStart: 0.25
   - clip: parry_counter
-    startTime: 0.25
-    position: {x: 1.45, y: 0.05}
+    startTime: 0.265
+    position: {x: 1.9, y: 0.05}
     spread: {x: 0.2, y: 0.04}
     requireGround: 1
     material: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
