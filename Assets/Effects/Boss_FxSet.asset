@@ -42,6 +42,307 @@ MonoBehaviour:
     hold: 0.03
     dissolve: 0.11
     followWhileRevealing: 1
+    followUntilEnd: 0
+  - clip: backhand
+    startTime: 0.215
+    endTime: 0.38
+    center: {x: -0.380, y: 1.908}
+    outerRadius: 2.3
+    innerRadius: 1.81
+    startAngle: -135.3
+    endAngle: 27.6
+    progress:
+    - 0
+    - 0.0471
+    - 0.1175
+    - 0.1999
+    - 0.2905
+    - 0.4068
+    - 0.5321
+    - 0.6495
+    - 0.7457
+    - 0.8192
+    - 0.8929
+    - 0.9573
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.03
+    dissolve: 0.13
+    followWhileRevealing: 1
+    followUntilEnd: 0
+  - clip: butcher
+    startTime: 0.555
+    endTime: 0.645
+    center: {x: -0.319, y: 1.760}
+    outerRadius: 2.14
+    innerRadius: 1.65
+    startAngle: 96.5
+    endAngle: -61.7
+    progress:
+    - 0
+    - 0.0407
+    - 0.1049
+    - 0.1884
+    - 0.2866
+    - 0.3943
+    - 0.5066
+    - 0.6183
+    - 0.7244
+    - 0.8203
+    - 0.9014
+    - 0.9629
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.03
+    dissolve: 0.11
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: butcher
+    startTime: 1.095
+    endTime: 1.21
+    center: {x: -0.593, y: 1.863}
+    outerRadius: 2.36
+    innerRadius: 1.87
+    startAngle: -60.3
+    endAngle: 52.4
+    progress:
+    - 0
+    - 0.0302
+    - 0.0737
+    - 0.1347
+    - 0.2193
+    - 0.3491
+    - 0.5057
+    - 0.6594
+    - 0.7844
+    - 0.86
+    - 0.9125
+    - 0.9605
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.03
+    dissolve: 0.11
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: butcher
+    startTime: 1.555
+    endTime: 1.645
+    center: {x: -0.320, y: 1.763}
+    outerRadius: 2.14
+    innerRadius: 1.65
+    startAngle: 96.8
+    endAngle: -62.6
+    progress:
+    - 0
+    - 0.0414
+    - 0.1064
+    - 0.1905
+    - 0.2891
+    - 0.397
+    - 0.5091
+    - 0.6205
+    - 0.7262
+    - 0.8217
+    - 0.9024
+    - 0.9634
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.03
+    dissolve: 0.13
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: bloodseek_slashes
+    startTime: 0.555
+    endTime: 0.645
+    center: {x: -0.323, y: 1.760}
+    outerRadius: 2.14
+    innerRadius: 1.65
+    startAngle: 95.8
+    endAngle: -61.6
+    progress:
+    - 0
+    - 0.0413
+    - 0.1061
+    - 0.1901
+    - 0.2885
+    - 0.3963
+    - 0.5085
+    - 0.6199
+    - 0.7258
+    - 0.8213
+    - 0.9021
+    - 0.9632
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.02
+    dissolve: 0.1
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: bloodseek_slashes
+    startTime: 1.03
+    endTime: 1.145
+    center: {x: -0.618, y: 1.865}
+    outerRadius: 2.38
+    innerRadius: 1.89
+    startAngle: -59.4
+    endAngle: 53.7
+    progress:
+    - 0
+    - 0.0389
+    - 0.0931
+    - 0.1654
+    - 0.2711
+    - 0.4165
+    - 0.5729
+    - 0.7127
+    - 0.8131
+    - 0.8701
+    - 0.9213
+    - 0.9659
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.02
+    dissolve: 0.1
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: bloodseek_slashes
+    startTime: 1.412
+    endTime: 1.505
+    center: {x: -0.328, y: 1.762}
+    outerRadius: 2.15
+    innerRadius: 1.66
+    startAngle: 97.9
+    endAngle: -61.9
+    progress:
+    - 0
+    - 0.0271
+    - 0.0819
+    - 0.1598
+    - 0.2558
+    - 0.3644
+    - 0.4799
+    - 0.5963
+    - 0.708
+    - 0.8095
+    - 0.8955
+    - 0.9608
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.02
+    dissolve: 0.1
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: bloodseek_slashes
+    startTime: 1.888
+    endTime: 2.003
+    center: {x: -0.608, y: 1.864}
+    outerRadius: 2.38
+    innerRadius: 1.89
+    startAngle: -60.1
+    endAngle: 53.2
+    progress:
+    - 0
+    - 0.0365
+    - 0.0875
+    - 0.1558
+    - 0.2516
+    - 0.3903
+    - 0.5463
+    - 0.6915
+    - 0.8022
+    - 0.8653
+    - 0.9171
+    - 0.9634
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.02
+    dissolve: 0.1
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: bloodseek_slashes
+    startTime: 2.27
+    endTime: 2.363
+    center: {x: -0.330, y: 1.761}
+    outerRadius: 2.15
+    innerRadius: 1.66
+    startAngle: 98.0
+    endAngle: -60.4
+    progress:
+    - 0
+    - 0.0207
+    - 0.0702
+    - 0.1438
+    - 0.2364
+    - 0.3427
+    - 0.4571
+    - 0.5737
+    - 0.687
+    - 0.7916
+    - 0.8822
+    - 0.9535
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.02
+    dissolve: 0.1
+    followWhileRevealing: 1
+    followUntilEnd: 1
+  - clip: hook_slash
+    startTime: 0.028
+    endTime: 0.07
+    center: {x: -0.353, y: 1.741}
+    outerRadius: 2.14
+    innerRadius: 1.65
+    startAngle: 103.2
+    endAngle: -61.6
+    progress:
+    - 0
+    - 0.0087
+    - 0.0508
+    - 0.1255
+    - 0.2259
+    - 0.3442
+    - 0.472
+    - 0.601
+    - 0.7233
+    - 0.8314
+    - 0.9184
+    - 0.977
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.05
+    dissolve: 0.15
+    followWhileRevealing: 1
+    followUntilEnd: 0
   stamps:
   - clip: bolt
     startTime: 0.3

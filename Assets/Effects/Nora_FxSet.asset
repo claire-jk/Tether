@@ -42,6 +42,7 @@ MonoBehaviour:
     hold: 0.05
     dissolve: 0.2
     followWhileRevealing: 1
+    followUntilEnd: 0
   stamps:
   - clip: attack
     startTime: 0.39

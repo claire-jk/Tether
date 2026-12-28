@@ -81,7 +81,7 @@ namespace Tether.Visual
                 Rent(particlePool).Begin(def, foot, scale);
             }
 
-            foreach (SlashFx fx in slashPool) fx.Tick(dt);
+            foreach (SlashFx fx in slashPool) fx.Tick(dt, foot);
             foreach (StampFx fx in stampPool) fx.Tick(dt, foot, scale, muzzle);
             foreach (ParticleFx fx in particlePool) fx.Tick(dt);
         }

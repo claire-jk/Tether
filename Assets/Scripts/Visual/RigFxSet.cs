@@ -44,8 +44,10 @@ namespace Tether.Visual
             public float hold = 0.03f;
             [Tooltip("從尾端開始破碎到消失的時間")]
             public float dissolve = 0.11f;
-            [Tooltip("展開時跟著角色移動；展開完一律留在原地")]
+            [Tooltip("展開時跟著角色移動")]
             public bool followWhileRevealing = true;
+            [Tooltip("展開後也繼續跟著，直到消失。邊衝邊砍的招式要勾，否則斬痕會被甩在身後")]
+            public bool followUntilEnd;
 
             /// <summary>某個動作時間的展開進度（0–1）。</summary>
             public float ProgressAt(float time)

@@ -69,9 +69,10 @@ namespace Tether.Visual
             else elapsed = def.hold;
         }
 
-        public void Tick(float dt)
+        public void Tick(float dt, Vector3 foot)
         {
             if (!Active || !released || !view.Alive) return;
+            if (def.followUntilEnd) view.Place(foot, scale, 0f);
             elapsed += dt;
             float t = (elapsed - def.hold) / Mathf.Max(0.01f, def.dissolve);
             if (t >= 1f)
