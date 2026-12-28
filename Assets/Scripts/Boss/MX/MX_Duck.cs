@@ -23,7 +23,8 @@ namespace Tether.Boss
         [SerializeField] private bool useArenaWidth = true;
         [SerializeField] private float arenaWidth = 17.8f;
         [SerializeField] private float arenaCenterX = 0f;
-        [SerializeField] private float sawEdgeInset = 0f;
+        [Tooltip("雙邊圓鋸起點離場地邊緣的內縮距離；負值＝往場外移，多留反應時間")]
+        [SerializeField] private float sawEdgeInset = -1.5f;
         [SerializeField] private bool alignSideMinionsToArena = true;
         [SerializeField] private float minionEdgeInset = 0.4f;
 

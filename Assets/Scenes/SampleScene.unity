@@ -9584,7 +9584,7 @@ MonoBehaviour:
   useArenaWidth: 1
   arenaWidth: 17.8
   arenaCenterX: 0
-  sawEdgeInset: 0
+  sawEdgeInset: -1.5
   alignSideMinionsToArena: 1
   minionEdgeInset: 0.4
   dropDuration: 1
@@ -9630,7 +9630,7 @@ MonoBehaviour:
   useArenaWidth: 1
   arenaWidth: 17.8
   arenaCenterX: 0
-  sawEdgeInset: 0
+  sawEdgeInset: -1.5
   alignSideMinionsToArena: 1
   minionEdgeInset: 0.4
   dropDuration: 1
