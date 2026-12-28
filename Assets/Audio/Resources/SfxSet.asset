@@ -23,413 +23,413 @@ MonoBehaviour:
   stereoWidth: 0.35
   entries:
   - name: Bag_Alert
-    clip: {fileID: 8300000, guid: 6e61936c80d3ecac2658e7d76f38f84d, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.3
     maxVoices: 1
     group: 6
   - name: Bag_Burst
-    clip: {fileID: 8300000, guid: bde2e183272c18b6dc9be11e851f64d7, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.25
     maxVoices: 1
     group: 5
   - name: Bag_Drop
-    clip: {fileID: 8300000, guid: 9b4668450bab2fd4732cb85fcf08393c, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.04
     minInterval: 0.4
     maxVoices: 1
     group: 5
   - name: Bag_Wet
-    clip: {fileID: 8300000, guid: 79b7ddd442d16dbc238b1ed27077e157, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.08
     maxVoices: 2
     group: 5
   - name: Carl_Back
-    clip: {fileID: 8300000, guid: b7cdc501bbddf6eab14b9360e7c76b8b, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Carl_Blast
-    clip: {fileID: 8300000, guid: 4f2de51d5a4487f47f0a199bb9b59072, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.5
     maxVoices: 1
     group: 4
   - name: Carl_Bolt
-    clip: {fileID: 8300000, guid: 30f07bd78f913c20ea573ffc4a15555d, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Carl_Break
-    clip: {fileID: 8300000, guid: e69b1810838d4b69a0cb961d4f1de710, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.5
     maxVoices: 1
     group: 7
   - name: Carl_Dash
-    clip: {fileID: 8300000, guid: ec4619680d29bd666c4dd706b92fd147, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.3
     maxVoices: 1
     group: 4
   - name: Carl_Load
-    clip: {fileID: 8300000, guid: 36013ea7462a218ca0490d2cf6ede535, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Carl_Swing
-    clip: {fileID: 8300000, guid: c0e1a608f4858faf586d67de401f00be, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Carl_Wake
-    clip: {fileID: 8300000, guid: 74ffeec959a57d3abc43dc77a80c4051, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 1
     maxVoices: 1
     group: 4
   - name: Case24
-    clip: {fileID: 8300000, guid: c72182e64c1202022a78bf2d9c2c1e56, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.1
     maxVoices: 2
     group: 1
   - name: Case26
-    clip: {fileID: 8300000, guid: cca843de49f2add979d2882024812030, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.1
     maxVoices: 2
     group: 1
   - name: Case30
-    clip: {fileID: 8300000, guid: 68f208f4bad4a39f35bd7a63db60e5b0, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.1
     maxVoices: 2
     group: 1
   - name: Charge
-    clip: {fileID: 8300000, guid: 60e06211d18de4ee6ec680db2822b994, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.1
     maxVoices: 1
     group: 5
   - name: Crash
-    clip: {fileID: 8300000, guid: 132f834bb12f59eb55f8c8e8e40db764, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.3
     maxVoices: 1
     group: 5
   - name: Explosion
-    clip: {fileID: 8300000, guid: b3795f4d2b29774ef8c17c319bc58a71, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.1
     maxVoices: 2
     group: 5
   - name: Heal
-    clip: {fileID: 8300000, guid: 42420aa311dd76f24fc5a094cc15c509, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: Hit12
-    clip: {fileID: 8300000, guid: ee52742591282470696c23b94bb863b9, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.03
     maxVoices: 3
     group: 3
   - name: Hit13
-    clip: {fileID: 8300000, guid: 555b1d310d0d72abbbf9a0e7acd26ca7, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.03
     maxVoices: 3
     group: 3
   - name: Hit14
-    clip: {fileID: 8300000, guid: 6b5dcb07f42aabb5c70e9afe4ffbcba7, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.03
     maxVoices: 3
     group: 3
   - name: Hit15
-    clip: {fileID: 8300000, guid: 12a44c6069ddec44dc76f624096154bb, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.03
     maxVoices: 3
     group: 3
   - name: Hook_Fire
-    clip: {fileID: 8300000, guid: 7d751eca852d393d9b85775808a75d12, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Hook_Miss
-    clip: {fileID: 8300000, guid: cf9dc794d1a527225e430a8e6ae41123, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Hook_Pull
-    clip: {fileID: 8300000, guid: 8200215eb549a1fb89fc0783c33a2d50, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.02
     minInterval: 0.05
     maxVoices: 2
     group: 4
   - name: Lift
-    clip: {fileID: 8300000, guid: 4be9d7a7869f6dc49333ebb7829d853a, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.5
     maxVoices: 1
     group: 5
   - name: Mark
-    clip: {fileID: 8300000, guid: aa07ad149e5c3e055fa76d7efebcb685, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: Minion_Die
-    clip: {fileID: 8300000, guid: aae080d117839f3678b4c0c4b42ebf83, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.08
     maxVoices: 2
     group: 4
   - name: Minion_Drop
-    clip: {fileID: 8300000, guid: a068979700e018e69bb66a8326266940, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.4
     maxVoices: 1
     group: 4
   - name: Minion_Swing
-    clip: {fileID: 8300000, guid: 35dd0891b595eee26729a06d6e1e9f2a, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.05
     minInterval: 0.08
     maxVoices: 2
     group: 4
   - name: N_Deploy
-    clip: {fileID: 8300000, guid: 4aae7b6e7dd8c0edfdf645c1e8486e3c, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: N_Pursuit
-    clip: {fileID: 8300000, guid: e7c618a999f6ba4e6e875c89442b816e, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.1
     maxVoices: 2
     group: 2
   - name: N_Recall
-    clip: {fileID: 8300000, guid: 4cb895e2cab1cd1270e19b5d6380cac6, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: N_Slam
-    clip: {fileID: 8300000, guid: be2f9ab6a05b7e43daeb86110aa164d3, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.04
     minInterval: 0.15
     maxVoices: 2
     group: 2
   - name: N_Slash
-    clip: {fileID: 8300000, guid: 2bda30dc45afb28fb92afd44fc26e9e9, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.04
     minInterval: 0.1
     maxVoices: 2
     group: 2
   - name: P_Dash
-    clip: {fileID: 8300000, guid: 711c0c686e5525c23a8e0586770ed122, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: P_Down
-    clip: {fileID: 8300000, guid: ac6c26cb3fed2235521b9066ee20d431, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 2
     maxVoices: 1
     group: 7
   - name: P_Field
-    clip: {fileID: 8300000, guid: 21843ecba35da2171f871c4ab5939e44, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: P_Function
-    clip: {fileID: 8300000, guid: 6894e87cc2318f6e47c6c3f71ef2447b, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: P_Heavy
-    clip: {fileID: 8300000, guid: 6e686538e45ddf305dc654967a0cd224, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 1
   - name: P_Hurt
-    clip: {fileID: 8300000, guid: 6e95ea8c54f40177ab7572cdfc6779dc, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.1
     maxVoices: 1
     group: 7
   - name: P_Jump
-    clip: {fileID: 8300000, guid: 9347f762a47ca9e4647be56c92b6dbf3, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: P_Land
-    clip: {fileID: 8300000, guid: 9eb197c57a4eadeeb634b1af41daa04d, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: P_Light
-    clip: {fileID: 8300000, guid: e8d161e46ad26e113ca7c3409dcf435d, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.03
     maxVoices: 2
     group: 1
   - name: P_Normal
-    clip: {fileID: 8300000, guid: e349942100c68d269de7d5ce9646359e, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.04
     maxVoices: 3
     group: 1
   - name: P_Step
-    clip: {fileID: 8300000, guid: 7a7a2759fe440f16dcae3b8501c7a5b9, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.06
     minInterval: 0.12
     maxVoices: 2
     group: 0
   - name: P_Super
-    clip: {fileID: 8300000, guid: 4ebbf4fb5ca87b624c8b9981c5e11354, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0.03
     minInterval: 0.05
     maxVoices: 2
     group: 0
   - name: Parry
-    clip: {fileID: 8300000, guid: 89b461bf098dc4f2616e428d1360fd30, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.1
     maxVoices: 1
     group: 7
   - name: Room_Loop
-    clip: {fileID: 8300000, guid: ae87fb04db614355d98459edea705b0b, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0
     maxVoices: 1
     group: 5
   - name: Saw_Loop
-    clip: {fileID: 8300000, guid: 8847e147b71d0e1dd5db89f3fc762b25, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0
     maxVoices: 1
     group: 5
   - name: Saw_Start
-    clip: {fileID: 8300000, guid: 2eed92eca2bc1bb4e9a4c4bd1b065ae3, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.5
     maxVoices: 1
     group: 5
   - name: Scrape_Loop
-    clip: {fileID: 8300000, guid: 04e50f795c19a03127ab44d4f011d831, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0
     maxVoices: 1
     group: 5
   - name: Tell_Fast
-    clip: {fileID: 8300000, guid: 737fb5373afc43fe0f017c5c0eb17490, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.05
     maxVoices: 2
     group: 6
   - name: Tell_Slow
-    clip: {fileID: 8300000, guid: 5e1fe8238dcdc16f3f5f4ecb8e1c09d6, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.05
     maxVoices: 1
     group: 6
   - name: UI_Back
-    clip: {fileID: 8300000, guid: 1a101bad2387b452fee4ec2f9ac45969, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.05
     maxVoices: 1
     group: 8
   - name: UI_Deny
-    clip: {fileID: 8300000, guid: e13fe7d9eefe544855dafe0701aaf713, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.3
     maxVoices: 1
     group: 8
   - name: UI_Move
-    clip: {fileID: 8300000, guid: 764c569e7914d09d1590e88fb0fea375, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.03
     maxVoices: 1
     group: 8
   - name: UI_OK
-    clip: {fileID: 8300000, guid: 4cc57e7e6e9f4a9ce6587eda45c04116, type: 3}
+    clip: {fileID: 0}
     volumeDb: 0
     pitchJitter: 0
     minInterval: 0.05

@@ -17,7 +17,7 @@ namespace Tether.Audio
         UI          // 不受暫停影響
     }
 
-    /// <summary>所有音效與配樂的設定。檔案峰值已經調好，音量 0 dB 就是原始設計。</summary>
+    /// <summary>所有音效與配樂的設定。Clip 留空的項目不會出聲。</summary>
     [CreateAssetMenu(menuName = "Tether/音效表", fileName = "SfxSet")]
     public class SfxSet : ScriptableObject
     {
