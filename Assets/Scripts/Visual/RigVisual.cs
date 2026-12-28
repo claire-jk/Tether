@@ -36,6 +36,7 @@ namespace Tether.Visual
         private string actionClip;
         private float actionCommit;
         private RigFxPlayer fx;
+        private RigFlash flash;
 
         protected Transform Pivot { get; private set; }
         protected RigAnimator Rig { get; private set; }
@@ -67,6 +68,7 @@ namespace Tether.Visual
         {
             Rig?.Destroy();
             fx?.Destroy();
+            flash?.Destroy();
         }
 
         private void Spawn()
@@ -179,7 +181,18 @@ namespace Tether.Visual
             if (!Ready) return;
             ApplyFacing(Time.deltaTime);
             SyncAppearance();
+            flash?.Tick(Time.deltaTime, lastColor);
             TickFx();
+        }
+
+        /// <summary>被打中時是否閃白；只有敵人會。</summary>
+        protected virtual bool FlashesWhenHit => false;
+
+        public void Flash(Material flashMaterial, Color color, float strength, float seconds)
+        {
+            if (!Ready || !FlashesWhenHit) return;
+            if (flash == null) flash = new RigFlash(parts);
+            flash.Begin(flashMaterial, color, strength, seconds, lastColor);
         }
 
         /// <summary>這個位置底下有沒有地面；決定要不要出現砸地特效。</summary>
@@ -220,6 +233,7 @@ namespace Tether.Visual
         protected void LeaveCorpse(string clip, float hold, float fade)
         {
             if (!Ready || !Rig.Has(clip)) return;
+            flash?.Restore();
             Vector3 position = Pivot.position;
             float facing = FacingSign >= 0f ? 1f : -1f;
             Pivot.SetParent(null, true);

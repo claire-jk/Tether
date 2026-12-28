@@ -12,6 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac5949aaff20a4c73feade663d3c831b, type: 3}
   m_Name: HitFxSet
   m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.HitFxSet
+  flashMaterial: {fileID: 2100000, guid: f3ab4746fd39eb2a39aa967c96f03f0d, type: 2}
+  flashColor: {r: 0.941, g: 0.929, b: 0.902, a: 1}
   rules:
   - name: "\u8001\u5361\u723e\u92f8\u5b50\u780d\u4e2d"
     attackIds:
@@ -23,6 +25,8 @@ MonoBehaviour:
     - OC_SAW
     sources: 
     minInterval: 0
+    flashStrength: 0
+    flashDuration: 0.1
     stamps:
     - clip: 
       startTime: 0
@@ -117,6 +121,8 @@ MonoBehaviour:
     - BOSS_HARVEST_BOLT
     sources: 
     minInterval: 0
+    flashStrength: 0
+    flashDuration: 0.1
     stamps:
     - clip: 
       startTime: 0
@@ -191,6 +197,8 @@ MonoBehaviour:
     - MINION_
     sources: 
     minInterval: 0
+    flashStrength: 0
+    flashDuration: 0.1
     stamps:
     - clip: 
       startTime: 0
@@ -216,6 +224,8 @@ MonoBehaviour:
     attackIds: []
     sources: 02000000
     minInterval: 0
+    flashStrength: 0.7
+    flashDuration: 0.14
     stamps:
     - clip: 
       startTime: 0
@@ -308,6 +318,8 @@ MonoBehaviour:
     attackIds: []
     sources: 0000000001000000
     minInterval: 0.05
+    flashStrength: 0.4
+    flashDuration: 0.08
     stamps:
     - clip: 
       startTime: 0
@@ -333,6 +345,8 @@ MonoBehaviour:
     attackIds: []
     sources: 0400000005000000
     minInterval: 0
+    flashStrength: 0.55
+    flashDuration: 0.12
     stamps:
     - clip: 
       startTime: 0

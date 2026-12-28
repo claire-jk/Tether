@@ -18,16 +18,17 @@ namespace Tether.Visual
 
         /// <param name="point">命中位置</param>
         /// <param name="groundY">目標腳下的高度；碎屑落到這裡消失</param>
-        public void Emit(string attackId, DamageSourceType source, int targetId, Vector3 point, float groundY, Vector2 direction, float time)
+        /// <returns>套用的規則；沒有符合或間隔太短時為 null</returns>
+        public HitFxSet.Rule Emit(string attackId, DamageSourceType source, int targetId, Vector3 point, float groundY, Vector2 direction, float time)
         {
             int index = System.Array.FindIndex(set.rules, r => r.Matches(attackId, source));
-            if (index < 0) return;
+            if (index < 0) return null;
             HitFxSet.Rule rule = set.rules[index];
 
             if (rule.minInterval > 0f)
             {
                 long key = ((long)targetId << 8) | (uint)(index & 0xff);
-                if (lastTimes.TryGetValue(key, out float last) && time - last < rule.minInterval) return;
+                if (lastTimes.TryGetValue(key, out float last) && time - last < rule.minInterval) return null;
                 if (lastTimes.Count > 64) lastTimes.Clear();
                 lastTimes[key] = time;
             }
@@ -46,6 +47,7 @@ namespace Tether.Visual
                 var foot = new Vector3(point.x, groundY, point.z);
                 RigFxPlayer.Rent(particles).Begin(def, foot, new Vector2(side, 1f), new Vector2(0f, point.y - groundY));
             }
+            return rule;
         }
 
         public void Tick(float dt)

@@ -61,7 +61,10 @@ namespace Tether.Visual
             bool exactPoint = hit.SourceType == DamageSourceType.PlayerBullet;
             Vector3 point = exactPoint ? (Vector3)hit.HitPosition : body.center;
             point.z = target.transform.position.z;
-            emitter.Emit(hit.AttackId, hit.SourceType, target.GetHashCode(), point, body.min.y, hit.HitDirection, Time.time);
+            HitFxSet.Rule rule = emitter.Emit(hit.AttackId, hit.SourceType, target.GetHashCode(), point, body.min.y, hit.HitDirection, Time.time);
+            if (rule == null || rule.flashStrength <= 0f) return;
+            RigVisual visual = target.GetComponentInParent<RigVisual>();
+            if (visual != null) visual.Flash(set.flashMaterial, set.flashColor, rule.flashStrength, rule.flashDuration);
         }
 
         /// <summary>受擊框的範圍；沒有的話用物件位置估計。</summary>

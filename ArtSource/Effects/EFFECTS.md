@@ -42,6 +42,8 @@
 - 參數在 `Assets/Effects/Resources/HitFxSet.asset`，由上往下找第一個符合「攻擊編號開頭／傷害來源」的規則；角度以受力方向為 0 度。
 - 聽 `CombatHitUtility.DamageLanded`，只有血量真的減少才播放：被格擋、無敵、打在屍袋上都不會出現。持續傷害（狀態效果）不播。
 - 玩家受擊用偏灰的磚紅色，因為米白和佩妮洛普的髮色幾乎一樣；打中敵人用灰白與冷灰。
+- 敵人受擊閃白：每種規則的 `Flash Strength`／`Flash Duration`，0 代表不閃；只有老卡爾與小怪會閃（`FlashesWhenHit`）。兩次閃白至少隔 0.12 秒，除非新的一下更強。
+- 閃白是短暫換成 `FxFlash` 材質；Player 設定的 Mesh Deformation 要維持 CPU，改成 GPU 的話這個 Shader 要補蒙皮。
 - `HitFxPlayer` 在場景載入後自動建立，場景不用接。
 
 ## 已決定

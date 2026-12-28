@@ -18,6 +18,10 @@ namespace Tether.Visual
             public DamageSourceType[] sources = Array.Empty<DamageSourceType>();
             [Tooltip("同一個目標至少隔幾秒才再出現一次（連射、多顆彈丸用）")]
             public float minInterval;
+            [Tooltip("敵人閃白的強度；0 代表不閃")]
+            [Range(0f, 1f)] public float flashStrength;
+            [Tooltip("敵人閃白淡掉的秒數")]
+            public float flashDuration = 0.1f;
             public RigFxSet.Stamp[] stamps = Array.Empty<RigFxSet.Stamp>();
             public RigFxSet.Particles[] particles = Array.Empty<RigFxSet.Particles>();
 
@@ -32,6 +36,10 @@ namespace Tether.Visual
                 return false;
             }
         }
+
+        [Header("敵人受擊閃白")]
+        public Material flashMaterial;
+        public Color flashColor = Color.white;
 
         public Rule[] rules = Array.Empty<Rule>();
     }
