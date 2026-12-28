@@ -88,8 +88,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField] private float dashDuration = 0.2f;        // 普通衝刺時長 0.2s
     [Tooltip("佩妮洛普朝面向方向滑步的速度（距離＝速度 × dashDuration，12 × 0.2 = 2.4）")]
     [SerializeField] private float penelopeSlideSpeed = 12f;
-    [Tooltip("佩妮洛普背向滑步（和滑鼠面向相反）的速度（8 × 0.2 = 1.6）")]
-    [SerializeField] private float penelopeBackSlideSpeed = 8f;
+    [Tooltip("佩妮洛普背向滑步（和滑鼠面向相反）的速度（10 × 0.2 = 2.0）")]
+    [SerializeField] private float penelopeBackSlideSpeed = 10f;
     [Tooltip("超級衝（蓄力衝刺）的速度＝防禦模式地面移動速度 × 此倍率（7 × 1.357 ≈ 9.5）")]
     [SerializeField] private float chargeDashSpeedMultiplier = 1.357f;
     [Tooltip("超級衝的最短時間；之後按住 Shift 就一直持續，放開才停")]

@@ -7717,7 +7717,7 @@ MonoBehaviour:
   normalDashSpeed: 16
   dashDuration: 0.2
   penelopeSlideSpeed: 12
-  penelopeBackSlideSpeed: 8
+  penelopeBackSlideSpeed: 10
   chargeDashSpeedMultiplier: 1.357
   chargeDashDuration: 0.35
   dashCooldown: 0.8

@@ -74,14 +74,6 @@ namespace Tether.Visual
             if (wasKneeling && !kneeling) PlayAction("kneel_rise", 0.5f);
             wasKneeling = kneeling;
 
-            // 跳躍中一律播滯空（招式本身的動作落地後再接）
-            if (boss.IsLeaping)
-            {
-                wasAirborne = true;
-                Rig.Play("midair_idle", 1f, 0.1f);
-                return;
-            }
-
             if (state != null && state.CueClip != null)
             {
                 wasAirborne = false;

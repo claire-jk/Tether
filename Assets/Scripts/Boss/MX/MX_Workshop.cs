@@ -12,11 +12,9 @@ namespace Tether.Boss
         [SerializeField] private BossDirectionResolver directionResolver;
         [SerializeField] private Transform bossTransform;
 
-        [SerializeField] private float leapDuration = 0.7f;    // 退到場邊的跳躍時間
-        [SerializeField] private float leapHeight = 3.0f;
-        private bool isLeaping = false;
-        private Vector3 leapStartPos;
-        private float leapGravityScale = 1f;
+        [SerializeField] private float hopWindupDuration = 0.6f;  // 後跳預備，與尋血相同
+        [SerializeField] private float backHopSpeed = 14f;        // 後跳速度，與尋血相同
+        private bool isHopping = false;
 
         [Header("工坊全力運轉時間軸（秒）")]
         [SerializeField] private float totalDuration = 8.0f;
@@ -93,7 +91,7 @@ namespace Tether.Boss
                 workshopCoroutine = null;
             }
 
-            EndLeap();
+            EndHop();
             ClearSpawnedObjects();
 
             if (!isFullPowerActive) return;
@@ -104,8 +102,8 @@ namespace Tether.Boss
             Debug.Log("<color=magenta>[MX_Workshop] 工坊全力運轉已停止。</color>");
         }
 
-        /// <summary>跳到遠側場邊；落地後才開始時間軸。</summary>
-        private IEnumerator LeapToFarSideRoutine()
+        /// <summary>仿二階段尋血的後跳：蹲下預備，再背向貼地跳到遠側場邊；到位後才開始時間軸。</summary>
+        private IEnumerator BackHopToFarSideRoutine()
         {
             if (bossTransform == null) yield break;
 
@@ -114,51 +112,45 @@ namespace Tether.Boss
                 ? directionResolver.GetBossStandXForSide(RelativeSide.Far)
                 : Tether.Core.ArenaBounds.ClampX(ResolveFarSpawnX(), 1.2f);
 
-            BeginLeap();
-            Vector3 start = leapStartPos;
-            float duration = Mathf.Max(0.05f, leapDuration);
-            for (float time = 0f; time < duration; time += Time.deltaTime)
+            float dirX = Mathf.Sign(targetX - bossTransform.position.x);
+            isHopping = true;
+            bossController?.SetFacingLocked(true);
+            FaceBoss(-dirX);
+            CueBoss("bloodseek_windup", 0.6f / Mathf.Max(0.05f, hopWindupDuration));
+            yield return new WaitForSeconds(hopWindupDuration);
+
+            CueBoss("bloodseek_hop");
+            WaitForFixedUpdate step = new WaitForFixedUpdate();
+            while (Mathf.Abs(bossTransform.position.x - targetX) > 0.001f)
             {
-                float t = time / duration;
-                float height = 4f * leapHeight * t * (1f - t); // 拋物線
-                bossTransform.position = new Vector3(Mathf.Lerp(start.x, targetX, t), start.y + height, start.z);
-                yield return null;
+                yield return step;
+                Vector3 pos = bossTransform.position;
+                pos.x = Mathf.MoveTowards(pos.x, targetX, backHopSpeed * Time.fixedDeltaTime);
+                bossTransform.position = pos;
             }
 
-            bossTransform.position = new Vector3(targetX, start.y, start.z);
-            EndLeap();
+            EndHop();
+            CueBoss("operate");
         }
 
-        private void BeginLeap()
+        private void EndHop()
         {
-            leapStartPos = bossTransform.position;
-            isLeaping = true;
-            bossController?.SetLeaping(true);
-            Rigidbody2D rb = bossTransform.GetComponent<Rigidbody2D>();
-            if (rb != null)
+            if (!isHopping) return;
+            isHopping = false;
+            bossController?.SetFacingLocked(false);
+        }
+
+        private void FaceBoss(float dirX)
+        {
+            if (bossController != null && bossController.SpriteRenderer != null && Mathf.Abs(dirX) > 0.01f)
             {
-                leapGravityScale = rb.gravityScale;
-                rb.gravityScale = 0f;
-                rb.linearVelocity = Vector2.zero;
+                bossController.SpriteRenderer.flipX = dirX > 0f;
             }
         }
 
-        private void EndLeap()
+        private void CueBoss(string clip, float speed = 1f)
         {
-            if (!isLeaping) return;
-            isLeaping = false;
-            bossController?.SetLeaping(false);
-            if (bossTransform == null) return;
-
-            // 中途被打斷也要回到地面
-            Vector3 pos = bossTransform.position;
-            bossTransform.position = new Vector3(pos.x, leapStartPos.y, pos.z);
-            Rigidbody2D rb = bossTransform.GetComponent<Rigidbody2D>();
-            if (rb != null)
-            {
-                rb.gravityScale = leapGravityScale;
-                rb.linearVelocity = Vector2.zero;
-            }
+            if (bossController != null) bossController.StateMachine?.CurrentState?.CueFromSkill(clip, 0f, speed);
         }
 
         private float ResolveFarSpawnX()
@@ -180,7 +172,7 @@ namespace Tether.Boss
 
         private IEnumerator WorkshopTimelineRoutine()
         {
-            yield return LeapToFarSideRoutine();
+            yield return BackHopToFarSideRoutine();
 
             float elapsed = 0f;
             float spawnX = ResolveFarSpawnX();
