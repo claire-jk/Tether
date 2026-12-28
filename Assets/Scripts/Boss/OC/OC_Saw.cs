@@ -62,6 +62,12 @@ namespace Tether.Boss
             collideWithOtherSaw = enabled;
         }
 
+        /// <summary>提早現身用：延長預警（期間不移動、不造成傷害）。需在 Start 前呼叫。</summary>
+        public void ExtendWarning(float extraSeconds)
+        {
+            warningDuration += Mathf.Max(0f, extraSeconds);
+        }
+
         public void Initialize(Vector2 direction, SawLaneBand band, GameObject owner)
         {
             ownerObject = owner;
