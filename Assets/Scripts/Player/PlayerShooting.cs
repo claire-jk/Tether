@@ -979,7 +979,7 @@ namespace Tether.Player
             float baseDmg = ComputeRolledBaseDamage();
             float poiseMult = (nbToolConfig != null && nbToolConfig.poiseMultiplier > 0f) ? nbToolConfig.poiseMultiplier : 1f;
             float basePoise = PoiseRatioSettings.CalculatePoise(baseDmg) * poiseMult;
-            string attackId = NextAttackId(isFinalComboHit ? "PLY_FINAL" : "PLY_NORMAL");
+            string attackId = NextAttackId($"PLY_NORMAL");
 
             DevToolsGMAndCsvLogger.Instance?.LogEvent(
                 "03_Combat",

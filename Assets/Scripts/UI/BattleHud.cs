@@ -68,7 +68,7 @@ namespace Tether.UI
         [SerializeField] private float trailSpeed = 0.55f;
         [SerializeField] private float hitShake = 5f;
         [Tooltip("玩家受傷時畫面邊緣的紅光")]
-        [SerializeField] private Color hurtColor = new Color(0.72f, 0.06f, 0.08f, 0.62f);
+        [SerializeField] private Color hurtColor = new Color(0.72f, 0.06f, 0.08f, 0.5f);
         [SerializeField] private float hurtFadeSeconds = 0.5f;
         [SerializeField] private float bossDefeatedFadeDelay = 1.5f;
 

@@ -63,9 +63,7 @@ namespace Tether.Visual
 
         private void HandleShotFired(bool heavy)
         {
-            if (!Shown) return;
-            Rig.PlayAdditive(heavy ? "shoot_heavy" : "shoot_light");
-            if (TryGetAimVector(out Vector2 aim)) Tether.Core.CameraShakeAndTilt.Kick(-aim, heavy ? 0.13f : 0.06f);
+            if (Shown) Rig.PlayAdditive(heavy ? "shoot_heavy" : "shoot_light");
         }
 
         protected override void Drive(float dt)

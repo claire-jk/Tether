@@ -34,7 +34,7 @@ namespace Tether.Core
         [Tooltip("所有震動的總倍率；0 = 關閉")]
         [SerializeField, Range(0f, 2f)] private float shakeScale = 1f;
         [Tooltip("最大位移（場景 unit）")]
-        [SerializeField] private float maxShake = 0.6f;
+        [SerializeField] private float maxShake = 0.35f;
 
         private Vector3 baseLocalPosition;
         private Vector3 currentFollowBasePos;
@@ -42,9 +42,6 @@ namespace Tether.Core
         private Coroutine tiltCoroutine;
         private readonly ActiveShake[] shakes = new ActiveShake[4];
         private Vector3 shakeOffset;
-        private Vector2 kick;
-        private float shakeAngle;
-        private float shakeStepTimer;
         private float verticalPanOffset = 0f;
 
         public Vector2 ArenaSize => arenaSize;
@@ -231,21 +228,21 @@ namespace Tether.Core
             if (Instance != null) Instance.TriggerShake(intensity, duration);
         }
 
-        /// <summary>往一個方向頂一下再彈回來，例如開槍的後座力。往下的分量會被擋掉，不露出地底。</summary>
-        public static void Kick(Vector2 direction, float distance)
-        {
-            if (Instance == null || direction.sqrMagnitude < 0.0001f) return;
-            Vector2 kick = Instance.kick + direction.normalized * distance;
-            Instance.kick = Vector2.ClampMagnitude(kick, 0.25f);
-        }
-
         private struct ActiveShake
         {
             public float intensity;
             public float duration;
             public float elapsed;
 
-            public float Strength => elapsed >= duration ? 0f : intensity * Mathf.Pow(1f - elapsed / duration, 1.3f);
+            public float Strength
+            {
+                get
+                {
+                    if (elapsed >= duration) return 0f;
+                    float left = 1f - elapsed / duration;
+                    return intensity * left * left;
+                }
+            }
         }
 
         /// <summary>用真實時間更新，頓幀時鏡頭照樣震；暫停時停住。</summary>
@@ -260,28 +257,17 @@ namespace Tether.Core
                 shakes[i].elapsed += dt;
                 strength = Mathf.Max(strength, shakes[i].Strength);
             }
-            strength = Mathf.Min(strength * shakeScale, maxShake);
-            kick *= Mathf.Exp(-dt * 16f);
 
-            if (strength <= 0.0005f && kick.sqrMagnitude < 0.000001f)
+            strength = Mathf.Min(strength * shakeScale, maxShake);
+            if (strength <= 0.0005f)
             {
                 shakeOffset = Vector3.zero;
-                kick = Vector2.zero;
                 return;
             }
 
-            // 每次甩到對面，幅度給滿；純亂數常常落在中間，看起來會比設定的弱很多
-            shakeStepTimer -= dt;
-            if (shakeStepTimer <= 0f)
-            {
-                shakeStepTimer = 0.028f;
-                shakeAngle += Mathf.PI + UnityEngine.Random.Range(-0.7f, 0.7f);
-            }
-
-            // 上下只往上：畫面下緣切齊地面，往下會看到地底
-            float x = Mathf.Cos(shakeAngle) * 0.7f * strength + kick.x * shakeScale;
-            float y = Mathf.Abs(Mathf.Sin(shakeAngle)) * strength + kick.y * shakeScale;
-            shakeOffset = new Vector3(x, Mathf.Max(0f, y), 0f);
+            // 左右少晃一點，免得露出場地外；上下只往上，畫面下緣切齊地面，往下會看到地底
+            Vector2 random = UnityEngine.Random.insideUnitCircle;
+            shakeOffset = new Vector3(random.x * 0.6f, Mathf.Abs(random.y), 0f) * strength;
         }
 
         private IEnumerator ParryTiltRoutine(float tiltAngle, float duration)

@@ -3,15 +3,15 @@ using UnityEngine;
 namespace Tether.Core
 {
     /// <summary>
-    /// 全場頓幀：玩家受傷或重擊命中時讓整個遊戲短暫幾乎停住，敵我一起停，所以不影響招式時序。
+    /// 全場頓幀：玩家受傷時讓整個遊戲短暫幾乎停住，敵我一起停，所以不影響招式時序。
     /// 不會降到 0，避免被當成暫停；暫停選單開啟前要先呼叫 Cancel。
     /// </summary>
     public class HitStopTime : MonoBehaviour
     {
         private const float FrozenScale = 0.04f;
-        private const float MaxSeconds = 0.2f;
-        // 連續命中時不要一直停
-        private const float MinGap = 0.15f;
+        private const float MaxSeconds = 0.15f;
+        // 連續受傷時不要一直停
+        private const float MinGap = 0.25f;
 
         private static HitStopTime instance;
 
