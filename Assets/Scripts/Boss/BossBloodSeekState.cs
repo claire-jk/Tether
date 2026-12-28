@@ -108,6 +108,7 @@ namespace Tether.Boss
             else if (phase == SeekPhase.SlashWindup && timer >= GetCurrentSlashWindup())
             {
                 phase = SeekPhase.SlashActiveHit;
+                Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Carl_Back, boss.transform.position);
                 timer = 0f;
                 movedDistance = 0f;
                 hitTargetsThisSlash.Clear();
@@ -239,6 +240,7 @@ namespace Tether.Boss
 
             // 撞牆會提早進下一斬，所以每斬都重新對時
             Cue("bloodseek_slashes", Mathf.Max(0f, SlashHitTimes[Mathf.Min(index, SlashHitTimes.Length - 1)] - GetCurrentSlashWindup()));
+            Tether.Audio.CombatAudio.Tell(GetCurrentSlashWindup(), boss.transform.position);
 
             if (index == 0)
             {

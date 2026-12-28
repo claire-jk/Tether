@@ -75,6 +75,7 @@ namespace Tether.Boss
 
             // butcher 動作的判定在 0.6 秒起、每 0.5 秒一斬
             Cue("butcher", Mathf.Max(0f, 0.6f + 0.5f * index - GetCurrentWindupDuration()));
+            Tether.Audio.CombatAudio.Tell(GetCurrentWindupDuration(), boss.transform.position);
 
             if (index == 0)
             {
@@ -96,6 +97,7 @@ namespace Tether.Boss
             if (phase == SlashPhase.Windup && timer >= GetCurrentWindupDuration())
             {
                 phase = SlashPhase.ActiveHit;
+                Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Carl_Back, boss.transform.position);
                 timer = 0f;
                 movedInCurrentSlash = 0f;
                 hitTargetsThisSlash.Clear();

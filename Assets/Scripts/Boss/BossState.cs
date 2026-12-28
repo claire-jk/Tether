@@ -50,6 +50,7 @@ namespace Tether.Boss
             CueSpeed = speed;
             CueSerial++;
             boss.CueOwner = this;
+            Tether.Audio.CombatAudio.BossCue(clip, time, speed, boss.transform.position);
         }
 
         /// <summary>給不是 BossState 的混合機制腳本使用。</summary>
@@ -61,6 +62,7 @@ namespace Tether.Boss
         public virtual void Exit()
         {
             if (boss.CueOwner == this) boss.CueOwner = null;
+            Tether.Audio.CombatAudio.BossCueEnded();
         }
     }
 

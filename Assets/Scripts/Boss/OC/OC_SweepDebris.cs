@@ -271,6 +271,7 @@ namespace Tether.Boss
                 {
                     hasLanded = true;
                     Tether.Core.CameraShakeAndTilt.Shake(0.24f, 0.3f);
+                    Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.N_Slam, transform.position);
                 }
             }
 
@@ -371,6 +372,7 @@ namespace Tether.Boss
             if (!hasEnteredSweepPhase)
             {
                 hasEnteredSweepPhase = true;
+                Tether.Audio.GameAudio.Loop(Tether.Audio.Sfx.Scrape_Loop, this);
                 ApplyWarningVisualState(false);
                 Debug.Log($"<color=cyan>[OC_SweepDebris][M5] 預警 {warnSec:F1}s 結束，開始掃過（總時長 {totalSec:F1}s）</color>");
             }

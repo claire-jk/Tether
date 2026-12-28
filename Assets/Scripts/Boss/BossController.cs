@@ -1946,6 +1946,7 @@ namespace Tether.Boss
             }
 
             ApplyShockwavePushOnly(radius, pushDistance);
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Carl_Wake, transform.position);
 
             BossFormType nextForm = EvaluateTimelineForm(forceAngryAfterBreakdown: true);
             SetForm(nextForm, forceNotify: true, reason: "BreakdownEnded_ToAngry");

@@ -109,16 +109,19 @@ public class PauseMenuController : MonoBehaviour
 
     public void TogglePause()
     {
+        Tether.Audio.GameAudio.Play(isPaused ? Tether.Audio.Sfx.UI_Back : Tether.Audio.Sfx.UI_OK);
         SetPausedInternal(!isPaused, forceReset: false);
     }
 
     public void ResumeGame()
     {
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_Back);
         SetPausedInternal(false, forceReset: false);
     }
 
     public void RestartScene()
     {
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_OK);
         // 重載場景前務必先恢復時間與輸入狀態，避免新場景卡死
         isPaused = false;
         Time.timeScale = 1f;
@@ -133,6 +136,7 @@ public class PauseMenuController : MonoBehaviour
 
     public void OpenLoadoutPanel()
     {
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_OK);
         if (playerController == null)
         {
             playerController = FindAnyObjectByType<PlayerController>();
@@ -152,6 +156,7 @@ public class PauseMenuController : MonoBehaviour
 
     public void CloseLoadoutPanel()
     {
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_Back);
         lastActionNotice = string.Empty;
         if (loadoutSubPanel != null)
         {
@@ -245,6 +250,7 @@ public class PauseMenuController : MonoBehaviour
 
         LoadoutConfig target = unlockedList[index];
         bool success = playerController.TryEquipLoadout(target);
+        Tether.Audio.GameAudio.Play(success ? Tether.Audio.Sfx.UI_OK : Tether.Audio.Sfx.UI_Deny);
         lastActionNotice = success
             ? $"已套用配置：{target.name}"
             : "需在休息點才能切換配置（目前為檢視模式）。";
@@ -273,6 +279,7 @@ public class PauseMenuController : MonoBehaviour
 
         WeaponConfig targetTool = unlockedTools[toolListIndex];
         bool success = playerController.TrySetToolSlot(slotIndex, targetTool);
+        Tether.Audio.GameAudio.Play(success ? Tether.Audio.Sfx.UI_OK : Tether.Audio.Sfx.UI_Deny);
         string slotLabel = playerController.ActiveLoadout != null
             ? playerController.ActiveLoadout.GetToolSlotLabel(slotIndex)
             : GetDefaultSlotLabel(slotIndex);
@@ -306,6 +313,7 @@ public class PauseMenuController : MonoBehaviour
 
         RemembranceConfig targetRem = unlockedRems[remembranceListIndex];
         bool success = playerController.TrySetRemembrance(targetRem);
+        Tether.Audio.GameAudio.Play(success ? Tether.Audio.Sfx.UI_OK : Tether.Audio.Sfx.UI_Deny);
         string remLabel = GetRemembranceDisplayName(targetRem);
 
         lastActionNotice = success

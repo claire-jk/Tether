@@ -52,6 +52,15 @@ namespace Tether.Visual
         public float HeadTopY => rigSet != null && rigSet.bodyHeight > 0f ? footOffset + rigSet.bodyHeight * Scale : 0f;
         public Vector2 HurtSize => rigSet.hurtSize * Scale;
         protected bool Ready => Rig != null;
+        /// <summary>跑步動作播到第幾輪（一輪兩步）；不在跑步時為 -1。給腳步聲用。</summary>
+        public float RunCycle
+        {
+            get
+            {
+                if (!Ready || !Rig.Looping || Rig.Length <= 0f) return -1f;
+                return Rig.Current == "run" || Rig.Current == "run_back" || Rig.Current == "follow" ? Rig.Time / Rig.Length : -1f;
+            }
+        }
         protected float Scale => visualScale * (rigSet.displayScale > 0f ? rigSet.displayScale : 1f);
 
         protected virtual void Awake()

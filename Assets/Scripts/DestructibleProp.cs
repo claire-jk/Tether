@@ -263,6 +263,7 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
             $"Prop={name},Source={source},Instigator={instigatorName},LifetimeSec={lifeDurationSeconds:F3},DestroyOnBreak={destroyOnBreak},ExplodeOnBreak={enableExplosionOnBreak}"
         );
 
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Crash, transform.position);
         OnBroken?.Invoke(this, source, instigator);
         onBrokenEvent?.Invoke();
 
@@ -323,6 +324,7 @@ public class DestructibleProp : MonoBehaviour, IDestructible, IDamageable
     private void ExecuteExplosionDamage(Vector2 origin, GameObject sourceInstigator, string attackIdTag)
     {
         Tether.Core.CameraShakeAndTilt.Shake(0.25f, 0.3f);
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Explosion, origin);
         if (explosionVfxPrefab != null)
         {
             GameObject vfx = Instantiate(explosionVfxPrefab, origin, Quaternion.identity);

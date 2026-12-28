@@ -218,6 +218,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     public event Action<float> OnAttackStarted;
     public event Action OnAttackImpact;
     public event Action OnParryCounter;
+    /// <summary>普攻從舉刀到砸中的秒數（原速）。</summary>
+    public float AttackImpactDelay => attackImpactDelay;
     public Vector2 Velocity => rb != null ? rb.linearVelocity : Vector2.zero;
 
     public bool IsAttackMode => !IsRecalledOrRecalling &&
@@ -1089,6 +1091,7 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         pursuitTriggeredInCurrentRecall = true;
         recallParrySucceeded = true;
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Parry);
 
         string attackerName = attacker != null ? attacker.name : "None";
         DevToolsGMAndCsvLogger.Instance?.LogEvent(

@@ -373,6 +373,7 @@ namespace Tether.Boss
             if (flashDuration > 0f && bagObj != null)
             {
                 ExplosionRangeVisual.Warn(bagObj.transform, bagExplosionRadius, flashDuration);
+                Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Alert, bagObj.transform.position);
                 float timer = 0f;
                 bool dim = false;
                 float interval = Mathf.Max(0.03f, flashInterval);
@@ -427,6 +428,7 @@ namespace Tether.Boss
         private void ExplodeAroundBag(int laneIndex, Vector2 center)
         {
             ExplosionRangeVisual.Burst(center, bagExplosionRadius);
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Burst, center);
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, bagExplosionRadius);
 
             HashSet<GameObject> hitRoots = new HashSet<GameObject>();

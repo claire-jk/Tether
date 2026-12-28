@@ -194,6 +194,7 @@ public class FormationArea : MonoBehaviour
     {
         ApplyVisualScale();
         SpawnVFX(spawnVfxPrefab);
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.P_Field, transform.position);
         Destroy(gameObject, duration);
         Debug.Log($"<color=purple>[Formation] 陣式已部署！類型: {effectType}，半徑: {radius}，持續: {duration}s</color>");
     }
@@ -331,6 +332,7 @@ public class FormationArea : MonoBehaviour
     {
         if (hasRecalled) return;
         hasRecalled = true;
+        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.N_Recall, transform.position, 0f, 1.2f);
         SpawnVFX(destroyVfxPrefab);
         Destroy(gameObject);
     }

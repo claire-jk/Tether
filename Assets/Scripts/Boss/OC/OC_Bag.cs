@@ -209,6 +209,7 @@ namespace Tether.Boss
         {
             isDescending = true;
             lifeTimer = 0f;
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Drop, targetLandingPos);
 
             Vector3 startPos = targetLandingPos + Vector3.up * Mathf.Max(0f, dropStartHeightOffset);
             transform.position = startPos;
@@ -298,6 +299,7 @@ namespace Tether.Boss
         {
             isDetonating = true;
             ShowRange(flashDuration);
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Alert, transform.position);
             if (warningIndicator != null)
             {
                 warningIndicator.SetActive(true);
@@ -333,6 +335,7 @@ namespace Tether.Boss
         {
             if (isExploded) return;
             isExploded = true;
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Burst, transform.position);
 
             if (explosionVfxPrefab != null)
             {
@@ -473,6 +476,7 @@ namespace Tether.Boss
                 return;
             }
 
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Bag_Wet, transform.position);
             Debug.Log($"<color=yellow>[OC_Bag] 擋下來自 {hitInfo.SourceType}（{hitInfo.AttackId}）的命中</color>");
         }
 

@@ -199,6 +199,8 @@ namespace Tether.Boss
             if (warningVisual != null) warningVisual.SetActive(false);
             isActiveMoving = true;
             Tether.Core.CameraShakeAndTilt.Shake(0.1f, 0.25f);
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Saw_Start, transform.position);
+            Tether.Audio.GameAudio.Loop(Tether.Audio.Sfx.Saw_Loop, this);
             Debug.Log($"<color=red>[OC_Saw] 圓鋸啟動移動！速度 {moveSpeed} unit/s，傷害 {damage}</color>");
 
             yield return new WaitForSeconds(Mathf.Max(0.1f, lifeTimeAfterLaunch));
@@ -256,6 +258,7 @@ namespace Tether.Boss
                         isDestroyedByCollision = true;
                         otherSaw.isDestroyedByCollision = true;
                         Tether.Core.CameraShakeAndTilt.Shake(0.24f, 0.3f);
+                        Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Crash, transform.position);
                         Debug.Log("<color=yellow>[OC_Saw] 兩側圓鋸相撞，雙方消失！</color>");
                         Destroy(otherSaw.gameObject);
                         Destroy(gameObject);

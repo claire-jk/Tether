@@ -70,6 +70,7 @@ namespace Tether.Boss
         {
             FindPlayerIfNeeded();
             IgnoreDebrisCollisions();
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Minion_Drop, transform.position);
         }
 
         private void OnEnable()
@@ -219,6 +220,7 @@ namespace Tether.Boss
 
             // 2. 判定 0.2s（範圍 1.5 x 1.5，傷害 10）
             CurrentAttackPhase = AttackPhase.ActiveHit;
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Minion_Swing, transform.position);
             if (attackHitboxVisual != null) attackHitboxVisual.SetActive(true);
             float hitElapsed = 0f;
             bool dealtDamageThisSwing = false;
@@ -361,6 +363,7 @@ namespace Tether.Boss
             if (isDead) return;
             isDead = true;
             currentHealth = 0f;
+            Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.Minion_Die, transform.position);
             StopHorizontalVelocity();
 
             if (attackCoroutine != null)

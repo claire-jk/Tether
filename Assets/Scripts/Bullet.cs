@@ -624,6 +624,7 @@ public class Bullet : MonoBehaviour
         if (isFunctionalBullet)
         {
             ExecuteFunctionalBulletHit(hitTarget, hitPos, effectiveAttackId);
+            Tether.Audio.CombatAudio.FunctionalHit(functionalType, hitPos);
             SpawnHitEffect(hitPos, -moveDirection);
             Destroy(gameObject);
             return;

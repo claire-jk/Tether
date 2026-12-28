@@ -592,6 +592,7 @@ namespace Tether.Player
 
             if (IsFunctionalBulletOnCooldown(activeFunctionalBullet))
             {
+                Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_Deny);
                 float remain = GetFunctionalBulletCooldownRemaining(activeFunctionalBullet);
                 Debug.Log($"<color=yellow>[功能彈冷卻] {activeFunctionalBullet} 正在冷卻中，剩餘 {remain:F1} 秒！</color>");
                 return;
@@ -624,6 +625,7 @@ namespace Tether.Player
 
             GameObject proj = Instantiate(prefabToSpawn, muzzlePoint.position, Quaternion.identity);
             OnShotFired?.Invoke(true);
+            Tether.Audio.CombatAudio.SpecialShot(muzzlePoint.position);
             Bullet bullet = proj.GetComponent<Bullet>();
             if (bullet != null)
             {
@@ -764,6 +766,7 @@ namespace Tether.Player
 
             if (IsFormationOnCooldown)
             {
+                Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.UI_Deny);
                 Debug.Log($"<color=yellow>[陣勢彈] 正在冷卻中！剩餘 {FormationCooldownTimer:F1} 秒（R 鍵無效且不保留冷卻緩衝）</color>");
                 return;
             }
@@ -880,6 +883,7 @@ namespace Tether.Player
 
             GameObject bulletObj = Instantiate(formationBulletPrefab, muzzlePoint.position, Quaternion.identity);
             OnShotFired?.Invoke(true);
+            Tether.Audio.CombatAudio.SpecialShot(muzzlePoint.position);
             Bullet bulletScript = bulletObj.GetComponent<Bullet>();
 
             if (bulletScript != null)
@@ -992,6 +996,7 @@ namespace Tether.Player
             {
                 GameObject proj = Instantiate(projectileBulletPrefab, muzzlePoint.position, Quaternion.identity);
                 OnShotFired?.Invoke(isFinalComboHit);
+                Tether.Audio.CombatAudio.NormalShot(nbToolConfig, isFinalComboHit, muzzlePoint.position);
                 Bullet bullet = proj.GetComponent<Bullet>();
                 if (bullet != null)
                 {
