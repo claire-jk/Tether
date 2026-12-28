@@ -75,6 +75,8 @@ namespace Tether.Visual
             public bool followMuzzle;
             [Tooltip("Follow Muzzle 時，噴射軸線一律指向這個點，才會落在傷害範圍內")]
             public Vector2 aimPoint;
+            [Tooltip("一直貼著角色移動（衝刺的破風痕）；招式提早結束時會跟著消散")]
+            public bool followBody;
             [Tooltip("position 底下沒有地面就不出現（空中）")]
             public bool requireGround;
 
@@ -83,7 +85,7 @@ namespace Tether.Visual
             public Texture2D image;
             [Tooltip("素材的基準點（0–1，左下為原點）；由 build.py 印出")]
             public Vector2 pivot = new Vector2(0.5f, 0f);
-            [Tooltip("完全展開時的寬、高")]
+            [Tooltip("完全展開時的寬、高；寬填負數就左右翻轉")]
             public Vector2 size = Vector2.one;
             [Tooltip("一開始的大小比例")]
             public Vector2 startScale = new Vector2(0.4f, 0.4f);

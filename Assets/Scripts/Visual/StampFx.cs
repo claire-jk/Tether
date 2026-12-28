@@ -43,14 +43,22 @@ namespace Tether.Visual
             view.Show(origin, scale * def.startScale, def.sortingOrder);
         }
 
-        public void Tick(float dt, Vector3 foot, Vector2 rigScale, Transform muzzle)
+        public void Tick(float dt, string clip, Vector3 foot, Vector2 rigScale, Transform muzzle)
         {
             if (!Active || !view.Alive) return;
+
+            // 跟著角色的特效不能比招式活得久
+            if ((def.followBody || def.followMuzzle) && clip != def.clip) elapsed = Mathf.Max(elapsed, def.expand + def.hold);
 
             float grow = def.expand > 0f ? Mathf.Clamp01(elapsed / def.expand) : 1f;
             grow = 1f - (1f - grow) * (1f - grow);   // 先快後慢
             Vector2 size = Vector2.Lerp(def.startScale, Vector2.one, grow);
             float angle = 0f;
+            if (def.followBody)
+            {
+                scale = rigScale;
+                origin = foot + new Vector3(def.position.x * scale.x, def.position.y * scale.y, 0f);
+            }
             if (def.followMuzzle && muzzle != null)
             {
                 scale = rigScale;

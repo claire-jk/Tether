@@ -49,6 +49,7 @@ MonoBehaviour:
     position: {x: 1.995, y: -0.03}
     followMuzzle: 0
     aimPoint: {x: 0, y: 0}
+    followBody: 0
     requireGround: 1
     material: {fileID: 2100000, guid: 666ec37235892ddd6f8a44ae84969198, type: 2}
     image: {fileID: 2800000, guid: 6fc22f1f369dc04286cc9ee791cf7a97, type: 3}

@@ -82,7 +82,7 @@ namespace Tether.Visual
             }
 
             foreach (SlashFx fx in slashPool) fx.Tick(dt, foot);
-            foreach (StampFx fx in stampPool) fx.Tick(dt, foot, scale, muzzle);
+            foreach (StampFx fx in stampPool) fx.Tick(dt, clip, foot, scale, muzzle);
             foreach (ParticleFx fx in particlePool) fx.Tick(dt);
         }
 
