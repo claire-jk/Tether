@@ -193,6 +193,58 @@ MonoBehaviour:
     endColor: {r: 0.808, g: 0.784, b: 0.667, a: 1}
     alpha: {x: 0.6, y: 0.9}
     fadeStart: 0.2
+  swell:
+    amount: {x: 0.35, y: 0.9}
+    pulse: 0.22
+    pulseRate: {x: 2, y: 7}
+    shake: 0.03
+    holes: {x: 2, y: 5}
+    leakReach: {x: 0.9, y: 2.4}
+    leakRate: 34
+    spread: 14
+    leakWidth: {x: 0.35, y: 0.7}
+    leakLife: {x: 0.3, y: 0.6}
+    leakAlpha: {x: 0.32, y: 0.58}
+    jetShare: 0.25
+    startColor: {r: 0.894, g: 0.863, b: 0.737, a: 1}
+    endColor: {r: 0.471, g: 0.455, b: 0.369, a: 1}
+    gasFrames:
+    - serializedVersion: 2
+      x: 0.2852
+      y: 0.4854
+      width: 0.1787
+      height: 0.1719
+    - serializedVersion: 2
+      x: 0.4717
+      y: 0.5439
+      width: 0.1992
+      height: 0.1133
+    - serializedVersion: 2
+      x: 0.6787
+      y: 0.5176
+      width: 0.1592
+      height: 0.1396
+    - serializedVersion: 2
+      x: 0.8457
+      y: 0.5889
+      width: 0.1338
+      height: 0.0684
+    jetFrames:
+    - serializedVersion: 2
+      x: 0.2656
+      y: 0.1045
+      width: 0.1465
+      height: 0.0342
+    - serializedVersion: 2
+      x: 0.4199
+      y: 0.1162
+      width: 0.1455
+      height: 0.0225
+    - serializedVersion: 2
+      x: 0.5732
+      y: 0.1123
+      width: 0.1152
+      height: 0.0264
   scrapMaterial: {fileID: 2100000, guid: bbc2c0eda7f79fb44875943d6e442994, type: 2}
   smearFrame:
     serializedVersion: 2

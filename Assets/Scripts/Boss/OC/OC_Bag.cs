@@ -65,6 +65,8 @@ namespace Tether.Boss
         [SerializeField] private GameObject explosionVfxPrefab;
 
         private bool isDetonating = false;
+        private const float SwellWarningSec = 1.5f;   // 引信剩多久時開始鼓脹
+        private bool swellStarted = false;
         private bool isExploded = false;
         private bool isDescending = false;
         private float lifeTimer = 0f;
@@ -276,15 +278,25 @@ namespace Tether.Boss
             if (isDescending && !damageDuringDrop) return;
 
             lifeTimer += Time.deltaTime;
+            float untilExplosion = fuseDuration - lifeTimer + preExplosionFlashDelay;
+            if (!swellStarted && untilExplosion <= SwellWarningSec) BeginSwell(untilExplosion);
             if (lifeTimer >= fuseDuration)
             {
                 StartFlashThenDetonate(Mathf.Max(0.05f, preExplosionFlashDelay), "FuseExpired");
             }
         }
 
+        /// <summary>爆炸前鼓脹漏氣，只有外觀。</summary>
+        private void BeginSwell(float seconds)
+        {
+            swellStarted = true;
+            if (explosionShape == ExplosionShape.RadialRadius2) Tether.Visual.BagSwellFx.Begin(bagRenderer, radialRadius, seconds);
+        }
+
         private IEnumerator PreExplosionFlashAndDetonate(float flashDuration)
         {
             isDetonating = true;
+            BeginSwell(flashDuration);
             if (warningIndicator != null)
             {
                 warningIndicator.SetActive(true);
@@ -301,7 +313,7 @@ namespace Tether.Boss
                 if (bagRenderer != null)
                 {
                     dimmed = !dimmed;
-                    Color c = dimmed ? new Color(1f, 0.35f, 0.35f, 0.25f) : originalColor;
+                    Color c = dimmed ? new Color(1f, 0.35f, 0.35f, 0.6f) : originalColor;
                     bagRenderer.color = c;
                 }
                 yield return new WaitForSeconds(interval);

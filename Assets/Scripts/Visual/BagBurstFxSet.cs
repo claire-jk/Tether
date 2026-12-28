@@ -69,6 +69,38 @@ namespace Tether.Visual
             public float smear;
         }
 
+        /// <summary>爆炸前的鼓脹與漏氣。兩個數字的欄位若註明小／大，前者是半徑 2、後者是半徑 6.2 的屍袋。</summary>
+        [Serializable]
+        public class SwellSettings
+        {
+            [Tooltip("爆炸前往兩側鼓多少（小／大），0.3 是寬 30%")]
+            public Vector2 amount = new Vector2(0.35f, 0.9f);
+            [Tooltip("一鼓一縮的幅度")]
+            public float pulse = 0.22f;
+            [Tooltip("每秒鼓縮幾次（開始／爆炸前）")]
+            public Vector2 pulseRate = new Vector2(2f, 7f);
+            [Tooltip("左右抖動的距離")]
+            public float shake = 0.03f;
+            [Tooltip("破口數（小／大）")]
+            public Vector2 holes = new Vector2(2f, 5f);
+            [Tooltip("氣體噴多遠，場景 unit（小／大）")]
+            public Vector2 leakReach = new Vector2(0.9f, 2.4f);
+            [Tooltip("每個破口每秒噴幾團")]
+            public float leakRate = 34f;
+            [Tooltip("噴出方向的偏差（度）")]
+            public float spread = 14f;
+            [Tooltip("氣團寬度，相對於噴出距離")]
+            public Vector2 leakWidth = new Vector2(0.35f, 0.7f);
+            public Vector2 leakLife = new Vector2(0.3f, 0.6f);
+            public Vector2 leakAlpha = new Vector2(0.32f, 0.58f);
+            [Tooltip("其中多少是細長的噴流")]
+            [Range(0f, 1f)] public float jetShare = 0.25f;
+            public Color startColor = Color.white;
+            public Color endColor = Color.gray;
+            public Rect[] gasFrames = Array.Empty<Rect>();
+            public Rect[] jetFrames = Array.Empty<Rect>();
+        }
+
         [Tooltip("畫在後面的順序；角色是 1～3")]
         public int backSortingOrder;
         [Tooltip("畫在前面的順序，碎片也用這個")]
@@ -80,6 +112,8 @@ namespace Tether.Visual
         [Range(0f, 1f)] public float centerLife = 0.45f;
         [Tooltip("由下往上畫")]
         public Puffs[] gas = Array.Empty<Puffs>();
+        [Tooltip("爆炸前的預警")]
+        public SwellSettings swell = new SwellSettings();
         public Material scrapMaterial;
         public Rect smearFrame;
         public Scraps[] scraps = Array.Empty<Scraps>();

@@ -46,7 +46,7 @@ namespace Tether.Boss
         [Tooltip("屍袋爆炸為以屍袋為中心的圓形（2026/12/12 決策：所有屍袋都炸圓形，只差半徑）。預設 6.2：屍袋停在高度 7 時，圓在角色受擊框上緣（約 1.6）的寬度約 6.1，接近一條直條（5.9）")]
         [SerializeField] private float bagExplosionRadius = 6.2f;
         private const float FinalWarningSec = 1.5f;   // 共用引信剩多久時，剩下的屍袋開始閃爍
-        private static readonly Color BagFlashColor = new Color(1f, 0.35f, 0.35f, 0.3f);
+        private static readonly Color BagFlashColor = new Color(1f, 0.35f, 0.35f, 0.6f);
         [Tooltip("沒有設定 laneGroundAnchors 時，屍袋停留的世界高度（地面 y=0）。需高於諾拉二段跳＋身高，諾拉才碰不到（B1.10）。不跟隨老卡爾的位置，避免老卡爾在半空時屍袋被放到畫面外")]
         [SerializeField] private float highBagRestWorldY = 7.0f;
         [Tooltip("高空屍袋從停留位置上方多高開始降下")]
@@ -289,10 +289,11 @@ namespace Tether.Boss
 
             // 1.0s ~ 9.0s：共用引信 8 秒
             remainingFuse = sharedFuseDuration;
+            bool swellStarted = false;
             while (remainingFuse > 0f)
             {
                 remainingFuse = Mathf.Max(0f, remainingFuse - Time.deltaTime);
-                // 引信快到底時，剩下的屍袋閃爍預警（只有外觀，不影響時間）
+                // 引信快到底時，剩下的屍袋鼓脹並閃爍預警（只有外觀，不影響時間）
                 if (remainingFuse <= FinalWarningSec)
                 {
                     bool dim = Mathf.FloorToInt(remainingFuse / Mathf.Max(0.03f, flashInterval)) % 2 == 1;
@@ -300,8 +301,11 @@ namespace Tether.Boss
                     {
                         if (lane.activeBag == null || lane.isTriggered || lane.isExploded) continue;
                         SpriteRenderer bagRenderer = lane.activeBag.GetComponentInChildren<SpriteRenderer>();
-                        if (bagRenderer != null) bagRenderer.color = dim ? BagFlashColor : Color.white;
+                        if (bagRenderer == null) continue;
+                        bagRenderer.color = dim ? BagFlashColor : Color.white;
+                        if (!swellStarted) Tether.Visual.BagSwellFx.Begin(bagRenderer, bagExplosionRadius, remainingFuse);
                     }
+                    swellStarted = true;
                 }
                 yield return null;
             }
@@ -373,6 +377,7 @@ namespace Tether.Boss
 
             if (flashDuration > 0f && bagObj != null)
             {
+                Tether.Visual.BagSwellFx.Begin(sr, bagExplosionRadius, flashDuration);
                 float timer = 0f;
                 bool dim = false;
                 float interval = Mathf.Max(0.03f, flashInterval);
