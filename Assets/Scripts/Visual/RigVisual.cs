@@ -37,9 +37,9 @@ namespace Tether.Visual
         private float actionCommit;
         private RigFxPlayer fx;
         private RigFlash flash;
-        private float recoilTimer;
-        private float recoilDuration;
-        private const float RecoilDistance = 0.06f;
+        private float recoil;
+        private float recoilElapsed;
+        private const float RecoilSeconds = 0.2f;
 
         protected Transform Pivot { get; private set; }
         protected RigAnimator Rig { get; private set; }
@@ -177,7 +177,7 @@ namespace Tether.Visual
         private void FixedUpdate()
         {
             // 翻面過渡中寬度會被壓扁、受擊抖動時會偏移，等結束再更新
-            if (Hurtbox != null && recoilTimer <= 0f && Mathf.Abs(facingBlend) >= 1f) Hurtbox.UpdateOutline();
+            if (Hurtbox != null && recoil == 0f && Mathf.Abs(facingBlend) >= 1f) Hurtbox.UpdateOutline();
         }
 
         // 在遊戲邏輯的 Update 之後、Animator 計算之前決定動作，同一格就會反映
@@ -208,21 +208,50 @@ namespace Tether.Visual
             flash.Begin(flashMaterial, color, strength, seconds, lastColor);
         }
 
-        /// <summary>受擊頓幀：動作停一下並左右抖動，之後追回落後的動作。只影響外觀，位移與招式判定照常。</summary>
-        public void HitStop(float seconds)
+        /// <summary>
+        /// 受擊反應：動作停一下，身體被打退、壓扁再彈回來。只影響外觀，位置與招式判定照常。
+        /// </summary>
+        /// <param name="stopSeconds">動作停頓秒數，停完會追回進度</param>
+        /// <param name="directionX">受力方向</param>
+        /// <param name="distance">打退距離（unit）</param>
+        public void HitReact(float stopSeconds, float directionX, float distance)
         {
-            if (!Ready || seconds <= 0f || !FlashesWhenHit) return;
-            Rig.HitStop(seconds, true);
-            recoilTimer = recoilDuration = seconds * 1.5f;
+            if (!Ready || !FlashesWhenHit) return;
+            if (stopSeconds > 0f) Rig.HitStop(stopSeconds, true);
+            if (distance <= 0f) return;
+            // 小的一下不要蓋掉還在進行的大的一下
+            if (distance < Mathf.Abs(recoil) * RecoilLeft) return;
+            recoil = distance * (directionX < 0f ? -1f : 1f);
+            recoilElapsed = 0f;
         }
 
+        private float RecoilLeft
+        {
+            get
+            {
+                float t = Mathf.Clamp01(recoilElapsed / RecoilSeconds);
+                return (1f - t) * (1f - t);
+            }
+        }
+
+        /// <summary>用遊戲時間彈回：全場頓幀時會停在被打退最遠的地方，那一下才看得清楚。</summary>
         private void ApplyRecoil(float dt)
         {
-            if (recoilTimer <= 0f) return;
-            recoilTimer = Mathf.Max(0f, recoilTimer - dt);
-            float left = recoilTimer / recoilDuration;
-            float x = Mathf.Sin(recoilTimer * 110f) * RecoilDistance * left;
-            Pivot.localPosition = new Vector3(x, footOffset, 0f);
+            if (recoil == 0f) return;
+            float left = RecoilLeft;
+            recoilElapsed += dt;
+            float tremble = Mathf.Sin(Time.unscaledTime * 95f) * 0.18f * left;
+            float parent = transform.lossyScale.x < 0f ? -1f : 1f;
+            Pivot.localPosition = new Vector3(recoil * (left + tremble) * parent, footOffset, 0f);
+
+            // 腳底為軸壓扁
+            float squash = Mathf.Min(0.12f, Mathf.Abs(recoil) * 0.45f) * left;
+            Vector3 s = Pivot.localScale;
+            Pivot.localScale = new Vector3(s.x * (1f + squash * 0.7f), s.y * (1f - squash), s.z);
+
+            if (recoilElapsed < RecoilSeconds) return;
+            recoil = 0f;
+            Pivot.localPosition = new Vector3(0f, footOffset, 0f);
         }
 
         /// <summary>這個位置底下有沒有地面；決定要不要出現砸地特效。</summary>

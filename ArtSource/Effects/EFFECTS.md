@@ -46,10 +46,12 @@
 - 閃白是短暫換成 `FxFlash` 材質；Player 設定的 Mesh Deformation 要維持 CPU，改成 GPU 的話這個 Shader 要補蒙皮。
 - `HitFxPlayer` 在場景載入後自動建立，場景不用接。
 
-## 頓幀與震動
-- 數值在 `HitFxSet` 每條規則的 `Hit Stop`、`Shake`、`Shake Duration`，和命中特效共用同一份規則。子彈連射太密，設為 0。
-- 打中敵人：只停該敵人的動作並抖動，之後用 1.6 倍速追回，招式判定與位移不受影響。諾拉自己的停頓在 `PartnerRigVisual`。
-- 玩家受傷：`HitStopTime` 讓全場短暫停住（時間倍率 4%，不是 0，才不會被當成暫停）；連續受傷至少隔 0.25 秒。
+## 頓幀、打退與震動
+- 太弱或太強先調 `HitFxSet` 最上面的 `Impact Scale`，會一起縮放頓幀、打退、震動。
+- 每條規則：`World Stop` 全場停、`Hit Stop` 敵人多停、`Recoil` 敵人被打退（只動外觀）、`Shake` 鏡頭震動。
+- 普攻最後一發（攻擊編號 PLY_FINAL）有自己的規則，比一般子彈重；一般子彈不做全場頓幀，連射才不會卡。
+- 全場頓幀用 `HitStopTime`：時間倍率 4%（不是 0，才不會被當成暫停），兩次至少隔 0.15 秒。敵我一起停，招式時序不變。
+- 開槍的鏡頭後座力在 `PlayerRigVisual`，呼叫 `CameraShakeAndTilt.Kick`。
 - 爆炸、刮板落地、電鋸啟動與相撞、過載衝擊波、老卡爾落地：在各自的程式裡呼叫 `CameraShakeAndTilt.Shake`。
 - 震動總倍率與上限在 Main Camera 的 `Shake Scale`、`Max Shake`；同時多個震動取最強的，不疊加。
 - 震動只移動鏡頭、不縮放：跳躍高度是用鏡頭大小算的。垂直只往上，往下會看到地底。

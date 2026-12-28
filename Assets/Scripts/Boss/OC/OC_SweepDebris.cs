@@ -270,7 +270,7 @@ namespace Tether.Boss
                 if (p >= 1f && !hasLanded)
                 {
                     hasLanded = true;
-                    Tether.Core.CameraShakeAndTilt.Shake(0.24f, 0.3f);
+                    Tether.Core.CameraShakeAndTilt.Shake(0.34f, 0.35f);
                     Tether.Audio.GameAudio.Play(Tether.Audio.Sfx.N_Slam, transform.position);
                 }
             }

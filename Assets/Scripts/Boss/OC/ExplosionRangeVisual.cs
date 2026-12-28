@@ -61,7 +61,7 @@ namespace Tether.Boss
             v.duration = BurstDuration;
             v.Refresh();
             // 範圍越大震越強（半徑 6 左右到頂）
-            Tether.Core.CameraShakeAndTilt.Shake(Mathf.Lerp(0.14f, 0.32f, radius / 6f), 0.35f);
+            Tether.Core.CameraShakeAndTilt.Shake(Mathf.Lerp(0.2f, 0.45f, radius / 6f), 0.4f);
         }
 
         public static void Clear(Transform target)

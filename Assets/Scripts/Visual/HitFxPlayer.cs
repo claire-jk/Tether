@@ -67,16 +67,20 @@ namespace Tether.Visual
 
             bool playerHurt = target.GetComponentInParent<PlayerController>() != null
                 || target.GetComponentInParent<PartnerController>() != null;
-            if (playerHurt || hit.SourceType == DamageSourceType.PartnerAttack) CameraShakeAndTilt.Shake(rule.shake, rule.shakeDuration);
-            if (playerHurt)
+            bool byPlayerSide = hit.SourceType == DamageSourceType.PartnerAttack
+                || hit.SourceType == DamageSourceType.PlayerBullet || hit.SourceType == DamageSourceType.PlayerMelee;
+            float scale = set.impactScale;
+            // 小怪被電鋸、爆炸波及時不停也不震，那些機關自己會震
+            if (playerHurt || byPlayerSide)
             {
-                HitStopTime.Freeze(rule.hitStop);
-                return;
+                CameraShakeAndTilt.Shake(rule.shake * scale, rule.shakeDuration);
+                HitStopTime.Freeze(rule.worldStop * scale);
             }
+            if (playerHurt) return;
 
             RigVisual visual = target.GetComponentInParent<RigVisual>();
             if (visual == null) return;
-            visual.HitStop(rule.hitStop);
+            visual.HitReact(rule.hitStop * scale, hit.HitDirection.x, rule.recoil * scale);
             if (rule.flashStrength > 0f) visual.Flash(set.flashMaterial, set.flashColor, rule.flashStrength, rule.flashDuration);
         }
 

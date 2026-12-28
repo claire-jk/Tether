@@ -22,10 +22,14 @@ namespace Tether.Visual
             [Range(0f, 1f)] public float flashStrength;
             [Tooltip("敵人閃白淡掉的秒數")]
             public float flashDuration = 0.1f;
-            [Tooltip("頓幀秒數。打中敵人：敵人停一下；玩家受傷：全場停一下。0 代表不停")]
+            [Tooltip("全場頓幀秒數，敵我一起停。0 代表不停")]
+            [Range(0f, 0.2f)] public float worldStop;
+            [Tooltip("敵人自己多停的秒數，停完會追回進度。0 代表不停")]
             [Range(0f, 0.15f)] public float hitStop;
-            [Tooltip("鏡頭震動的最大位移（unit）；只有玩家受傷或諾拉砍中時套用")]
-            [Range(0f, 0.35f)] public float shake;
+            [Tooltip("敵人被打退的距離（unit）；只動外觀，實際位置與判定不變")]
+            [Range(0f, 0.5f)] public float recoil;
+            [Tooltip("鏡頭震動的最大位移（unit）")]
+            [Range(0f, 0.6f)] public float shake;
             [Tooltip("鏡頭震動秒數")]
             public float shakeDuration = 0.2f;
             public RigFxSet.Stamp[] stamps = Array.Empty<RigFxSet.Stamp>();
@@ -42,6 +46,10 @@ namespace Tether.Visual
                 return false;
             }
         }
+
+        [Header("整體強度")]
+        [Tooltip("頓幀、打退、震動一起乘上這個倍率；覺得太弱或太強先調這個，0 = 全關")]
+        [Range(0f, 2f)] public float impactScale = 1f;
 
         [Header("敵人受擊閃白")]
         public Material flashMaterial;
