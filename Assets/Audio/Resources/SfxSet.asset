@@ -15,7 +15,7 @@ MonoBehaviour:
   sfxVolume: 1
   musicVolume: 0.215
   pausedMusicScale: 0.4
-  battleMusic: {fileID: 8300000, guid: eab093eefdfc5dd0d075c833f175d306, type: 3}
+  battleMusic: {fileID: 0}
   musicLoopSeconds: 138.66667
   warningDuckDb: -4
   priorityDuckDb: -5
