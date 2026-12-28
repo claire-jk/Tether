@@ -9,7 +9,8 @@ namespace Tether.Core
     ///
     /// 老卡爾與小怪身上的實體碰撞體會把佩妮洛普／諾拉推開、壓在牆角，甚至讓人無法起跳。
     /// 這裡讓「敵人的實體碰撞體」與「佩妮洛普、諾拉的碰撞體」互相忽略：
-    ///   - 敵人仍站在地上、仍被牆擋住（只忽略與角色之間的碰撞）。
+    ///   - 老卡爾與小怪之間也互相忽略，否則小怪走路會把站定的老卡爾推走。
+    ///   - 敵人仍站在地上、仍被牆擋住（只忽略與角色、老卡爾與小怪之間的碰撞）。
     ///   - 所有招式的命中都是 Overlap 查詢（OC_Charge 的本體衝撞也是），不受影響。
     ///   - 例外：諾拉以夥伴球飛行時恢復碰撞，因為過載扣栓槍的弱點就是老卡爾本體，
     ///     要靠夥伴球撞到本體來中斷（B1.7 MX_Overcharge；該招現已改為傷害門檻）。
@@ -21,7 +22,9 @@ namespace Tether.Core
 
         private readonly List<Collider2D> playerCols = new List<Collider2D>();
         private readonly List<Collider2D> partnerCols = new List<Collider2D>();
-        private readonly List<Collider2D> enemyCols = new List<Collider2D>();
+        private readonly List<Collider2D> bossCols = new List<Collider2D>();
+        private readonly List<Collider2D> minionCols = new List<Collider2D>();
+        private readonly List<Collider2D> enemyCols = new List<Collider2D>();   // 老卡爾＋小怪
         private readonly List<Collider2D> bagCols = new List<Collider2D>();
         private PartnerController partner;
         private float nextRescanTime;
@@ -46,6 +49,8 @@ namespace Tether.Core
             bool partnerPassThrough = partner == null || !partner.IsBallFlying;
             ApplyIgnore(partnerCols, partnerPassThrough);
 
+            ApplyIgnore(bossCols, minionCols, true);
+
             // B1.10：屍袋只擋子彈與勾爪，不擋角色、老卡爾與小怪移動
             ApplyIgnore(bagCols, playerCols, true);
             ApplyIgnore(bagCols, partnerCols, true);
@@ -62,15 +67,19 @@ namespace Tether.Core
             partner = FindAnyObjectByType<PartnerController>();
             if (partner != null) CollectCharacter(partner.gameObject, partnerCols);
 
+            bossCols.Clear();
+            minionCols.Clear();
             enemyCols.Clear();
             foreach (BossController boss in FindObjectsByType<BossController>(FindObjectsSortMode.None))
             {
-                CollectEnemySolid(boss.gameObject, enemyCols);
+                CollectEnemySolid(boss.gameObject, bossCols);
             }
             foreach (MinionController minion in FindObjectsByType<MinionController>(FindObjectsSortMode.None))
             {
-                CollectEnemySolid(minion.gameObject, enemyCols);
+                CollectEnemySolid(minion.gameObject, minionCols);
             }
+            enemyCols.AddRange(bossCols);
+            enemyCols.AddRange(minionCols);
 
             bagCols.Clear();
             foreach (OC_Bag bag in FindObjectsByType<OC_Bag>(FindObjectsSortMode.None)) CollectCharacter(bag.gameObject, bagCols);
