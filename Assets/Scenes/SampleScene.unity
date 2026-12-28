@@ -1612,6 +1612,7 @@ MonoBehaviour:
   footOffset: -0.5
   sortingOrder: 1
   flipDuration: 0.08
+  fxSet: {fileID: 11400000, guid: 44872b945f83c99792ba85ae7e84c271, type: 2}
   boss: {fileID: 0}
   berserkTimeline: {fileID: 0}
   overcharge: {fileID: 0}

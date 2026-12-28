@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da0915562a616e12d923caea904f3479, type: 3}
+  m_Name: Boss_FxSet
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.Visual.RigFxSet
+  slashes:
+  - clip: swing
+    startTime: 0.555
+    endTime: 0.645
+    center: {x: -0.323, y: 1.761}
+    outerRadius: 2.48
+    innerRadius: 1.27
+    startAngle: 96.4
+    endAngle: -62.2
+    progress:
+    - 0
+    - 0.0407
+    - 0.1053
+    - 0.1894
+    - 0.288
+    - 0.3963
+    - 0.5089
+    - 0.6207
+    - 0.7268
+    - 0.8225
+    - 0.9031
+    - 0.9638
+    - 1
+    material: {fileID: 2100000, guid: f285c0881e31d6a18791e58669cc48a1, type: 2}
+    stroke: {fileID: 2800000, guid: 1d4c47fca8504f73ab4e1122ab8b09e9, type: 3}
+    color: {r: 0.847, g: 0.816, b: 0.769, a: 0.92}
+    sortingOrder: 6
+    hold: 0.03
+    dissolve: 0.11
+    followWhileRevealing: 1
