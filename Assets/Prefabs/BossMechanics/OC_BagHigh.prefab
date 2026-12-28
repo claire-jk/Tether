@@ -201,5 +201,6 @@ MonoBehaviour:
   laneDamage: 30
   blockProjectileCollider: {fileID: 0}
   bagRenderer: {fileID: 1340617133342035652}
+  hangRopeSprite: {fileID: 21300000, guid: dcde6a61149943f2bffd5bd2f5a808c0, type: 3}
   warningIndicator: {fileID: 0}
   explosionVfxPrefab: {fileID: 0}

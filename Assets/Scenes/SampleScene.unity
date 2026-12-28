@@ -9444,12 +9444,12 @@ MonoBehaviour:
   debrisPrefab: {fileID: 6778520977657885775, guid: 6bc7e0aea48fc4f4986ff700fed74f79, type: 3}
   totalDuration: 13
   lowerSaw1Time: 0
-  upperSawTime: 1.5
+  upperSawTime: 0.9
   debris1Time: 5
   debris2Time: 7.5
   lowerSaw2Time: 11
   lowerSaw1Speed: 5
-  upperSawSpeed: 15
+  upperSawSpeed: 23
   debrisSpeed: 6
   lowerSaw2Speed: 15
   lowerSawY: 1.2

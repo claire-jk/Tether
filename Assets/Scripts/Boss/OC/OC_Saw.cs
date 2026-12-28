@@ -27,7 +27,7 @@ namespace Tether.Boss
         [SerializeField] private float sawCollisionRadius = 0.7f;
         [SerializeField] private float defaultTargetHeight = 1.6f;
 
-        [Header("圓鋸互碰設定（僅 MX_Duck 兩側相向圓鋸啟用）")]
+        [Header("圓鋸互碰設定（目前沒有招式啟用）")]
         [SerializeField] private bool collideWithOtherSaw = false;
 
         [Header("視覺與預警")]

@@ -331,7 +331,7 @@ namespace Tether.Boss
                 yield return new WaitForSeconds(waitToSaw);
             }
 
-            // 9.5s：兩側下半場圓鋸朝中間掃、相撞消失
+            // 9.5s：兩側下半場圓鋸朝中間掃，交錯後繼續鋸到對面場邊
             Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動！</color>");
             SpawnLowerSaws();
 
@@ -507,15 +507,6 @@ namespace Tether.Boss
             GameObject rightSaw = Instantiate(sawPrefab, rightPos, Quaternion.identity);
             spawnedObjects.Add(leftSaw);
             spawnedObjects.Add(rightSaw);
-
-            if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
-            {
-                leftOcSaw.SetCollideWithOtherSaw(true);
-            }
-            if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
-            {
-                rightOcSaw.SetCollideWithOtherSaw(true);
-            }
 
             if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
             {
