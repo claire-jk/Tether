@@ -155,6 +155,8 @@ namespace Tether.Player
         public FormationState CurrentFormationState => formationState;
         public FunctionalBulletType ActiveFunctionalBullet => activeFunctionalBullet;
         public FormationEffectType SelectedFormationEffect => selectedFormationEffect;
+        /// <summary>目前普攻彈的屍鍛工具編號（NB_…），沒有裝備時為 null。</summary>
+        public string NormalBulletId => nbToolConfig != null ? nbToolConfig.weaponId : null;
         public BulletType CurrentBulletType => currentBulletType;
         public int ComboCount => comboCount;
         public bool IsComboActiveOrInRetention => comboCount > 0 && (Time.time - lastComboHitTime) <= comboRetentionDuration;

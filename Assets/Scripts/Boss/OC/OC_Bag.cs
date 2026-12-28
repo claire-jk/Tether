@@ -357,7 +357,7 @@ namespace Tether.Boss
             }
             else
             {
-                ExplosionRangeVisual.Burst(transform.position, radialRadius);
+                if (!Tether.Visual.BagBurstFx.Play(transform.position, radialRadius)) ExplosionRangeVisual.Burst(transform.position, radialRadius);
                 Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, radialRadius);
                 ApplyBlastDamage(hits, radialDamage, Vector2.zero);
                 Debug.Log($"<color=red>[OC_Bag] 半徑 {radialRadius} 爆炸完成！傷害 {radialDamage}</color>");

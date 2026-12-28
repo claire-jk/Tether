@@ -87,7 +87,21 @@ public class Bullet : MonoBehaviour
         transform.localScale = new Vector3(currentScale.x * bulletSize.x, currentScale.y * bulletSize.y, currentScale.z);
         Destroy(gameObject, lifeTime);
 
+        // 有設定外觀時，不顯示 Prefab 原本的純色圓形
+        if (Tether.Visual.BulletFx.Attach(transform, GetVisualStyleId(), speed) && TryGetComponent(out SpriteRenderer disc))
+        {
+            disc.enabled = false;
+        }
+
         CheckSpawnInsideTerrain();
+    }
+
+    /// <summary>外觀清單（BulletFxSet）裡的 id。</summary>
+    private string GetVisualStyleId()
+    {
+        if (isFormationBullet) return ownerShooting != null ? ownerShooting.SelectedFormationEffect.ToString() : nameof(FormationEffectType.FB_Normal);
+        if (isFunctionalBullet) return "Functional";
+        return ownerShooting != null ? ownerShooting.NormalBulletId : null;
     }
 
     public float GetEffectiveBaseRadius()

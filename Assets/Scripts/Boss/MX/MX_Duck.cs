@@ -426,7 +426,7 @@ namespace Tether.Boss
         /// <summary>以屍袋為中心的圓形爆炸（半徑 bagExplosionRadius）：操控角色受傷、小怪直接擊殺。</summary>
         private void ExplodeAroundBag(int laneIndex, Vector2 center)
         {
-            ExplosionRangeVisual.Burst(center, bagExplosionRadius);
+            if (!Tether.Visual.BagBurstFx.Play(center, bagExplosionRadius)) ExplosionRangeVisual.Burst(center, bagExplosionRadius);
             Collider2D[] hits = Physics2D.OverlapCircleAll(center, bagExplosionRadius);
 
             HashSet<GameObject> hitRoots = new HashSet<GameObject>();
