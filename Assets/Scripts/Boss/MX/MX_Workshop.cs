@@ -209,6 +209,12 @@ namespace Tether.Boss
                 yield return null;
             }
 
+            // 圓鋸與刮板都離場後才算結束
+            while (spawnedObjects.Exists(o => o != null))
+            {
+                yield return null;
+            }
+
             workshopCoroutine = null;
             StopFullPowerWorkshop();
         }

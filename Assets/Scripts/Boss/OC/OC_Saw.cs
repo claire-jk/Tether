@@ -22,6 +22,8 @@ namespace Tether.Boss
         [SerializeField] private float damage = 20f;
         [SerializeField] private float warningDuration = 0.8f;
         [SerializeField] private float lifeTimeAfterLaunch = 8.0f;
+        [Tooltip("沿移動方向超出場地這個距離後視為掃完並移除（需大於鋸片顯示半徑）")]
+        [SerializeField] private float exitMargin = 3.5f;
         [SerializeField] private float sawCollisionRadius = 0.7f;
         [SerializeField] private float defaultTargetHeight = 1.6f;
 
@@ -58,12 +60,6 @@ namespace Tether.Boss
         public void SetCollideWithOtherSaw(bool enabled)
         {
             collideWithOtherSaw = enabled;
-        }
-
-        /// <summary>個別招式調整預警時間；需在生成當下（Start 之前）呼叫。</summary>
-        public void SetWarningDuration(float seconds)
-        {
-            warningDuration = Mathf.Max(0f, seconds);
         }
 
         public void Initialize(Vector2 direction, SawLaneBand band, GameObject owner)
@@ -215,6 +211,16 @@ namespace Tether.Boss
 
             transform.position += (Vector3)(moveDirection * moveSpeed * Time.deltaTime);
             EvaluateContacts();
+
+            if (HasLeftArena()) Destroy(gameObject);
+        }
+
+        private bool HasLeftArena()
+        {
+            float x = transform.position.x;
+            return moveDirection.x > 0f
+                ? x > Tether.Core.ArenaBounds.RightX + exitMargin
+                : x < Tether.Core.ArenaBounds.LeftX - exitMargin;
         }
 
         private void EvaluateContacts()

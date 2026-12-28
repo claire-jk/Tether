@@ -56,7 +56,6 @@ namespace Tether.Boss
         [SerializeField] private float leftSawStartX = -8.9f;
         [SerializeField] private float rightSawStartX = 8.9f;
         [SerializeField] private float lowerSawY = 1.5f;
-        [SerializeField] private float sawWarningDuration = 1.4f;      // 雙邊圓鋸啟動前的預警（比一般圓鋸長）
         [SerializeField] private GameObject minionPrefab;
         [SerializeField] private float leftMinionX = -8.5f;
         [SerializeField] private float rightMinionX = 8.5f;
@@ -336,6 +335,12 @@ namespace Tether.Boss
             Debug.Log("<color=red>[MX_Duck] 9.5 秒到！兩側下半場圓鋸朝中間掃動！</color>");
             SpawnLowerSaws();
 
+            // 圓鋸消失後才算結束；提早回報會讓狀態離開時把圓鋸清掉
+            while (spawnedObjects.Exists(o => o != null && o.GetComponent<OC_Saw>() != null))
+            {
+                yield return null;
+            }
+
             RecordDuckHybridResult("Completed");
             isRunning = false;
             remainingFuse = 0f;
@@ -506,12 +511,10 @@ namespace Tether.Boss
             if (leftSaw.TryGetComponent<OC_Saw>(out var leftOcSaw))
             {
                 leftOcSaw.SetCollideWithOtherSaw(true);
-                leftOcSaw.SetWarningDuration(sawWarningDuration);
             }
             if (rightSaw.TryGetComponent<OC_Saw>(out var rightOcSaw))
             {
                 rightOcSaw.SetCollideWithOtherSaw(true);
-                rightOcSaw.SetWarningDuration(sawWarningDuration);
             }
 
             if (leftSaw.TryGetComponent<ISawInitializable>(out var leftInit))
