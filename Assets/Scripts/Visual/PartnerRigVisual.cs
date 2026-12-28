@@ -189,8 +189,7 @@ namespace Tether.Visual
             bool pursuing = partner.IsPursuitDashing;
             if (pursuing && !wasPursuing)
             {
-                FaceTarget(partner.CurrentTarget);
-                if (Mathf.Abs(partner.Velocity.x) > 0.1f) facing = Mathf.Sign(partner.Velocity.x);
+                facing = partner.PursuitFacing;
                 PlayAction("pursuit", 0.33f);
             }
             if (!pursuing && wasPursuing && IsPlayingAction("pursuit")) Impact();

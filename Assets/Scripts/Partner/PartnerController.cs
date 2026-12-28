@@ -51,7 +51,16 @@ public class PartnerController : MonoBehaviour, IDamageable
     [SerializeField] private LayerMask enemyLayer;                // 敵人/Boss Layer
     [SerializeField] private LayerMask obstacleLayer;             // 牆壁/障礙物 Layer (檢測線段阻擋)
     [SerializeField] private float detectionRadius = 8f;         // 搜尋半徑 8 unit
-    [SerializeField] private float attackRange = 1.5f;            // 攻擊距離 1.5 unit
+    [Tooltip("水平距離在這之內就出手；砸下前會再對準 Blade Reach")]
+    [SerializeField] private float attackRange = 2.6f;
+    [Tooltip("比這還近就先拉開距離，否則會用握柄打人")]
+    [SerializeField] private float attackMinRange = 1.2f;
+    [Tooltip("可以攻擊的高度差")]
+    [SerializeField] private float attackVerticalRange = 1.5f;
+    [Tooltip("刀片落在身前多遠（由 attack、pursuit 動作量出）；諾拉會站在離目標這麼遠的位置揮刀")]
+    [SerializeField] private float bladeReach = 2.2f;
+    [Tooltip("舉刀期間對準距離的移動速度")]
+    [SerializeField] private float windupAlignSpeed = 4f;
     [SerializeField] private float aiMoveSpeed = 5f;             // 追速 5 unit/s
     [SerializeField] private float baseAttackInterval = 1.3f;     // 獨立普攻基準間隔 1.3s（1=1.3s）
     [SerializeField] private float attackInterval = 1.3f;         // 實際普攻間隔（基準 * 倍率）
@@ -125,6 +134,9 @@ public class PartnerController : MonoBehaviour, IDamageable
     private float targetUnreachableTimer = 0f;
     private float bestDistanceToCurrentTarget = Mathf.Infinity;
     private float nextAttackTime = 0f;
+    private bool isRepositioning = false;      // 太近或在牆邊，正在換到揮刀的位置
+    private const float RepositionTolerance = 0.15f;
+    private const float ArenaMargin = 0.5f;    // 與 ArenaBounds 夾回場內時的半寬相同
     private const float StandHeight = 0.5f;    // 站立時物件中心離地高度（與佩妮洛普相同）
     private const float SettleSpeed = 14f;
     private readonly Dictionary<Transform, float> excludedTargets = new Dictionary<Transform, float>();
@@ -133,6 +145,7 @@ public class PartnerController : MonoBehaviour, IDamageable
     private bool isPursuitDashing = false;
     private float pursuitDashTimer = 0f;
     private Vector2 pursuitDashDir = Vector2.right;
+    private float pursuitDashSide = -1f;       // 追擊時站在目標的哪一側
     private Transform pursuitDashTarget;
     private PursuitTriggerSource activePursuitSource = PursuitTriggerSource.FinalComboHit;
     private readonly Queue<QueuedPursuitRequest> queuedPursuits = new Queue<QueuedPursuitRequest>();
@@ -196,6 +209,8 @@ public class PartnerController : MonoBehaviour, IDamageable
     public bool IsExpandingDeploy => isExpandingDeploy;
     public bool IsControllingPartner => isControllingPartner;
     public bool IsPursuitDashing => isPursuitDashing;
+    /// <summary>追擊揮刀的方向：1 往右、-1 往左。退後拉開距離時也一樣面向目標。</summary>
+    public float PursuitFacing => -pursuitDashSide;
     public bool IsOvercharged => isOvercharged;
     public bool IsRecalledOrRecalling => isMarkedRecalled || isRecalling || (switchManager != null && switchManager.currentState == GameControlState.Recalled);
 
@@ -1549,16 +1564,14 @@ public class PartnerController : MonoBehaviour, IDamageable
             if (nearestOvercharge != null)
             {
                 SetCurrentTarget(nearestOvercharge);
-                float dist = Vector2.Distance(transform.position, currentTarget.position);
-                currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+                currentState = ResolveCombatState(currentTarget);
                 return;
             }
         }
 
         if (IsTargetStillValidForCurrentLock(currentTarget))
         {
-            float dist = Vector2.Distance(transform.position, currentTarget.position);
-            currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+            currentState = ResolveCombatState(currentTarget);
             return;
         }
 
@@ -1626,6 +1639,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         if (targetChanged)
         {
             currentTarget = target;
+            isRepositioning = false;
             targetUnreachableTimer = 0f;
             bestDistanceToCurrentTarget = currentTarget != null
                 ? Vector2.Distance(transform.position, currentTarget.position)
@@ -1649,7 +1663,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         float dist = Vector2.Distance(transform.position, currentTarget.position);
-        currentState = (dist <= attackRange) ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+        currentState = ResolveCombatState(currentTarget);
 
         if (targetChanged)
         {
@@ -1687,6 +1701,33 @@ public class PartnerController : MonoBehaviour, IDamageable
         transform.position = pos;
     }
 
+    private float SideOfTarget(Transform target) =>
+        BladeSpacing.SideOf(transform.position.x, target.position.x, isFacingRight);
+
+    /// <summary>接下來要站的一側（目前這側靠牆時會換邊）。</summary>
+    private float ChooseSide(Transform target) =>
+        BladeSpacing.ChooseSide(target.position.x, SideOfTarget(target), bladeReach, ArenaBounds.LeftX + ArenaMargin, ArenaBounds.RightX - ArenaMargin);
+
+    private float StandXFor(Transform target, float side) =>
+        BladeSpacing.StandX(target.position.x, side, bladeReach, ArenaBounds.LeftX + ArenaMargin, ArenaBounds.RightX - ArenaMargin);
+
+    /// <summary>站在刀片打得到的位置才攻擊；太近、或這一側靠牆站不下時，先移動到位。</summary>
+    private PartnerAIState ResolveCombatState(Transform target)
+    {
+        float side = ChooseSide(target);
+        float standX = StandXFor(target, side);
+        float distanceX = Mathf.Abs(target.position.x - transform.position.x);
+        bool wrongSide = side != SideOfTarget(target);
+
+        if (distanceX < attackMinRange || wrongSide) isRepositioning = true;
+        // 開始拉開距離後要真的站到位，不然目標一直靠近時會來回抖動
+        else if (Mathf.Abs(standX - transform.position.x) <= RepositionTolerance || distanceX > bladeReach) isRepositioning = false;
+
+        bool inRange = !isRepositioning && distanceX <= attackRange
+            && Mathf.Abs(target.position.y - transform.position.y) <= attackVerticalRange;
+        return inRange ? PartnerAIState.AttackTarget : PartnerAIState.ChaseTarget;
+    }
+
     private void HandleChaseTargetAI()
     {
         if (isAttacking || currentTarget == null) return;
@@ -1695,19 +1736,22 @@ public class PartnerController : MonoBehaviour, IDamageable
         float verticalDelta = Mathf.Abs(currentTarget.position.y - transform.position.y);
         bool hasLineOfSight = !Physics2D.Linecast(transform.position, currentTarget.position, obstacleLayer);
 
-        float directionX = Mathf.Sign(currentTarget.position.x - transform.position.x);
+        float standX = StandXFor(currentTarget, ChooseSide(currentTarget));
         if (rb != null)
         {
-            rb.linearVelocity = new Vector2(directionX * aiMoveSpeed, rb.linearVelocity.y);
+            float velocityX = BladeSpacing.VelocityTo(transform.position.x, standX, aiMoveSpeed, Time.fixedDeltaTime);
+            rb.linearVelocity = new Vector2(velocityX, rb.linearVelocity.y);
         }
         else
         {
             transform.position = Vector3.MoveTowards(
                 transform.position,
-                new Vector3(currentTarget.position.x, transform.position.y, transform.position.z),
+                new Vector3(standX, transform.position.y, transform.position.z),
                 aiMoveSpeed * Time.deltaTime
             );
         }
+
+        if (isRepositioning) return;   // 正在拉開距離，不算「無法到達」
 
         if (currentDist < bestDistanceToCurrentTarget - 0.1f)
         {
@@ -1717,7 +1761,7 @@ public class PartnerController : MonoBehaviour, IDamageable
         }
 
         // 04-01：沒有視線，或目標在較高平台／高台且距離未明顯縮短時，持續累計無法到達時間
-        bool isUnreachableCandidate = !hasLineOfSight || verticalDelta > Mathf.Max(0.75f, attackRange * 0.6f);
+        bool isUnreachableCandidate = !hasLineOfSight || verticalDelta > Mathf.Max(0.75f, attackVerticalRange * 0.6f);
         if (isUnreachableCandidate)
         {
             targetUnreachableTimer += Time.deltaTime;
@@ -1744,7 +1788,7 @@ public class PartnerController : MonoBehaviour, IDamageable
             bestDistanceToCurrentTarget = Vector2.Distance(transform.position, currentTarget.position);
         }
 
-        if (currentTarget == null || Vector2.Distance(transform.position, currentTarget.position) > attackRange)
+        if (currentTarget == null || ResolveCombatState(currentTarget) != PartnerAIState.AttackTarget)
         {
             currentState = PartnerAIState.ChaseTarget;
             return;
@@ -1782,7 +1826,22 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         float speed = attackInterval > 0.01f ? Mathf.Max(1f, 1f / attackInterval) : 1f;
         OnAttackStarted?.Invoke(speed);
-        yield return new WaitForSeconds(attackImpactDelay / speed);
+
+        // 舉刀期間跟著目標微調距離，砸下時刀片才會剛好落在目標身上
+        float impactTime = attackImpactDelay / speed;
+        float side = target != null ? SideOfTarget(target) : 1f;
+        for (float elapsed = 0f; elapsed < impactTime; elapsed += Time.deltaTime)
+        {
+            if (rb != null && !IsRecalledOrRecalling)
+            {
+                float velocityX = IsValidPursuitTargetTransform(target)
+                    ? BladeSpacing.VelocityTo(transform.position.x, StandXFor(target, side), windupAlignSpeed * speed, Time.fixedDeltaTime)
+                    : 0f;
+                rb.linearVelocity = new Vector2(velocityX, 0f);
+            }
+            yield return null;
+        }
+        if (rb != null && !IsRecalledOrRecalling) rb.linearVelocity = Vector2.zero;
 
         if (!IsRecalledOrRecalling)
         {
@@ -1909,13 +1968,8 @@ public class PartnerController : MonoBehaviour, IDamageable
         pursuitDashTarget = request.target;
         activePursuitSource = request.source;
 
-        Vector2 dir = ((Vector2)pursuitDashTarget.position - (Vector2)transform.position).normalized;
-        if (dir.sqrMagnitude < 0.0001f)
-        {
-            dir = isFacingRight ? Vector2.right : Vector2.left;
-        }
-
-        pursuitDashDir = dir.normalized;
+        pursuitDashSide = ChooseSide(pursuitDashTarget);
+        pursuitDashDir = new Vector2(PursuitFacing, 0f);
         isPursuitDashing = true;
         pursuitDashTimer = pursuitDashDuration;
 
@@ -1924,6 +1978,12 @@ public class PartnerController : MonoBehaviour, IDamageable
             StopCoroutine(pursuitCoroutine);
         }
         pursuitCoroutine = StartCoroutine(PursuitDashRoutine());
+    }
+
+    /// <summary>追擊停下的位置：和目標同高，刀片剛好在目標身上。</summary>
+    private Vector2 PursuitStopPoint()
+    {
+        return new Vector2(StandXFor(pursuitDashTarget, pursuitDashSide), pursuitDashTarget.position.y);
     }
 
     private IEnumerator PursuitDashRoutine()
@@ -1945,19 +2005,18 @@ public class PartnerController : MonoBehaviour, IDamageable
                 yield break;
             }
 
-            Vector2 toTarget = (Vector2)pursuitDashTarget.position - (Vector2)transform.position;
-            if (toTarget.sqrMagnitude > 0.0001f)
-            {
-                pursuitDashDir = toTarget.normalized;
-            }
+            Vector2 toStop = PursuitStopPoint() - (Vector2)transform.position;
+            // 平常用固定的衝刺速度；目標太遠時加快，砸下時才一定到得了
+            float remaining = Mathf.Max(pursuitDashTimer, Time.fixedDeltaTime);
+            float dashSpeed = Mathf.Max(pursuitDashSpeed, toStop.magnitude / remaining);
 
             if (rb != null)
             {
-                rb.linearVelocity = pursuitDashDir * pursuitDashSpeed;
+                rb.linearVelocity = Vector2.ClampMagnitude(toStop / Time.fixedDeltaTime, dashSpeed);
             }
             else
             {
-                transform.position += (Vector3)(pursuitDashDir * pursuitDashSpeed * Time.deltaTime);
+                transform.position += (Vector3)Vector2.ClampMagnitude(toStop, dashSpeed * Time.deltaTime);
             }
 
             pursuitDashTimer -= Time.deltaTime;
@@ -1971,6 +2030,9 @@ public class PartnerController : MonoBehaviour, IDamageable
 
         if (!IsRecalledOrRecalling && IsValidPursuitTargetTransform(pursuitDashTarget))
         {
+            // 補上物理步進剩下的一小段，刀片才會對準
+            Vector2 stop = PursuitStopPoint();
+            transform.position = new Vector3(stop.x, stop.y, transform.position.z);
             ApplyPursuitGuaranteedHit(pursuitDashTarget);
         }
 
