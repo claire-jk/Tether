@@ -5428,6 +5428,7 @@ GameObject:
   - component: {fileID: 1040324409}
   - component: {fileID: 1040324411}
   - component: {fileID: 1040324412}
+  - component: {fileID: 1040324431}
   m_Layer: 0
   m_Name: UI_Manager
   m_TagString: Untagged
@@ -5435,6 +5436,47 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1040324431
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1040324408}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89474eb090eb1eadac50b2dbefe788b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Tether.UI.BattleHud
+  player: {fileID: 1763313299}
+  shooting: {fileID: 1763313304}
+  switchManager: {fileID: 277038069}
+  boss: {fileID: 235213632}
+  legacyHudRoots:
+  - {fileID: 1074017277}
+  - {fileID: 1352253281}
+  - {fileID: 1009465986}
+  - {fileID: 878268381}
+  - {fileID: 521197813}
+  bossOverheadBar: {fileID: 1075084149}
+  hideBossOverheadBar: 1
+  bossName: "\u7E2B\u5408\u8005\u30FB\u8001\u5361\u723E"
+  font: {fileID: 11400000, guid: 9263881eb6f49844781abcc324d1903b, type: 2}
+  portraitPlayer: {fileID: 21300000, guid: 8593c92479e1ab37f544feb786e513c8, type: 3}
+  portraitPartner: {fileID: 21300000, guid: aa2752bc50633da19a42f0b3303f0766, type: 3}
+  ringLarge: {fileID: 21300000, guid: 3dc0698bec23611d5354380e7d37e540, type: 3}
+  ringSmall: {fileID: 21300000, guid: 1abe68f44964067955bdedc7bc2647eb, type: 3}
+  barLarge: {fileID: 21300000, guid: 9b6b54e1942d6588be3b3af31dd90ddf, type: 3}
+  barSmall: {fileID: 21300000, guid: 62e6c77116d2cb01379241e96a363195, type: 3}
+  barFill: {fileID: 21300000, guid: cda4648ca00c6bf18668f9117e3a1a53, type: 3}
+  diamondFrame: {fileID: 21300000, guid: 1d9a9a8cc943b4c210e15034dd06a80a, type: 3}
+  diamondFill: {fileID: 21300000, guid: 660219593845e0ed0212448f907d82b0, type: 3}
+  ammoGauge: {fileID: 21300000, guid: b6e629e1174c33ddf418623c200faddd, type: 3}
+  vialGlass: {fileID: 21300000, guid: 9216c83441124692ee68eef0a13c141c, type: 3}
+  vialLiquid: {fileID: 21300000, guid: e05dca860a00ade464217622649ffbec, type: 3}
+  cartridge: {fileID: 21300000, guid: 348909173e4614ff9e96667116975b96, type: 3}
+  disc: {fileID: 21300000, guid: 11c01db27d07a10c1c6e2ecc602ff531, type: 3}
+  scrim: {fileID: 21300000, guid: 6afa60285ae06c1c392ecc4f00ce9823, type: 3}
 --- !u!114 &1040324409
 MonoBehaviour:
   m_ObjectHideFlags: 0

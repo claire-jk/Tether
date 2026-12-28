@@ -136,6 +136,8 @@ namespace Tether.Player
             ? CooldownManager.Instance.GetRemainingCooldown(FormationCooldownKey)
             : 0f;
 
+        public float FormationCooldownDuration => ResolveFormationCooldownDuration();
+
         public float ActiveFunctionalBulletCooldownRemaining =>
             GetFunctionalBulletCooldownRemaining(activeFunctionalBullet);
 

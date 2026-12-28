@@ -51,6 +51,7 @@ public class SwitchManager : MonoBehaviour
     public float SwitchCooldownRemaining => CooldownManager.Instance != null
         ? CooldownManager.Instance.GetRemainingCooldown(SwitchCooldownKey)
         : 0f;
+    public float SwitchCooldownDuration => switchCooldown;
     public bool HasDeployedInAir => hasDeployedInAir;
     public float DeployFlySpeed => deployFlySpeed;
     public float DeployFlyDuration => deployFlyDuration;

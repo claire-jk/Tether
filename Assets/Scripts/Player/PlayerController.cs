@@ -154,6 +154,7 @@ public class PlayerController : MonoBehaviour, IDamageable
     public bool IsForcedPulling => isForcedPullActive;
     public bool IsPartnerControlling => isPartnerControlling;
     public bool IsHealing => isHealing;
+    public int RemainingHealCharges => healthSystem != null ? healthSystem.CurrentHealCharges : 0;
     public float HealCastProgress => isHealing && healDuration > 0.0001f
         ? Mathf.Clamp01(healTimer / healDuration)
         : 0f;
