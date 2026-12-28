@@ -7716,7 +7716,7 @@ MonoBehaviour:
   slideDistance: 3.2
   normalDashSpeed: 16
   dashDuration: 0.2
-  chargeDashSpeed: 24
+  chargeDashSpeedMultiplier: 1.04
   chargeDashDuration: 0.35
   dashCooldown: 0.8
   chargeThreshold: 0.4
