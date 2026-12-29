@@ -113,6 +113,8 @@ namespace Tether.Boss
             StartFlashThenDetonate(Mathf.Max(0.05f, delaySec), reason);
         }
 
+        private void OnEnable() => Tether.Core.EnemyBodyPassThrough.RequestRescan();
+
         private void Awake()
         {
             if (bagRenderer == null)

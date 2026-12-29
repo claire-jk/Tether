@@ -53,6 +53,7 @@ namespace Tether.Visual
             solid.edgeRadius = box.edgeRadius;
             solid.sharedMaterial = box.sharedMaterial;
             box.isTrigger = true;
+            Tether.Core.EnemyBodyPassThrough.RequestRescan();
         }
 
         /// <summary>方框受擊範圍（角色物件座標）。</summary>

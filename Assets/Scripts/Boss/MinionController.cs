@@ -76,6 +76,7 @@ namespace Tether.Boss
         private void OnEnable()
         {
             IgnoreDebrisCollisions();
+            Tether.Core.EnemyBodyPassThrough.RequestRescan();
         }
 
         private void IgnoreDebrisCollisions()

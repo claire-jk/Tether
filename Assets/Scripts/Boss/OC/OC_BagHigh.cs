@@ -115,6 +115,8 @@ namespace Tether.Boss
             return arenaCenterX;
         }
 
+        private void OnEnable() => Tether.Core.EnemyBodyPassThrough.RequestRescan();
+
         private void Awake()
         {
             if (bossController == null)

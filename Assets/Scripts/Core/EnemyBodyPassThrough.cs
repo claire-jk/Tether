@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Tether.Boss;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Tether.Core
 {
@@ -14,8 +15,10 @@ namespace Tether.Core
     ///   - 所有招式的命中都是 Overlap 查詢（OC_Charge 的本體衝撞也是），不受影響。
     ///   - 諾拉以夥伴球飛行時也一樣穿過本體；Tag 為 WeakPoint 的碰撞體不忽略，仍能被球撞破。
     ///   - 小怪彼此之間仍會互相擋住，才不會疊在一起。
-    /// 小怪會在戰鬥中生成，所以定期重新收集。
+    /// 小怪與屍袋會在戰鬥中生成：生成時呼叫 RequestRescan 立即收集，另外也定期重新收集。
+    /// 每次載入場景（含死亡重生、重新開始）都會重新建立。
     /// </summary>
+    [DefaultExecutionOrder(10000)]   // 排在同一物理步的其他 FixedUpdate 之後，才收得到剛生成的物件
     public class EnemyBodyPassThrough : MonoBehaviour
     {
         [SerializeField] private float rescanInterval = 0.25f;
@@ -26,9 +29,23 @@ namespace Tether.Core
         private readonly List<Collider2D> minionCols = new List<Collider2D>();
         private readonly List<Collider2D> enemyCols = new List<Collider2D>();   // 老卡爾＋小怪
         private readonly List<Collider2D> bagCols = new List<Collider2D>();
+        private static bool rescanRequested;
         private float nextRescanTime;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Init()
+        {
+            // AfterSceneLoad 只在遊戲啟動時執行一次，之後重新載入場景要靠 sceneLoaded
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+            EnsureForBossScene();
+        }
+
+        private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureForBossScene();
+
+        /// <summary>有新的敵人或屍袋碰撞體時呼叫，在下一個物理步之前就套用忽略。</summary>
+        public static void RequestRescan() => rescanRequested = true;
+
         private static void EnsureForBossScene()
         {
             if (FindAnyObjectByType<EnemyBodyPassThrough>() != null) return;
@@ -38,8 +55,9 @@ namespace Tether.Core
 
         private void FixedUpdate()
         {
-            if (Time.time >= nextRescanTime)
+            if (rescanRequested || Time.time >= nextRescanTime)
             {
+                rescanRequested = false;
                 nextRescanTime = Time.time + rescanInterval;
                 Rescan();
             }
