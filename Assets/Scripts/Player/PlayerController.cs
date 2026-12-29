@@ -80,6 +80,8 @@ public class PlayerController : MonoBehaviour, IDamageable
     [SerializeField, Min(1f)] private float fallGravityMultiplier = 1.3f;
     [Tooltip("最快下落速度（unit/秒）")]
     [SerializeField, Min(1f)] private float maxFallSpeed = 18f;
+    [Tooltip("起跳後先等速上升的時間（秒），之後才開始減速；跳躍高度不變。越長起跳越平緩，0 = 一離地就減速")]
+    [SerializeField, Range(0f, 0.3f)] private float jumpRiseHoldTime = 0.15f;
     [SerializeField] private float coyoteTime = 0.1f;
     [SerializeField] private float jumpBufferTime = 0.15f;
     [SerializeField] private Transform groundCheck;
@@ -195,6 +197,10 @@ public class PlayerController : MonoBehaviour, IDamageable
     // 手感優化內部計時器
     private float coyoteTimeCounter;
     private float jumpBufferCounter;
+
+    // 起跳等速上升：剩餘的物理步數與上升速度
+    private int jumpRiseHoldSteps;
+    private float jumpRiseSpeed;
 
     // Dash 內部狀態
     private bool isDashing;
@@ -831,7 +837,11 @@ public class PlayerController : MonoBehaviour, IDamageable
 
     private void FixedUpdate()
     {
-        if (IsDead) return;
+        if (IsDead)
+        {
+            CancelJumpRiseHold();
+            return;
+        }
 
         if (CombatInputBuffer.Instance != null && CombatInputBuffer.Instance.IsGamePaused())
         {
@@ -1395,35 +1405,63 @@ public class PlayerController : MonoBehaviour, IDamageable
         rb.linearVelocity = new Vector2(newSpeedX, rb.linearVelocity.y);
     }
 
-    /// <summary>上升用 jumpGravityScale，下落再加重，避免滯空太久。被勾走時位移由程式控制，維持原本的重力。</summary>
+    /// <summary>起跳後先等速上升一小段，接著上升用 jumpGravityScale，下落再加重，避免滯空太久。被勾走時位移由程式控制，維持原本的重力。</summary>
     private void ApplyJumpGravity()
     {
         if (rb == null || rb.bodyType != RigidbodyType2D.Dynamic) return;
         if (isForcedPullActive)
         {
+            jumpRiseHoldSteps = 0;
             rb.gravityScale = 1f;
             return;
         }
 
         Vector2 velocity = rb.linearVelocity;
+        if (jumpRiseHoldSteps > 0)
+        {
+            // 撞到天花板等原因慢下來就提早結束，立刻恢復重力
+            if (velocity.y > jumpRiseSpeed - 0.1f)
+            {
+                jumpRiseHoldSteps--;
+                rb.gravityScale = 0f;
+                return;
+            }
+            jumpRiseHoldSteps = 0;
+        }
+
         rb.gravityScale = velocity.y < -0.01f ? jumpGravityScale * fallGravityMultiplier : jumpGravityScale;
         if (velocity.y < -maxFallSpeed) rb.linearVelocity = new Vector2(velocity.x, -maxFallSpeed);
     }
 
-    private float CalculateFixedJumpVelocity()
+    private void CancelJumpRiseHold()
     {
-        if (!useScreenHeightJump || Camera.main == null || !Camera.main.orthographic)
-        {
-            return fallbackJumpForce;
-        }
+        jumpRiseHoldSteps = 0;
+        // 看重力而不是剩餘步數：最後一步用完時重力仍是 0
+        if (rb != null && rb.gravityScale <= 0f) rb.gravityScale = jumpGravityScale;
+    }
 
-        float screenWorldHeight = Camera.main.orthographicSize * 2f;
-        float targetJumpHeight = screenWorldHeight * screenHeightJumpRatio;
+    /// <summary>
+    /// 起跳：先等速上升 jumpRiseHoldTime，再由重力減速到最高點。
+    /// 高度 H = v × t + v² / 2g，反推 v，所以改變等速時間不會改變跳躍高度。
+    /// </summary>
+    private void StartJump()
+    {
+        jumpRiseHoldSteps = 0;
+        jumpRiseSpeed = fallbackJumpForce;
+
         // 用上升時的重力算：下落中二段跳時 rb.gravityScale 是下落的倍率，高度會不對
         float gravity = Mathf.Abs(Physics2D.gravity.y * jumpGravityScale);
+        Camera cam = Camera.main;
+        if (useScreenHeightJump && cam != null && cam.orthographic && gravity > 0.01f)
+        {
+            float targetJumpHeight = cam.orthographicSize * 2f * screenHeightJumpRatio;
+            // 以整數物理步計時，高度才不受取捨誤差影響
+            jumpRiseHoldSteps = Mathf.RoundToInt(jumpRiseHoldTime / Time.fixedDeltaTime);
+            float holdTime = jumpRiseHoldSteps * Time.fixedDeltaTime;
+            jumpRiseSpeed = gravity * (Mathf.Sqrt(holdTime * holdTime + 2f * targetJumpHeight / gravity) - holdTime);
+        }
 
-        if (gravity <= 0.01f) return fallbackJumpForce;
-        return Mathf.Sqrt(2f * gravity * targetJumpHeight);
+        rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpRiseSpeed);
     }
 
     private void HandleJumping()
@@ -1432,15 +1470,13 @@ public class PlayerController : MonoBehaviour, IDamageable
 
         if (jumpBufferCounter > 0f && coyoteTimeCounter > 0f)
         {
-            float jumpVel = CalculateFixedJumpVelocity();
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpVel);
+            StartJump();
             jumpBufferCounter = 0f;
             coyoteTimeCounter = 0f;
         }
         else if (jumpBufferCounter > 0f && canDoubleJump && switchManager != null && switchManager.currentState == GameControlState.Recalled)
         {
-            float doubleJumpVel = CalculateFixedJumpVelocity();
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, doubleJumpVel);
+            StartJump();
             canDoubleJump = false;
             jumpBufferCounter = 0f;
             BeginDoubleJumpWindow();
